@@ -14,19 +14,19 @@
 
 | Module | Tech / Approach | Locked Features |
 | :--- | :--- | :--- |
-| **UI** | Kotlin + Jetpack Compose + Hilt | 60/40 Cockpit HUD (+ flip), Album-Art Hero 40% Media Deck, 2-Layer OS Taskbar (`ETA ↔ LEAN`), Sun Daylight & Brand Accents, OLED Minimal HUD, Landscape Cinematic Boot Intro (Carbon glitch + Netflix `R` ribbons + Particle shockwave, no RPM band) |
+| **UI** | Kotlin + Jetpack Compose + Hilt | 60/40 Cockpit HUD (+ flip), Album-Art Hero 40% Media Deck, 2-Layer OS Taskbar (`ETA ↔ LEAN`), Sun Daylight & Brand Accents, OLED Minimal HUD, Landscape **MotoGP Check** Boot Intro (5 Red Gantry Lights + Lights Out blackout, Checkered Telemetry Grid, 8-LED Shift Strobe, Live IMU/GPS Calibration Waveforms, Pit-Board Laser/Glitch Lock, no RPM band) |
 | **Navigation & Maps** | MapLibre Native + OpenStreetMap + BRouter (offline) | 1-tap **Map Style Switcher** (`Stealth`, `Terrain`, `Satellite`, `Daylight`), pan/pinch/tilt + `Free Look` / `Recenter`, Twisty/Fastest/Gravel profiles, auto-recalculate off-route, Multi-stop (`A->B->C->D`), `.gpx` import/export, Waypoints & Offline POIs (Fuel/Puncture/Hospital/ATM), **Daylight / Sunset Countdown**, **Offline Toll & State Border Alert (`2 km`)**, **Voice Memo & 1-Tap Hazard/Pothole GPS Pins**, speed camera & sharp curve alerts, Regional Offline Map Packs |
 | **Music & Media** | `MediaSessionManager` + `NotificationListenerService` + Media3 (`ExoPlayer`) + `Palette` | **Auto-detect** active player (**Mochy**, Spotify, YT Music, Podcasts, etc.) + 3-tier **live Album Art** sync from phone `MediaMetadata` + ambient cover glow, **Podcast / Audiobook `±15s` Skip Mode**, **Shuffle/Repeat**, draggable **Seek Bar + Timestamps**, **Up Next Queue**, Built-in Local FLAC/MP3 player, dynamic `Open <Active App>`, Auto-play on Helmet BT connect, Speed-adaptive volume (`+80 km/h`) |
-| **Helmet Audio & Voice** | `TextToSpeech` + `AudioFocus` (`MAY_DUCK`) + `SpeechRecognizer` | Smooth music ducking during turn prompts, Helmet BT hardware button shortcuts, Voice destination search |
+| **Helmet Audio & Voice** | `TextToSpeech` + `AudioFocus` (`MAY_DUCK`) + `SpeechRecognizer` | Smooth music ducking during turn prompts, **Independent Music vs Nav TTS Volume Balance**, Helmet BT hardware button shortcuts, Voice destination search |
 | **Telemetry & Bike (Phone-Native)** | `FusedLocationProviderClient` + `SensorManager` (Accel + Gyro + Baro) + Room DB + DataStore | 100% phone-sensor powered: GPS speed/altitude, **Overspeed Visual Alert**, **Cellular Signal Watchdog**, Lean angle + 1-tap `0°` calibration, `0–60` / `0–100 km/h`, Cornering/Braking G-Force, Crash/Fall Detection + **ICE Medical Card**, **Hydration/Break Reminder**, Auto ride recording (10s batched writes), **Fuel Mileage (`km/L`) & Expense Tracker**, **Pre-Ride Checklist**, Bike Service tracker, Document Vault |
 
 ## Phased Roadmap & Phase Gates
 
 ### Phase 1 — Cockpit Shell & Media Deck (MVP)
 - **Scope:**
-  - Unified `CockpitForegroundService` (`location|mediaPlayback|connectedDevice`) + Permission Wizard.
-  - Landscape 60/40 HUD (with 1-tap Map <-> Media flip), **2-Layer OS Taskbar** (`Speed`, **`COV`** distance covered, `ALT`, `● GPS`, **Cellular Signal Watchdog** `NO NET / OFFLINE`, `Nav/Library/Rides` dock, Quick-Launch `Camera/Dialer/Flashlight`), **Overspeed Visual Alert** (pulsing red border above limit), fast launch into Cockpit (full cinematic boot added in Phase 4).
-  - Live MapLibre GPS canvas + `Recenter` + 1-tap 4-Style Map Switcher (`Stealth`, `Terrain`, `Satellite`, `Daylight`) + left-edge brightness swipe.
+  - Unified `CockpitForegroundService` (`location|mediaPlayback|connectedDevice`) + Permission Wizard (**with OEM Battery-Kill / Autostart Deep Links** for Xiaomi/OnePlus/Samsung).
+  - Landscape 60/40 HUD (with 1-tap Map <-> Media flip), **2-Layer OS Taskbar** (`Speed`, **`COV`** distance covered, `ALT`, `● GPS`, **Cellular Signal Watchdog** `NO NET / OFFLINE`, `Nav/Library/Rides` dock, Quick-Launch `Camera/Dialer/Flashlight`), **Overspeed Visual Alert** (pulsing red border above limit), **Independent Music vs Nav TTS Volume Balance**, fast launch into Cockpit (full cinematic boot added in Phase 4).
+  - Live MapLibre GPS canvas + `Recenter` + 1-tap 4-Style Map Switcher (`Stealth`, `Terrain`, `Satellite`, `Daylight`) + **Tactical Brightness Pill** (drag/tap) + Recenter-anchored map alerts.
   - **Auto-detect Media Bridge** (**Mochy** / Spotify / YT Music / Podcasts) + **live Album Art** + Album-Art Hero 40% Deck (**Shuffle / Repeat**, **Podcast `±15s` Skip Mode**, interactive **Seek Bar + Timestamps**, **Up Next Queue** popup, dynamic `Open <App>`) + Built-in Media3 Local FLAC/MP3 player (`Library` 2x2 tiles) + BT disconnect safety pause.
 - **Phase 1 Gate (Done When):** Phone mounts in landscape on a real test ride, tracks live GPS speed/trip without OS kill, auto-detects Mochy/Spotify with album art, and pauses cleanly if Bluetooth drops.
 
@@ -46,16 +46,16 @@
 
 ### Phase 4 — OS Polish & Automation
 - **Scope:**
-  - **Landscape Boot Intro (`~2.2s`):** Carbon laser glitch + Netflix `R` ribbon zoom + particle shockwave burst + 4-layer Starter/Turbo/Exhaust Pop/`"TU-DUM"` audio + buttery `450ms` `Crossfade/Scale` into pre-warmed Cockpit.
-  - Auto Day/Night switch, **OLED Minimal HUD** (`#000000`), **Overheating Protection** (`THERMAL_STATUS_SEVERE` -> 20fps + smooth `450ms` `Crossfade/Scale` into OLED HUD, and smooth two-way return to 60/40 Cockpit once cooled with thermal hysteresis), Speed-adaptive volume (`>80 km/h` boost + **`<5 km/h` Traffic-Stop `-30%` Volume Dip**), **Riding Auto-Reply SMS** (missed call while `speedKmh > 15f`), Auto-launch & auto-play on Helmet BT connect, Brand Accent Themes, Auto-backup `.zip`.
+  - **Landscape MotoGP Check Boot Intro (`~2.5s`):** Subtle diagonal checkered/apex telemetry grid + live oscillating Dual 6-Axis IMU & GPS Calibration Waveforms -> 8-LED Shift Bar climb with **2x Redline Strobe** + sequential **5 Red Starting-Grid Gantry Lights** + Pit-Board laser scan & glitch snap locking `REDLINE OS` -> simultaneous **"LIGHTS OUT"** blackout + Fuel-Pump Prime / 5 Gantry Beeps / Sawtooth Exhaust Launch Blip audio -> buttery `450ms` `Crossfade/Scale` into pre-warmed Cockpit.
+  - Auto Day/Night switch + **Tunnel / Fog Auto-Night Mode** (OSM `tunnel=yes` lookahead or rapid light-drop temporarily dips bright Daylight UI to dark cockpit), **OLED Minimal HUD** (`#000000`), **Overheating Protection** (`THERMAL_STATUS_SEVERE` -> 20fps + smooth `450ms` `Crossfade/Scale` into OLED HUD, and smooth two-way return to 60/40 Cockpit once cooled with thermal hysteresis), Speed-adaptive volume (`>80 km/h` boost + **`<5 km/h` Traffic-Stop `-30%` Volume Dip**), **Riding Auto-Reply SMS** (missed call while `speedKmh > 15f`), Auto-launch & auto-play on Helmet BT connect, Brand Accent Themes, Auto-backup `.zip`.
 - **Phase 4 Gate (Done When):** Helmet BT connection launches RedLine OS with zero lag, boot dissolves smoothly into Cockpit, and 1-hour sunny handlebar test runs without thermal shutdown.
 
 ### Phase 5 — Safety, Convoy & Pro Telemetry (v2)
 - **Scope:**
-  - **Crash / Fall Detection + SOS + Medical ICE Card:** `>4.5G` + speed `~0` + stationary `15s` -> 15s alarm countdown + cancel -> SMS live GPS pin + displays 1-tap **Emergency ICE Card** (Blood group, Allergies, Emergency Contact, Bike Plate).
+  - **Crash / Fall Detection + Radial SOS + Medical ICE Card:** `>4.5G` + lean drop + speed `~0` + stationary `15s` -> full obsidian SOS overlay with **Radial 15s Countdown Arc & Sonar Waves**, **Impact Telemetry chips**, **15s Blackbox Audio clip**, accelerated countdown siren (`<5s`) + **Beacon Strobe**, **Dedicated Watch SOS Takeover Face (`WearOS` + `Apple Watch BLE GATT`)** with bidirectional `I'M OK` / `SEND` & wrist trigger, 1-tap `I'M OK — CANCEL` / `CALL 112 / ICE` / `SEND SOS NOW` bar -> live GPS pin SMS + high-contrast **Medical ICE Card** (`O+`, Allergies, Emergency Contact, Bike Plate).
   - **Fuel Range & Pump Alert:** Tank-range tracker (fed by real `km/L` logs) + automatic nearest fuel pump highlights on route.
   - **Lightweight Convoy Mode:** 6-digit ride code for live buddy pins on map.
-  - **WearOS Smartwatch Mirror:** Companion wrist view showing Next Turn Arrow + Distance + Speed when phone is in pocket/tankbag.
+  - **Smartwatch Companion Mirror (WearOS + Apple Watch BLE GATT):** Companion wrist view showing Next Turn Arrow + Distance + Speed when phone is in pocket/tankbag, plus **haptic wrist vibration** on sharp turns and when crossing **`overspeedLimitKmh`** (WearOS native `MessageClient`; Apple Watch via Android `BluetoothGattServer` peripheral <-> lightweight `watchOS CoreBluetooth` app calling `WKInterfaceDevice` haptics).
   - **Performance & G-Force (Phone Sensors):** `0–60` / `0–100 km/h` timer & peak accel/brake/cornering G-force in ride logs.
   - **OBD-II Bluetooth Integration (Optional):** External dongle only for live RPM, Gear, Coolant Temp on Taskbar.
 

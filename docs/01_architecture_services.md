@@ -14,11 +14,11 @@ com.redline.os/
 │   ├── database/          # Room DB, DAOs, TypeConverters + Proto/Preferences DataStore
 │   └── audio/             # AudioFocusManager, SpeedVolumeController, TtsEngine
 ├── feature/
-│   ├── cockpit/           # 60/40 Landscape HUD, OS Taskbar, OLED Minimal HUD, Boot Intro
+│   ├── cockpit/           # 60/40 Landscape HUD, OS Taskbar, OLED Minimal HUD, Boot Intro, Settings
 │   ├── navigation/        # MapLibre wrapper, BRouter engine, GPX parser, Offline POI search
 │   ├── media/             # MediaSessionManager auto-detect bridge + Media3 ExoPlayer
 │   ├── telemetry/         # SensorManager (Accel+Gyro+Baro), LeanAngleFilter, CrashDetector
-│   └── garage/            # Ride logs, Bike Service tracker, Document Vault, Convoy (v2)
+│   └── garage/            # Ride logs, Bike Service tracker, Document Vault, Convoy & Watch BLE Bridge (v2)
 └── service/
     └── CockpitForegroundService.kt
 ```
@@ -74,4 +74,5 @@ RedLine OS automatically detects whichever music app is currently active via `Me
                 └─► abandonAudioFocusRequest() -> Music fades back to 100%
 ```
 
+- **Independent Music vs Nav TTS Volume Balance:** `AudioFocusManager` + `TtsEngine` maintain independent `musicDuckLevelPct` (e.g., `25%`) and `ttsVoiceBoostPct` (via `TextToSpeech` `KEY_PARAM_VOLUME` / `AudioTrack` gain) so helmet turn prompts stay clear without deafening or muting the rider's mix.
 - **Speed-Adaptive Volume & Traffic-Stop Dip:** `SpeedVolumeController` reads smoothed GPS speed (`km/h`). Above `80 km/h`, it applies a user-configured `+10%` to `+20%` `STREAM_MUSIC` gain offset (`75 km/h` down-threshold). When stopped in traffic (`< 5 km/h` for `> 3s`), it gently dips music volume by **`-30%`** so surrounding traffic/voices are audible, smoothly restoring once rolling `> 10 km/h`.

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RedLine OS — Interactive Prototypes & Blueprint</title>
+  <style>
+    :root { --bg: #070709; --card: #121217; --elev: #1A1A22; --border: #26262F; --accent: #FF2A2A; --text: #FFFFFF; --muted: #9CA3AF; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at 50% 0%, rgba(255,42,42,0.12), transparent 55%), var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .wrap { max-width: 860px; width: 100%; display: grid; gap: 20px; }
+    .hero { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 24px; text-align: center; }
+    .hero img { width: 100%; border-radius: 12px; margin-bottom: 18px; }
+    h1 { font-size: 24px; font-weight: 900; letter-spacing: 0.04em; }
+    .sub { color: var(--muted); font-size: 14px; margin-top: 6px; line-height: 1.5; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+    }
+    .card h2 { font-size: 16px; font-weight: 800; }
+    .card p { font-size: 13px; color: var(--muted); line-height: 1.5; }
+    .btn {
+      display: inline-block; text-align: center; text-decoration: none; font-weight: 800; font-size: 13px;
+      padding: 12px 16px; border-radius: 12px; background: var(--accent); color: #fff; transition: opacity 0.15s;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn-sec { background: var(--elev); border: 1px solid var(--border); }
+    .foot { text-align: center; font-size: 12px; color: var(--muted); }
+    .foot a { color: #FF4500; text-decoration: none; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <img src="assets/hero_banner.svg" alt="RedLine OS Banner" />
+      <h1>Interactive Prototype Hub</h1>
+      <p class="sub">
+        A distraction-free, glove-friendly motorcycling cockpit OS for handlebar-mounted Android phones.<br/>
+        Currently in <strong>Planning &amp; Architecture Phase</strong> — test the full simulated cockpit right in your browser.
+      </p>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div>
+          <h2>🏍️ Full RedLine OS Simulator</h2>
+          <p style="margin-top:6px;">
+            Test the 60/40 Landscape Cockpit, draggable/zoomable MapLibre preview, 2-Layer Taskbar, Auto-Detect Media Deck (Mochy / Spotify / Podcasts), Garage, Fuel Log, Crash SOS, and WearOS Mirror.
+          </p>
+        </div>
+        <a class="btn" href="prototypes/redline_os_prototype.html">Launch OS Simulator ▶</a>
+      </div>
+
+      <div class="card">
+        <div>
+          <h2>🏁 MotoGP Check Boot Intro</h2>
+          <p style="margin-top:6px;">
+            Preview the ~2.5s Checkered Apex Grid + Dual IMU/GPS Waveforms + 8-LED Shift Strobe + 5 Red Gantry Lights ("Lights Out" Launch) dissolving smoothly into the Cockpit HUD.
+          </p>
+        </div>
+        <a class="btn btn-sec" href="prototypes/splash_screen.html">Launch MotoGP Boot 🔊</a>
+      </div>
+    </div>
+
+    <div class="foot">
+      View full architecture &amp; 5-phase roadmap on <a href="https://github.com/theRedDragonEmperor/Red-Line-OS">GitHub</a>
+    </div>
+  </div>
+</body>
+</html>

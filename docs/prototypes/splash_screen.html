@@ -1,108 +1,79 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RedLine OS — Official MotoGP Check Boot Intro</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
-    :root { --rl-accent: #E50914; }
+    :root { --rl-accent: #FF2A2A; }
     .tnum { font-variant-numeric: tabular-nums; }
-
-    /* Carbon fiber subtle pattern */
-    .carbon-bg {
+    .accent-bg { background-color: var(--rl-accent); }
+    .accent-text { color: var(--rl-accent); }
+    .gp-telemetry-grid {
+      background-color: #050608;
       background-image:
-        radial-gradient(rgba(255,255,255,0.06) 1px, transparent 0),
-        radial-gradient(rgba(255,42,42,0.08) 1px, transparent 0);
-      background-size: 16px 16px;
-      background-position: 0 0, 8px 8px;
+        repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 1px, transparent 1px 44px),
+        repeating-linear-gradient(0deg, rgba(255,255,255,0.03) 0 1px, transparent 1px 44px);
     }
-
-    @keyframes glitchIgnite {
-      0% { opacity: 0; transform: scaleX(0.1) scaleY(0.02); filter: brightness(3); }
-      6% { opacity: 1; transform: scaleX(1.1) scaleY(0.04) skewX(20deg); }
-      10% { transform: scaleX(0.96) scaleY(1) skewX(-6deg); filter: hue-rotate(25deg) contrast(1.8); }
-      14% { transform: scale(1) skewX(0); filter: none; }
-      17% { transform: translateX(-3px); }
-      20% { transform: translateX(0); }
-      100% { opacity: 1; }
+    .gp-checkered-corner {
+      background-image: repeating-conic-gradient(rgba(255,255,255,0.085) 0% 25%, transparent 0% 50%);
+      background-size: 26px 26px;
+      -webkit-mask-image: linear-gradient(135deg, transparent 35%, rgba(0,0,0,0.9) 100%);
+      mask-image: linear-gradient(135deg, transparent 35%, rgba(0,0,0,0.9) 100%);
     }
-    @keyframes laserScan {
-      0% { top: -15%; opacity: 0; }
-      20% { opacity: 0.9; }
-      100% { top: 115%; opacity: 0; }
+    @keyframes gpWipeRight {
+      0%   { clip-path: inset(0 100% 0 0); opacity: 0.15; transform: translateX(-18px); }
+      100% { clip-path: inset(0 0 0 0); opacity: 1; transform: translateX(0); }
     }
-    @keyframes ribbonLeft {
-      0% { transform: scaleY(0.05) translateX(-35px); opacity: 0; }
-      24% { transform: scaleY(1) translateX(0); opacity: 1; }
-      72% { transform: scale(1.06); opacity: 1; }
-      100% { transform: scale(3.5) translateX(-120px); opacity: 0; }
+    @keyframes gpLaserSweep {
+      0%   { transform: translateX(-120%) skewX(-22deg); opacity: 0; }
+      25%  { opacity: 0.95; }
+      100% { transform: translateX(480%) skewX(-22deg); opacity: 0; }
     }
-    @keyframes ribbonDiag {
-      0% { transform: skewX(24deg) scaleY(0); opacity: 0; }
-      22% { transform: skewX(24deg) scaleY(1); opacity: 1; }
-      72% { transform: skewX(24deg) scale(1.06); opacity: 1; }
-      100% { transform: skewX(24deg) scale(3.8); opacity: 0; }
+    @keyframes gpGlitchSnap {
+      0%   { transform: translateX(0); text-shadow: none; }
+      20%  { transform: translateX(-4px) skewX(-10deg); text-shadow: -3px 0 #38BDF8, 3px 0 var(--rl-accent); filter: contrast(1.4); }
+      45%  { transform: translateX(3px) skewX(6deg); text-shadow: 3px 0 #38BDF8, -3px 0 var(--rl-accent); }
+      75%  { transform: translateX(-2px); text-shadow: -2px 0 var(--rl-accent); }
+      100% { transform: translateX(0) skewX(0); text-shadow: none; filter: none; }
     }
-    @keyframes wordZoom {
-      0% { letter-spacing: 0.55em; transform: scale(0.82); opacity: 0; }
-      25% { letter-spacing: 0.2em; transform: scale(1); opacity: 1; }
-      72% { letter-spacing: 0.16em; transform: scale(1.05); opacity: 1; }
-      100% { letter-spacing: 0.38em; transform: scale(1.55); opacity: 0; }
+    @keyframes gpLaunchSurge {
+      0%   { transform: scale(1); filter: brightness(1); }
+      45%  { transform: scale(1.09); filter: brightness(1.35); }
+      100% { transform: scale(1.16); filter: brightness(1); }
     }
-    @keyframes ribbonSpread {
-      0%, 35% { opacity: 0; transform: scaleX(0.15); }
-      68% { opacity: 0.95; transform: scaleX(1.3); }
-      100% { opacity: 0; transform: scaleX(4.4); }
-    }
-    @keyframes shockRing {
-      0%, 22% { transform: scale(0.1); opacity: 0; border-width: 8px; }
-      28% { opacity: 0.95; }
-      65% { transform: scale(2.8); opacity: 0; border-width: 1px; }
-      100% { opacity: 0; }
-    }
-    @keyframes splashFadeOut {
-      0%, 75% { opacity: 1; }
-      100% { opacity: 0; pointer-events: none; visibility: hidden; }
-    }
-    @keyframes cockpitReveal {
-      0%, 66% { opacity: 0; transform: scale(0.95); }
-      100% { opacity: 1; transform: scale(1); }
-    }
-
-    .anim-glitch { animation: glitchIgnite 2.4s ease-out forwards; }
-    .anim-laser { animation: laserScan 0.85s ease-in-out forwards; }
-    .anim-left { animation: ribbonLeft 2.3s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-    .anim-diag { animation: ribbonDiag 2.3s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-    .anim-word { animation: wordZoom 2.3s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-    .anim-spread { animation: ribbonSpread 2.3s ease-out forwards; }
-    .anim-shock { animation: shockRing 2.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-    .anim-splash-out { animation: splashFadeOut 2.45s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-    .anim-cockpit-in { animation: cockpitReveal 2.45s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .cockpit-boot-dim { opacity: 0.2 !important; transform: scale(0.955) !important; }
+    .anim-gp-wipe   { animation: gpWipeRight 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-gp-laser  { animation: gpLaserSweep 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-gp-glitch { animation: gpGlitchSnap 0.26s steps(4, end) forwards; }
+    .anim-gp-launch { animation: gpLaunchSurge 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
   </style>
 </head>
-<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
-  <div class="py-2 space-y-2.5 min-w-0">
-    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
-      <span class="font-semibold text-[var(--foreground)]">Cinematic Boot Intro (Glitch + Netflix + Turbo/Exhaust SFX)</span>
-      <div class="flex items-center gap-1.5">
-        <select id="accent-pick" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">
-          <option value="#E50914">RedLine Crimson</option>
+<body class="bg-[#090A0D] text-white antialiased p-3 sm:p-5 m-0">
+  <div class="max-w-4xl mx-auto space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#26262F] text-xs">
+      <span class="font-bold text-white">MotoGP Check Boot Intro (5 Red Gantry Pods + Shift Strobe + IMU Oscilloscope + Launch SFX)</span>
+      <div class="flex items-center gap-2">
+        <select id="accent-pick" class="px-2.5 py-1.5 rounded-lg border border-[#26262F] bg-[#121217] text-white cursor-pointer font-semibold">
+          <option value="#FF2A2A">RedLine Red</option>
           <option value="#FF6600">KTM Orange</option>
           <option value="#22C55E">Kawa Green</option>
           <option value="#2563EB">Yamaha Blue</option>
         </select>
-        <button id="btn-play" class="px-3 py-1 rounded bg-[#E50914] text-white font-bold cursor-pointer shadow">
-          🔥 IGNITE HYBRID BOOT
+        <button id="btn-play" class="px-3.5 py-1.5 rounded-lg accent-bg text-white font-black cursor-pointer shadow">
+          ▶ REPLAY MOTOGP BOOT
         </button>
       </div>
     </div>
 
-    <!-- Landscape 16:9 Phone Handlebar Frame -->
-    <div class="w-full rounded-2xl p-2 border-2 border-[#2a2a30] bg-[#111114] shadow-lg">
-      <div class="relative w-full aspect-[16/9] max-h-[305px] rounded-xl overflow-hidden bg-black text-white border border-[#222228]">
+    <div class="w-full rounded-[22px] p-2 border-2 border-[#2a2a30] bg-[#111114] shadow-2xl">
+      <div class="relative w-full aspect-[16/9] max-h-[420px] rounded-2xl overflow-hidden bg-black text-white border border-[#222228]">
 
         <!-- LAYER 1: PRE-WARMED 60/40 COCKPIT HUD -->
-        <div id="cockpit-layer" class="anim-cockpit-in absolute inset-0 flex flex-col bg-[#070709]">
+        <div id="cockpit-layer" class="absolute inset-0 flex flex-col bg-[#070709] transition-all duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)] origin-center">
           <div class="flex-1 grid grid-cols-10">
-            <div class="col-span-6 relative p-3 flex flex-col justify-between border-r border-[#26262F] overflow-hidden">
+            <div class="col-span-6 relative p-4 flex flex-col justify-between border-r border-[#26262F] overflow-hidden">
               <svg class="absolute inset-0 w-full h-full" viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice">
                 <rect width="400" height="220" fill="#0B0C10" />
                 <path d="M0 55 L400 85 M0 155 L400 125 M95 0 L65 220 M280 0 L310 220" stroke="#1C1E26" stroke-width="3" fill="none" />
@@ -110,78 +81,103 @@
                 <polygon points="190,155 198,175 190,170 182,175" fill="#FFFFFF" stroke="var(--rl-accent)" stroke-width="1.5" />
               </svg>
               <div class="relative z-10 flex items-center justify-between">
-                <div class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#121217]/95 border border-[#26262F]">
-                  <span class="w-6 h-6 rounded flex items-center justify-center text-xs font-bold text-white" style="background: var(--rl-accent);">›</span>
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#121217]/95 border border-[#26262F]">
+                  <span class="w-6 h-6 rounded flex items-center justify-center text-xs font-bold text-white accent-bg">›</span>
                   <div class="leading-tight"><div class="text-xs font-bold tnum">350 m</div><div class="text-[10px] text-gray-400">NH-48 Ghats</div></div>
                 </div>
-                <div class="w-7 h-7 rounded-full bg-white text-black border-2 flex items-center justify-center text-[11px] font-black tnum" style="border-color: var(--rl-accent);">80</div>
+                <div class="w-8 h-8 rounded-full bg-white text-black border-2 flex items-center justify-center text-xs font-black tnum" style="border-color: var(--rl-accent);">80</div>
               </div>
-              <div class="relative z-10 text-[10px] text-gray-300 px-2 py-1 rounded bg-[#121217]/90 border border-[#26262F] self-start tnum">
-                ETA <strong>14:25</strong> • 18.4 km
+              <div class="relative z-10 text-xs text-gray-300 px-2.5 py-1 rounded bg-[#121217]/90 border border-[#26262F] self-start tnum">
+                ETA <strong class="text-[#22C55E]">21:50</strong> • 18.4 km
               </div>
             </div>
-            <div class="col-span-4 p-3 bg-[#0C0C10] flex flex-col justify-between">
-              <div class="flex items-center justify-between text-[10px]">
-                <span class="px-1.5 py-0.5 rounded bg-[#16161D] border border-[#26262F] font-bold text-[#22C55E]">● AUTO • MOCHY</span>
-                <span class="text-[#22C55E]">🎧 Sena 50S</span>
+            <div class="col-span-4 p-4 bg-[#0C0C10] flex flex-col justify-between">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="px-2 py-0.5 rounded bg-[#16161D] border border-[#26262F] font-bold text-[#22C55E]">● AUTO • MOCHY</span>
+                <span class="text-[#22C55E] font-semibold">Sena 50S</span>
               </div>
-              <div class="flex items-center gap-2 p-2 rounded-lg bg-[#121217] border border-[#26262F]">
-                <div class="w-9 h-9 rounded-lg shrink-0" style="background: linear-gradient(135deg, var(--rl-accent), #6D28D9);"></div>
-                <div class="min-w-0"><div class="text-xs font-bold truncate">Midnight City</div><div class="text-[10px] text-gray-400 truncate">M83</div></div>
+              <div class="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#121217] border border-[#26262F]">
+                <div class="w-11 h-11 rounded-lg shrink-0" style="background: linear-gradient(135deg, var(--rl-accent), #6D28D9);"></div>
+                <div class="min-w-0"><div class="text-sm font-bold truncate">Midnight City</div><div class="text-xs text-gray-400 truncate">M83</div></div>
               </div>
-              <div class="grid grid-cols-3 gap-1.5">
-                <div class="h-9 rounded-lg bg-[#1A1A22] border border-[#26262F] flex items-center justify-center text-xs">⏮</div>
-                <div class="h-9 rounded-lg flex items-center justify-center text-xs font-bold text-white" style="background: var(--rl-accent);">⏸</div>
-                <div class="h-9 rounded-lg bg-[#1A1A22] border border-[#26262F] flex items-center justify-center text-xs">⏭</div>
+              <div class="grid grid-cols-3 gap-2">
+                <div class="h-11 rounded-xl bg-[#1A1A22] border border-[#26262F] flex items-center justify-center text-white">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+                </div>
+                <div class="h-11 rounded-xl flex items-center justify-center text-white accent-bg">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+                </div>
+                <div class="h-11 rounded-xl bg-[#1A1A22] border border-[#26262F] flex items-center justify-center text-white">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+                </div>
               </div>
             </div>
           </div>
-          <div class="px-3 py-1.5 bg-[#121217] border-t border-[#26262F] flex items-center justify-between text-[11px] tnum">
-            <div class="flex items-center gap-2.5">
-              <span><strong class="text-sm">0</strong> <span style="color: var(--rl-accent);">km/h</span></span>
-              <span class="text-gray-400">ETA <strong class="text-[#22C55E]">14:25</strong></span>
-              <span class="text-gray-400">TRIP <strong class="text-white">0.0 km</strong></span>
+          <div class="px-4 py-2 bg-[#121217] border-t border-[#26262F] flex items-center justify-between text-xs tnum">
+            <div class="flex items-center gap-3">
+              <span><strong class="text-base">0</strong> <span class="accent-text font-bold">km/h</span></span>
+              <span class="text-gray-400">ETA <strong class="text-[#22C55E]">21:50</strong></span>
+              <span class="text-gray-400">LEFT <strong class="text-white">18.4 km</strong></span>
+              <span class="text-gray-400">COV <strong class="text-white">0.0 km</strong></span>
             </div>
-            <div class="flex items-center gap-1.5">
-              <span class="px-2 py-0.5 rounded text-white font-bold" style="background: var(--rl-accent);">🗺 Nav</span>
-              <span class="px-2 py-0.5 rounded bg-[#1A1A22] text-gray-300">🎵 Library</span>
-              <span class="px-2 py-0.5 rounded bg-[#1A1A22] text-gray-300">📊 Rides</span>
+            <div class="flex items-center gap-1.5 font-semibold">
+              <span class="px-2.5 py-1 rounded-lg text-white font-bold accent-bg">Nav</span>
+              <span class="px-2.5 py-1 rounded-lg bg-[#1A1A22] text-gray-300">Library</span>
+              <span class="px-2.5 py-1 rounded-lg bg-[#1A1A22] text-gray-300">Rides</span>
             </div>
           </div>
         </div>
 
-        <!-- LAYER 2: HYBRID LANDSCAPE DYNAMIC BOOT INTRO -->
-        <div id="splash-layer" class="anim-splash-out anim-glitch absolute inset-0 bg-[#040406] carbon-bg flex flex-col items-center justify-center overflow-hidden">
-          <!-- Speed-Streak Particle Canvas -->
+        <!-- LAYER 2: MOTOGP CHECK LANDSCAPE BOOT SPLASH -->
+        <div id="splash-layer" class="hidden absolute inset-0 z-30 gp-telemetry-grid flex flex-col justify-between p-6 sm:p-8 overflow-hidden cursor-pointer transition-opacity duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)]" title="Tap anywhere to skip">
+          <div class="gp-checkered-corner absolute inset-0 pointer-events-none"></div>
+          <svg class="absolute inset-0 w-full h-full pointer-events-none opacity-25" viewBox="0 0 800 400" preserveAspectRatio="none">
+            <path d="M-40 360 Q280 280 560 40" stroke="var(--rl-accent)" stroke-width="1.5" stroke-dasharray="8 8" fill="none"/>
+            <path d="M40 400 Q340 315 640 60" stroke="rgba(255,255,255,0.22)" stroke-width="1" fill="none"/>
+          </svg>
           <canvas id="fx-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
 
-          <!-- Carbon Laser Scanline -->
-          <div id="laser-line" class="anim-laser absolute inset-x-0 h-1 pointer-events-none" style="background: linear-gradient(90deg, transparent, var(--rl-accent), #FFFFFF, var(--rl-accent), transparent); box-shadow: 0 0 18px var(--rl-accent);"></div>
-
-          <!-- Shockwave Impact Ring -->
-          <div id="shock-ring" class="anim-shock absolute w-36 h-36 rounded-full border pointer-events-none" style="border-color: var(--rl-accent); box-shadow: 0 0 24px var(--rl-accent);"></div>
-
-          <!-- Wide Netflix Ribbon Spectrum -->
-          <div id="ribbons" class="anim-spread absolute inset-0 flex items-center justify-center gap-2 pointer-events-none">
-            <div class="w-2 h-full bg-gradient-to-b from-transparent via-[#FF2A2A] to-transparent opacity-80"></div>
-            <div class="w-4 h-full bg-gradient-to-b from-transparent via-[#FF6B00] to-transparent opacity-60"></div>
-            <div class="w-2 h-full bg-gradient-to-b from-transparent via-white to-transparent opacity-50"></div>
-            <div class="w-5 h-full bg-gradient-to-b from-transparent via-[#E50914] to-transparent opacity-80"></div>
-            <div class="w-2 h-full bg-gradient-to-b from-transparent via-[#991B1B] to-transparent opacity-70"></div>
+          <div class="relative z-10 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5" id="gp-shift-leds">
+              <div class="w-8 h-2 rounded-sm bg-white/10 transition-all duration-100"></div>
+              <div class="w-8 h-2 rounded-sm bg-white/10 transition-all duration-100"></div>
+              <div class="w-8 h-2 rounded-sm bg-white/10 transition-all duration-100"></div>
+              <div class="w-8 h-2 rounded-sm bg-white/10 transition-all duration-100"></div>
+              <div class="w-8 h-2 rounded-sm bg-white/10 transition-all duration-100"></div>
+              <div class="w-8 h-2 rounded-sm bg-white/10 transition-all duration-100"></div>
+              <div class="w-8 h-2 rounded-sm bg-white/10 transition-all duration-100"></div>
+              <div class="w-8 h-2 rounded-sm bg-white/10 transition-all duration-100"></div>
+            </div>
+            <span id="gp-bus-badge" class="px-2 py-0.5 rounded bg-white/10 border border-white/15 text-[10px] font-bold tracking-[0.2em] uppercase text-white/75 tnum">ECU INIT</span>
           </div>
 
-          <!-- Foreground R + REDLINE OS Lockup -->
-          <div class="relative z-10 flex items-center gap-4">
-            <div class="relative w-12 h-14 flex items-center justify-center">
-              <div id="r-left" class="anim-left absolute left-1 inset-y-0 w-3 rounded-sm" style="background: linear-gradient(180deg, var(--rl-accent), #7F1D1D); box-shadow: 0 0 22px var(--rl-accent);"></div>
-              <div id="r-top" class="anim-left absolute left-1 top-0 w-8 h-3 rounded-r-full" style="background: var(--rl-accent);"></div>
-              <div id="r-mid" class="anim-left absolute left-1 top-6 w-7 h-2.5 rounded-r-full" style="background: #B91C1C;"></div>
-              <div id="r-leg" class="anim-diag absolute left-4 bottom-0 w-3 h-8 rounded-sm" style="background: linear-gradient(180deg, #DC2626, var(--rl-accent)); box-shadow: 0 0 18px var(--rl-accent);"></div>
+          <div class="relative z-10 flex flex-col items-center justify-center my-auto gap-4">
+            <div id="gp-gantry" class="px-4 py-2 rounded-2xl bg-[#0B0C11]/95 border border-white/15 shadow-[0_8px_24px_rgba(0,0,0,0.85)] flex items-center gap-3">
+              <div class="gp-pod w-5 h-5 rounded-full bg-[#13151B] border-2 border-white/20 transition-all duration-100"></div>
+              <div class="gp-pod w-5 h-5 rounded-full bg-[#13151B] border-2 border-white/20 transition-all duration-100"></div>
+              <div class="gp-pod w-5 h-5 rounded-full bg-[#13151B] border-2 border-white/20 transition-all duration-100"></div>
+              <div class="gp-pod w-5 h-5 rounded-full bg-[#13151B] border-2 border-white/20 transition-all duration-100"></div>
+              <div class="gp-pod w-5 h-5 rounded-full bg-[#13151B] border-2 border-white/20 transition-all duration-100"></div>
             </div>
-            <div id="wordmark" class="anim-word flex items-center gap-2">
-              <span class="text-3xl font-black tracking-widest text-white">REDLINE</span>
-              <span class="px-2 py-0.5 rounded text-sm font-black text-white" style="background-color: var(--rl-accent);">OS</span>
+
+            <div class="relative overflow-hidden px-4 py-1">
+              <div id="gp-laser" class="pointer-events-none absolute top-0 bottom-0 left-0 w-24 opacity-0" style="background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), var(--rl-accent), transparent);"></div>
+              <div id="gp-wordmark" class="flex flex-col items-center">
+                <div class="text-[10px] font-black tracking-[0.44em] uppercase accent-text mb-1">STARTING GRID • TELEMETRY CHECK</div>
+                <div class="flex items-center gap-3 -skew-x-12">
+                  <div class="w-3 h-10 accent-bg rounded-sm" style="box-shadow: 0 0 22px var(--rl-accent);"></div>
+                  <span class="text-4xl sm:text-5xl font-black tracking-wider text-white">REDLINE</span>
+                  <span class="px-2.5 py-0.5 rounded accent-bg text-lg font-black text-white">OS</span>
+                </div>
+              </div>
             </div>
+          </div>
+
+          <div class="relative z-10 grid grid-cols-4 gap-2 text-[10px] font-bold tracking-wider uppercase tnum">
+            <div data-diag="0" class="gp-diag p-2 rounded-lg bg-black/65 border border-white/10 flex justify-between text-white/40 transition-all"><span>GPS 10Hz</span><span class="diag-st">WAIT</span></div>
+            <div data-diag="1" class="gp-diag p-2 rounded-lg bg-black/65 border border-white/10 flex justify-between text-white/40 transition-all"><span>IMU 6-AX</span><span class="diag-st">WAIT</span></div>
+            <div data-diag="2" class="gp-diag p-2 rounded-lg bg-black/65 border border-white/10 flex justify-between text-white/40 transition-all"><span>BRouter</span><span class="diag-st">WAIT</span></div>
+            <div data-diag="3" class="gp-diag p-2 rounded-lg bg-black/65 border border-white/10 flex justify-between text-white/40 transition-all"><span>SENA BT</span><span class="diag-st">WAIT</span></div>
           </div>
         </div>
 
@@ -190,136 +186,142 @@
   </div>
 
   <script>
-    let audioCtx = null, fxAnim = null;
+    const MOTOGP_BOOT_DUR = 2550;
+    let audioCtx = null, bootMasterGain = null, fxAnim = null, bootTimers = [];
 
-    // 4-Layer Web Audio Engine: Starter Click + Turbo Spool + Exhaust Rev/Pops + TU-DUM Sub-Bass
-    function playHybridBootAudio() {
+    function playBootAudio() {
       try {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return;
         if (!audioCtx) audioCtx = new AC();
         if (audioCtx.state === "suspended") audioCtx.resume();
+        if (bootMasterGain) bootMasterGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.015);
+        bootMasterGain = audioCtx.createGain();
+        bootMasterGain.gain.setValueAtTime(1, audioCtx.currentTime);
+        bootMasterGain.connect(audioCtx.destination);
         const now = audioCtx.currentTime;
 
-        // 1. Starter Relay Click + Glitch Zap
         const clk = audioCtx.createOscillator(), clkG = audioCtx.createGain();
-        clk.type = "square"; clk.frequency.setValueAtTime(160, now);
-        clkG.gain.setValueAtTime(0.16, now); clkG.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-        clk.connect(clkG).connect(audioCtx.destination); clk.start(now); clk.stop(now + 0.07);
+        clk.type = "square"; clk.frequency.setValueAtTime(180, now);
+        clkG.gain.setValueAtTime(0.14, now); clkG.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        clk.connect(clkG).connect(bootMasterGain); clk.start(now); clk.stop(now + 0.06);
 
-        // 2. Turbo Spool Whine (Smooth rising sine harmonic)
-        const turbo = audioCtx.createOscillator(), turboG = audioCtx.createGain();
-        turbo.type = "sine";
-        turbo.frequency.setValueAtTime(420, now + 0.08);
-        turbo.frequency.exponentialRampToValueAtTime(2600, now + 1.05);
-        turbo.frequency.exponentialRampToValueAtTime(750, now + 1.75);
-        turboG.gain.setValueAtTime(0.001, now + 0.08);
-        turboG.gain.linearRampToValueAtTime(0.045, now + 0.65);
-        turboG.gain.exponentialRampToValueAtTime(0.001, now + 1.85);
-        turbo.connect(turboG).connect(audioCtx.destination);
-        turbo.start(now + 0.08); turbo.stop(now + 1.9);
+        const pump = audioCtx.createOscillator(), pumpG = audioCtx.createGain();
+        pump.type = "sine"; pump.frequency.setValueAtTime(480, now + 0.02);
+        pump.frequency.exponentialRampToValueAtTime(1480, now + 0.48);
+        pumpG.gain.setValueAtTime(0.001, now + 0.02); pumpG.gain.linearRampToValueAtTime(0.065, now + 0.14); pumpG.gain.exponentialRampToValueAtTime(0.001, now + 0.54);
+        pump.connect(pumpG).connect(bootMasterGain); pump.start(now + 0.02); pump.stop(now + 0.58);
 
-        // 3. Exhaust Rev Bark
-        const ex1 = audioCtx.createOscillator(), ex2 = audioCtx.createOscillator(), exF = audioCtx.createBiquadFilter(), exG = audioCtx.createGain();
-        ex1.type = "sawtooth"; ex2.type = "sawtooth"; exF.type = "lowpass"; exF.Q.value = 3;
-        ex1.frequency.setValueAtTime(48, now + 0.05); ex1.frequency.exponentialRampToValueAtTime(190, now + 0.85);
-        ex1.frequency.exponentialRampToValueAtTime(55, now + 1.55);
-        ex2.frequency.setValueAtTime(96, now + 0.05); ex2.frequency.exponentialRampToValueAtTime(380, now + 0.85);
-        exF.frequency.setValueAtTime(240, now + 0.05); exF.frequency.exponentialRampToValueAtTime(1400, now + 0.85);
-        exG.gain.setValueAtTime(0.001, now + 0.05); exG.gain.linearRampToValueAtTime(0.16, now + 0.25);
-        exG.gain.exponentialRampToValueAtTime(0.001, now + 1.6);
-        ex1.connect(exF); ex2.connect(exF); exF.connect(exG).connect(audioCtx.destination);
-        ex1.start(now + 0.05); ex1.stop(now + 1.65); ex2.start(now + 0.05); ex2.stop(now + 1.65);
-
-        // 4. Exhaust Pop / Crackle at Redline Peak (0.9s - 1.15s)
-        const bufSize = audioCtx.sampleRate * 0.05;
-        const noiseBuf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
-        const data = noiseBuf.getChannelData(0);
-        for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.25));
-        [0.90, 0.99, 1.07].forEach(offset => {
-          const src = audioCtx.createBufferSource(), pf = audioCtx.createBiquadFilter(), pg = audioCtx.createGain();
-          src.buffer = noiseBuf; pf.type = "bandpass"; pf.frequency.value = 340;
-          pg.gain.setValueAtTime(0.32, now + offset);
-          src.connect(pf).connect(pg).connect(audioCtx.destination);
-          src.start(now + offset);
+        [0.20, 0.42, 0.64, 0.86, 1.08].forEach((t, idx) => {
+          const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.type = "triangle"; o.frequency.setValueAtTime([740, 784, 830.6, 880, 987.8][idx], now + t);
+          g.gain.setValueAtTime(0.12, now + t); g.gain.exponentialRampToValueAtTime(0.001, now + t + 0.11);
+          o.connect(g).connect(bootMasterGain); o.start(now + t); o.stop(now + t + 0.12);
         });
 
-        // 5. Netflix-Style "TU-DUM" Sub-Bass Impact at Logo Lock & Zoom (1.18s & 1.38s)
-        function hit(time, f1, f2, dur, vol) {
-          const o = audioCtx.createOscillator(), s = audioCtx.createOscillator(), g = audioCtx.createGain();
-          o.type = "triangle"; s.type = "sine";
-          o.frequency.setValueAtTime(f1, time); o.frequency.exponentialRampToValueAtTime(f2, time + dur);
-          s.frequency.setValueAtTime(f1 * 0.5, time); s.frequency.exponentialRampToValueAtTime(f2 * 0.5, time + dur);
-          g.gain.setValueAtTime(0.001, time); g.gain.linearRampToValueAtTime(vol, time + 0.015); g.gain.exponentialRampToValueAtTime(0.001, time + dur);
-          o.connect(g); s.connect(g); g.connect(audioCtx.destination);
-          o.start(time); o.stop(time + dur + 0.05); s.start(time); s.stop(time + dur + 0.05);
-        }
-        hit(now + 1.15, 130, 52, 0.20, 0.28);
-        hit(now + 1.35, 98, 32, 0.95, 0.44);
+        const revAt = now + 1.62;
+        const ex1 = audioCtx.createOscillator(), ex2 = audioCtx.createOscillator(), exF = audioCtx.createBiquadFilter(), exG = audioCtx.createGain();
+        ex1.type = "sawtooth"; ex2.type = "sawtooth"; exF.type = "lowpass"; exF.Q.value = 3.2;
+        ex1.frequency.setValueAtTime(64, revAt); ex1.frequency.exponentialRampToValueAtTime(245, revAt + 0.24); ex1.frequency.exponentialRampToValueAtTime(78, revAt + 0.72);
+        ex2.frequency.setValueAtTime(128, revAt); ex2.frequency.exponentialRampToValueAtTime(490, revAt + 0.24); ex2.frequency.exponentialRampToValueAtTime(156, revAt + 0.72);
+        exF.frequency.setValueAtTime(320, revAt); exF.frequency.exponentialRampToValueAtTime(1850, revAt + 0.24); exF.frequency.exponentialRampToValueAtTime(480, revAt + 0.72);
+        exG.gain.setValueAtTime(0.001, revAt); exG.gain.linearRampToValueAtTime(0.22, revAt + 0.08); exG.gain.exponentialRampToValueAtTime(0.001, revAt + 0.76);
+        ex1.connect(exF); ex2.connect(exF); exF.connect(exG).connect(bootMasterGain);
+        ex1.start(revAt); ex1.stop(revAt + 0.8); ex2.start(revAt); ex2.stop(revAt + 0.8);
+
+        const sub = audioCtx.createOscillator(), subG = audioCtx.createGain();
+        sub.type = "sine"; sub.frequency.setValueAtTime(118, revAt); sub.frequency.exponentialRampToValueAtTime(34, revAt + 0.75);
+        subG.gain.setValueAtTime(0.001, revAt); subG.gain.linearRampToValueAtTime(0.35, revAt + 0.02); subG.gain.exponentialRampToValueAtTime(0.001, revAt + 0.75);
+        sub.connect(subG).connect(bootMasterGain); sub.start(revAt); sub.stop(revAt + 0.8);
       } catch (e) {}
     }
 
-    // Speed-Streak Particle Burst Canvas
-    function runParticles() {
+    function runWaveforms() {
       if (fxAnim) cancelAnimationFrame(fxAnim);
-      const canvas = document.getElementById("fx-canvas");
-      const ctx = canvas.getContext("2d");
-      canvas.width = canvas.offsetWidth || 640;
-      canvas.height = canvas.offsetHeight || 360;
-      const cx = canvas.width / 2, cy = canvas.height / 2;
-      const accent = getComputedStyle(document.documentElement).getPropertyValue("--rl-accent").trim() || "#E50914";
-      const pts = Array.from({ length: 42 }, () => {
-        const ang = Math.random() * Math.PI * 2;
-        const spd = 3 + Math.random() * 9;
-        return { x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, len: 10 + Math.random() * 24, life: 1, col: Math.random() > 0.35 ? accent : "#FFFFFF" };
-      });
+      const canvas = document.getElementById("fx-canvas"), ctx = canvas.getContext("2d");
+      canvas.width = canvas.offsetWidth || 640; canvas.height = canvas.offsetHeight || 360;
+      const w = canvas.width, h = canvas.height;
+      const accent = getComputedStyle(document.documentElement).getPropertyValue("--rl-accent").trim() || "#FF2A2A";
+      const streaks = Array.from({ length: 16 }, () => ({ x: -Math.random() * w, y: Math.random() * h, len: 55 + Math.random() * 110, spd: 12 + Math.random() * 15, col: Math.random() > 0.45 ? accent : "rgba(255,255,255,0.35)" }));
       const start = performance.now();
       function draw(now) {
-        const elapsed = now - start;
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        if (elapsed > 500) {
-          pts.forEach(p => {
-            p.x += p.vx; p.y += p.vy; p.vx *= 1.04; p.vy *= 1.04; p.life -= 0.022;
-            if (p.life > 0) {
-              ctx.strokeStyle = p.col;
-              ctx.globalAlpha = Math.max(0, p.life);
-              ctx.lineWidth = 1.8;
-              ctx.beginPath();
-              ctx.moveTo(p.x, p.y);
-              ctx.lineTo(p.x - p.vx * 2.2, p.y - p.vy * 2.2);
-              ctx.stroke();
-            }
-          });
-          ctx.globalAlpha = 1;
-        }
-        if (elapsed < 2200) fxAnim = requestAnimationFrame(draw);
+        const el = now - start;
+        ctx.clearRect(0, 0, w, h);
+        streaks.forEach(s => {
+          s.x += s.spd; if (s.x > w + s.len) s.x = -s.len;
+          ctx.strokeStyle = s.col; ctx.globalAlpha = 0.38; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + s.len, s.y); ctx.stroke();
+        });
+        const calFactor = el < 1220 ? Math.max(0.08, 1 - el / 1300) : Math.max(0, 1 - (el - 1220) / 380) * 0.08;
+        const baseY = h * 0.72;
+        const drawWave = (color, amp, freq, phaseMul, yOffset) => {
+          ctx.strokeStyle = color; ctx.globalAlpha = 0.65; ctx.lineWidth = 1.6; ctx.beginPath();
+          for (let x = 0; x <= w; x += 6) {
+            const y = baseY + yOffset + Math.sin(x * freq + el * phaseMul) * amp * calFactor * Math.sin((x / w) * Math.PI);
+            if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        };
+        drawWave("#38BDF8", 16, 0.028, 0.011, -12);
+        drawWave(accent, 18, 0.022, -0.009, 12);
+        ctx.globalAlpha = 1;
+        if (el < MOTOGP_BOOT_DUR) fxAnim = requestAnimationFrame(draw);
       }
       fxAnim = requestAnimationFrame(draw);
     }
 
+    function restartAnim(id, cls) { const el = document.getElementById(id); if (el) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); } }
+    function clearTimers() { bootTimers.forEach(clearTimeout); bootTimers = []; if (fxAnim) { cancelAnimationFrame(fxAnim); fxAnim = null; } }
+
     function replay(withSound) {
-      if (withSound) playHybridBootAudio();
-      const els = [
-        ["splash-layer", "anim-splash-out"], ["splash-layer", "anim-glitch"],
-        ["laser-line", "anim-laser"], ["shock-ring", "anim-shock"],
-        ["r-left", "anim-left"], ["r-top", "anim-left"], ["r-mid", "anim-left"],
-        ["r-leg", "anim-diag"], ["wordmark", "anim-word"], ["ribbons", "anim-spread"],
-        ["cockpit-layer", "anim-cockpit-in"]
-      ];
-      els.forEach(([id, cls]) => {
-        const el = document.getElementById(id);
-        el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+      clearTimers();
+      const layer = document.getElementById("splash-layer"), cockpit = document.getElementById("cockpit-layer");
+      const wm = document.getElementById("gp-wordmark"), badge = document.getElementById("gp-bus-badge");
+      const accent = getComputedStyle(document.documentElement).getPropertyValue("--rl-accent").trim() || "#FF2A2A";
+      layer.style.opacity = "1"; layer.classList.remove("hidden"); cockpit.classList.add("cockpit-boot-dim");
+      badge.textContent = "ECU INIT"; badge.className = "px-2 py-0.5 rounded bg-white/10 border border-white/15 text-[10px] font-bold tracking-[0.2em] uppercase text-white/75 tnum";
+      wm.classList.remove("anim-gp-wipe", "anim-gp-glitch", "anim-gp-launch");
+      if (withSound) playBootAudio();
+      restartAnim("gp-wordmark", "anim-gp-wipe"); restartAnim("gp-laser", "anim-gp-laser");
+
+      const leds = Array.from(document.querySelectorAll("#gp-shift-leds > div"));
+      leds.forEach(l => { l.style.backgroundColor = "rgba(255,255,255,0.1)"; l.style.boxShadow = "none"; });
+      leds.forEach((l, i) => bootTimers.push(setTimeout(() => {
+        const col = i < 3 ? "#22C55E" : i < 6 ? "#FFFFFF" : accent;
+        l.style.backgroundColor = col; l.style.boxShadow = `0 0 12px ${col}`;
+      }, 100 + i * 115)));
+      [1050, 1135, 1220, 1305].forEach((t, idx) => bootTimers.push(setTimeout(() => {
+        const on = idx % 2 === 1;
+        leds.forEach(l => { l.style.backgroundColor = on ? accent : "rgba(255,255,255,0.08)"; l.style.boxShadow = on ? `0 0 14px ${accent}` : "none"; });
+      }, t)));
+
+      const pods = Array.from(document.querySelectorAll("#gp-gantry .gp-pod"));
+      pods.forEach(p => { p.style.backgroundColor = "#13151B"; p.style.borderColor = "rgba(255,255,255,0.2)"; p.style.boxShadow = "none"; });
+      [200, 420, 640, 860, 1080].forEach((t, i) => bootTimers.push(setTimeout(() => {
+        pods[i].style.backgroundColor = "#FF1A1A"; pods[i].style.borderColor = "#FCA5A5"; pods[i].style.boxShadow = "0 0 22px #FF1A1A, inset 0 0 6px #FFFFFF";
+        if (i === 4) { badge.textContent = "GRID ARMED"; badge.className = "px-2 py-0.5 rounded bg-[#EF4444]/20 border border-[#EF4444]/50 text-[10px] font-bold tracking-[0.2em] uppercase text-[#FCA5A5] tnum"; restartAnim("gp-laser", "anim-gp-laser"); restartAnim("gp-wordmark", "anim-gp-glitch"); }
+      }, t)));
+
+      bootTimers.push(setTimeout(() => {
+        pods.forEach(p => { p.style.backgroundColor = "#0A0B0E"; p.style.borderColor = "rgba(255,255,255,0.12)"; p.style.boxShadow = "none"; });
+        badge.textContent = "LIGHTS OUT"; badge.className = "px-2 py-0.5 rounded bg-[#22C55E]/20 border border-[#22C55E]/60 text-[10px] font-bold tracking-[0.2em] uppercase text-[#22C55E] tnum";
+        restartAnim("gp-wordmark", "anim-gp-launch");
+      }, 1620));
+
+      document.querySelectorAll(".gp-diag").forEach((c, i) => {
+        c.classList.remove("border-[#22C55E]/50", "text-white"); c.classList.add("text-white/40");
+        const st = c.querySelector(".diag-st"); st.textContent = "WAIT"; st.className = "diag-st";
+        bootTimers.push(setTimeout(() => { c.classList.remove("text-white/40"); c.classList.add("text-white", "border-[#22C55E]/50"); st.textContent = ["LOCKED", "0.0° CAL", "READY", "LINKED"][i]; st.className = "diag-st text-[#22C55E]"; }, 300 + i * 290));
       });
-      runParticles();
+
+      runWaveforms();
+      bootTimers.push(setTimeout(() => { layer.style.opacity = "0"; cockpit.classList.remove("cockpit-boot-dim"); }, MOTOGP_BOOT_DUR - 450));
+      bootTimers.push(setTimeout(() => { layer.classList.add("hidden"); }, MOTOGP_BOOT_DUR + 40));
     }
 
     document.getElementById("btn-play").addEventListener("click", () => replay(true));
-    document.getElementById("accent-pick").addEventListener("change", (e) => {
-      document.documentElement.style.setProperty("--rl-accent", e.target.value);
-      document.getElementById("btn-play").style.backgroundColor = e.target.value;
-      replay(true);
-    });
-
+    document.getElementById("splash-layer").addEventListener("click", () => { clearTimers(); document.getElementById("splash-layer").classList.add("hidden"); document.getElementById("cockpit-layer").classList.remove("cockpit-boot-dim"); });
+    document.getElementById("accent-pick").addEventListener("change", (e) => { document.documentElement.style.setProperty("--rl-accent", e.target.value); replay(true); });
     replay(false);
   </script>
 </body>

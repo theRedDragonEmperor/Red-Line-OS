@@ -76,7 +76,7 @@
   - **Secondary Controls** (`Mute Nav`, `Recenter`, `Taskbar tabs`): **`48dp–56dp`** height.
   - **Minimum Spacing:** `8dp–12dp` gap between touch targets.
 - **Motion:**
-  - **Boot -> Cockpit:** `~2.2s` Landscape intro (carbon laser glitch + ribbon zoom + shockwave particle burst) -> `450ms` `Crossfade` + `scaleIn(0.95f -> 1.0f)` into pre-warmed Cockpit.
+  - **Boot -> Cockpit:** `~2.5s` Landscape **MotoGP Check** intro (diagonal checkered apex grid + dual IMU/GPS calibration waveforms + 8-LED shift strobe + 5 red gantry pods -> laser/glitch lock + "Lights Out" blackout launch) -> `450ms` `Crossfade` + `scaleIn(0.95f -> 1.0f)` into pre-warmed Cockpit.
   - **Normal <-> OLED Minimal HUD (Manual & Thermal Guard):** Smooth two-way `450ms–500ms` `Crossfade` + subtle `Scale (0.97f <-> 1.0f, CubicBezierEasing(0.22f, 1f, 0.36f, 1f))` both when entering OLED on overheat and when restoring Cockpit after cooling down.
   - **In-Ride UI:** Snappy `150ms–200ms` transitions; zero heavy/bouncy animations while `speedKmh > 10f`.
 - **Alert & Toast Placement:**

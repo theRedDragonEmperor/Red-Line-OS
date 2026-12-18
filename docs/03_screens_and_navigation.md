@@ -24,7 +24,7 @@
 │                                                                │
 │  ┌────────────────────────────────────────────────────────────┐│
 │  │ L1: Speed | (LEAN / ETA+LEFT) | COV | ALT     ● GPS | Clock ││
-│  │ L2: [Nav][Library][Rides]  [⛽ 4.2km][🍽 7.8km]  [📷][📞][🔦]││
+│  │ L2: [Nav][Library][Rides]  [⛽ 4.2km][🍽 7.8km]  [📷][📞][🔦][⚙]││
 │  └────────────────────────────────────────────────────────────┘│
 └────────────────────────────────────────────────────────────────┘
 ```
@@ -34,24 +34,24 @@
 ## 2. Screen Responsibilities
 
 1. **Boot / Splash (`BootRoute`):**
-   - **Landscape Boot Intro (`~2.2s`):** Carbon-fiber laser scanline & brief ignition glitch -> Netflix-style `R + REDLINE OS` zooming light ribbons + speed-streak particle shockwave burst, synced with 4-layer startup audio (Starter Click + Turbo Spool + Exhaust Rev/Pops + `"TU-DUM"` sub-bass).
-   - **Buttery Smooth Transition:** `CockpitForegroundService` and MapLibre initialize underneath during the intro; splash dissolves with a `450ms` `Crossfade` + `scaleIn(0.95f -> 1.0f, CubicBezierEasing(0.22f, 1f, 0.36f, 1f))` directly into the `60/40` Cockpit HUD with zero flicker. Tap anywhere skips directly to Cockpit.
+   - **Landscape MotoGP Check Boot Intro (`~2.5s`):** Subtle diagonal checkered/apex telemetry grid + live dual 6-axis IMU & GPS `10 Hz` calibration waveforms -> 8-segment top shift bar climbing into a **2x Redline Strobe** + **5 Red Starting-Grid Gantry Lights** igniting sequentially (`GPS LOCKED`, `IMU 0.0° CAL`, `BRouter READY`, `SENA LINKED`) -> Pit-Board laser sweep & glitch snap locking `REDLINE OS` -> simultaneous **"LIGHTS OUT"** gantry blackout synced with Fuel-Pump Prime, 5 rising Gantry Beeps, and Sawtooth Exhaust Launch Blip audio.
+   - **Buttery Smooth Transition:** `CockpitForegroundService` and MapLibre initialize underneath during the intro; splash dissolves with a `450ms` `Crossfade` + `scaleIn(0.95f -> 1.0f, CubicBezierEasing(0.22f, 1f, 0.36f, 1f))` directly into the `60/40` Cockpit HUD with zero flicker. The companion smartwatch mirror also runs platform-distinct `~1.35s` boot intros (**WearOS:** radial tachometer tick sweep + 5 gantry LEDs + motorsport triad chime; **Apple Watch Ultra:** flame-orange squircle perimeter trace + Action Button edge flare + Taptic double-click) with instant Crown/Action skip & immediate Crash SOS preemption. Tap anywhere skips directly to Cockpit.
 2. **Permission Wizard (`OnboardingRoute`):**
-   - Shown only when mandatory permissions are missing (`Location`, `Notification Access`, `Bluetooth`, `Notifications`).
+   - Shown only when mandatory permissions are missing (`Location`, `Notification Access`, `Bluetooth`, `Notifications`), plus **OEM Battery-Kill / Autostart Deep Links** tailored to `Build.MANUFACTURER` (Xiaomi `MIUI`, OnePlus `OxygenOS`, Samsung `OneUI`, Vivo/Oppo) so background GPS/media services aren't killed mid-ride.
 3. **Cockpit HUD (`CockpitRoute` — Home):**
    - **60% MapLibre + Nav Banner** / **40% Album-Art Hero Media Deck** (auto-detected **Mochy** / Spotify / YT Music / Podcasts or Built-in Local FLAC, live Album Art + cover glow, **Shuffle/Repeat**, **Podcast `±15s` Skip**, draggable **Seek Bar + Timestamps**, **Up Next Queue** popup, `Prev/Play/Next`, `Nav Voice` mute, & dynamic `Open <App>`).
    - **1-tap Map <-> Media Flip** (`DataStore`) for left- or right-side handlebar mounts.
    - **1-tap Map Style Switcher:** Cycles `Stealth Dark` -> `Terrain Topo` -> `Satellite Hybrid` -> `Daylight`.
-   - **Map Touch & Indicators:** Pan, pinch-zoom, 2-finger tilt; panning enters `"Free Look"` and highlights `⌖ Recenter` (auto-recenters after `8s` if moving). Left-edge vertical swipe adjusts screen brightness. Shows **Overspeed Visual Alert** (pulsing red border above limit), **Daylight / Sunset Countdown** (`🌅 42m`), **Offline Toll & State Border Alerts (`2 km` ahead)**, and 1-tap **Voice Memo** & **Hazard/Pothole Pin** drops.
+   - **Map Touch & Indicators:** Pan, pinch-zoom, 2-finger tilt; panning/zooming enters `"Free Look"` and highlights `⌖ Recenter` (tapping `⌖ Recenter`—or auto-recentering after `8s` if moving—smoothly restores default center coordinates, tracking tilt, and `1.0x` zoom level). Left-center **Tactical Brightness Pill** adjusts screen brightness via tap or drag. Shows **Overspeed Visual + Watch Haptic Vibration Alert** (pulsing red border + triple wrist haptic/Taptic pulse on WearOS or Apple Watch BLE GATT companion when crossing `overspeedLimitKmh`), **Tunnel Auto-Night Mode** (temporarily switches bright Daylight UI to Dark inside tunnels), **Daylight / Sunset Countdown** (`🌅 42m`), **Offline Toll & State Border Alerts (`2 km` ahead)**, and 1-tap **Voice Memo** & **Hazard/Pothole Pin** drops (all transient alerts stack beside/above `⌖ Recenter`).
    - **OS Taskbar (Persistent 2-Layer Full-Width Bar):**
      - *Layer 1 (Telemetry & Status):* `Speed (km/h)`, **Dynamic Slot** (`LEAN°` in Free Ride -> automatically swaps to live **`ETA`** + **`LEFT km`** distance remaining when a route is active; lean keeps logging in background), **`COV km`** (live distance covered), `ALT` on left; `● GPS`, **Signal Watchdog** (`OFFLINE` badge when no cell signal), Clock & Battery flush-right.
-     - *Layer 2 (Glove-Friendly Dock + Along-Route Stops + Shortcuts):* Equal-width `Nav / Library / Rides` dock buttons on left, live along-route **`⛽ Next Fuel (km)`** & **`🍽 Next Hotel/Dhaba (km)`** pills in center (queried along active BRouter/GPX polyline; 1-tap pins as stop), and Quick-Launch (`Camera`, `Dialer`, `Flashlight`) on right.
+     - *Layer 2 (Glove-Friendly Dock + Along-Route Stops + Shortcuts):* Equal-width `Nav / Library / Rides` dock buttons on left, live along-route **`⛽ Next Fuel (km)`** & **`🍽 Next Hotel/Dhaba (km)`** pills in center (queried along active BRouter/GPX polyline; 1-tap pins as stop), and Quick-Launch (`Camera`, `Dialer`, `Flashlight`, `⚙ Settings`) on right. Tapping `⚙ Settings` opens live cockpit preferences (`Daylight`, `Flip`, `Bike Accent`, `Speed Limit`, `Watch Overspeed Vibrate`, `BT Auto-Resume`, `Break Interval`, `Map Style`).
 4. **Route & GPX Launcher (`NavPlannerRoute`):**
    - Destination search (Voice or Keyboard when stopped), **1-tap Home / Work / Garage**, **Multi-stop (`A -> B -> C -> D`)**, **Twisty / Fastest / Gravel** profile, **Avoid Tolls/Highways** toggle, **`.gpx` Import**, **Offline POI Search** (Petrol pumps, Puncture/Mechanic, Hospitals, ATMs), and optional **5-sec Pre-Ride Walkaround Checklist** (`Tyres`, `Chain`, `Straps`, `Rain Gear`, `Docs`).
    - **Offline Map Packs (`OfflineMapsRoute`):** Download/delete regional `.pmtiles`/`.mbtiles` + BRouter `.rd5` packs.
 5. **Music Library (`LibraryRoute`):**
    - Shows currently auto-detected app + 1-tap switch to Built-in Local FLAC/MP3 folders.
-   - Big `2x2` glove-friendly playlist/folder tiles + Helmet Audio toggles (`Auto-Play on BT`, `Speed Volume >80 km/h`, `Traffic-Stop Dip <5 km/h`, `TTS Ducking`, `BT Hardware Shortcuts`).
+   - Big `2x2` glove-friendly playlist/folder tiles + Helmet Audio toggles (`Auto-Play on BT`, `Speed Volume >80 km/h`, `Traffic-Stop Dip <5 km/h`, `TTS Ducking`, **Independent Music vs Nav TTS Volume Balance sliders**, `BT Hardware Shortcuts`).
 6. **Rides & Garage (`GarageRoute`):**
    - **Rides:** Auto-logged ride cards, `0–60` / `0–100 km/h`, max lean, G-force, `.gpx` export, **Shareable Ride Summary Card** (dark Tactical Motorsport image export), Weekly/Monthly Personal Stats, Auto-backup `.zip`.
    - **Bike Service, Fuel & Parking:** Odometer-based `Chain Lube`, `Engine Oil`, `Brake Pads` progress bars, **Fuel Mileage (`km/L`) & Trip Expense Log**, plus **"Where Did I Park?" Auto-Pin** (auto-saved on BT disconnect/ride end).
