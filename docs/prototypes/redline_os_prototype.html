@@ -142,8 +142,8 @@
         <!-- Screen Brightness Dimmer Layer -->
         <div id="brightness-veil" class="absolute inset-0 bg-black pointer-events-none z-50 transition-opacity duration-100" style="opacity: 0;"></div>
 
-        <!-- Global Status Toast -->
-        <div id="global-toast" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-50 px-4 py-1.5 rounded-full bg-black/90 text-white border border-white/20 text-xs font-bold shadow-xl pointer-events-none whitespace-nowrap"></div>
+        <!-- Global Status Toast (Used when Library/Rides tab is open; bottom-right above Taskbar) -->
+        <div id="global-toast" class="hidden absolute bottom-[102px] right-4 z-50 px-3.5 py-1.5 rounded-xl bg-black/90 text-white border border-white/20 text-xs font-bold shadow-xl pointer-events-none max-w-[320px] truncate"></div>
 
         <!-- ================= MAIN COCKPIT LAYER ================= -->
         <div id="cockpit-wrapper" class="flex-1 flex flex-col transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] origin-center">
@@ -220,42 +220,46 @@
                 </div>
               </div>
 
-              <!-- Ducking / Alert Toast + Hydration Break Banner -->
-              <div class="relative z-10 flex flex-col items-center gap-1.5 pointer-events-none">
-                <div id="hud-toast" class="hidden px-4 py-1.5 rounded-full accent-bg text-white text-xs font-bold shadow-lg"></div>
-                <div id="break-banner" class="hidden pointer-events-auto px-3.5 py-1.5 rounded-full bg-[#0284C7] text-white text-xs font-bold shadow-lg flex items-center gap-2">
-                  <span>💧 90m Riding — Drink Water & Stretch!</span>
-                  <button id="btn-dismiss-break" class="px-2 py-0.5 rounded-full bg-white text-black font-black text-[10px] cursor-pointer">OK ✓</button>
+              <!-- Bottom Map Zone: Alerts stacked right beside/above Recenter + Bottom Controls -->
+              <div class="relative z-10 flex flex-col gap-2 pl-2 pointer-events-none mt-auto">
+                <!-- Alerts right-aligned directly above/beside Recenter -->
+                <div class="flex flex-col items-end gap-1.5">
+                  <div id="map-toast" class="hidden px-3 py-1.5 rounded-xl bg-black/90 text-white border border-white/20 text-xs font-bold shadow-xl max-w-full truncate"></div>
+                  <div id="hud-toast" class="hidden px-3.5 py-1.5 rounded-xl accent-bg text-white text-xs font-bold shadow-lg max-w-full truncate"></div>
+                  <div id="break-banner" class="hidden pointer-events-auto px-3 py-1.5 rounded-xl bg-[#0284C7] text-white text-xs font-bold shadow-lg flex items-center gap-2">
+                    <span>💧 90m Riding — Water & Stretch!</span>
+                    <button id="btn-dismiss-break" class="px-2 py-0.5 rounded-lg bg-white text-black font-black text-[10px] cursor-pointer">OK ✓</button>
+                  </div>
                 </div>
-              </div>
 
-              <!-- Bottom Map Strip: Tank + Sunset + Voice Memo + Zoom + Style + TTS + Recenter -->
-              <div class="relative z-10 flex flex-wrap items-center justify-between gap-1.5 pl-2 pointer-events-none">
-                <div class="pointer-events-auto flex items-center gap-1.5">
-                  <div class="px-2 py-1.5 rounded-xl rl-card border text-xs tnum shadow-sm flex items-center gap-1" title="Estimated Tank Range">
-                    <span>⛽</span><span id="fuel-left" class="text-[#16A34A] font-bold">210 km</span>
+                <!-- Bottom Map Strip: Tank + Sunset + Voice Memo + Zoom + Style + TTS + Recenter -->
+                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                  <div class="pointer-events-auto flex items-center gap-1.5">
+                    <div class="px-2 py-1.5 rounded-xl rl-card border text-xs tnum shadow-sm flex items-center gap-1" title="Estimated Tank Range">
+                      <span>⛽</span><span id="fuel-left" class="text-[#16A34A] font-bold">210 km</span>
+                    </div>
+                    <button id="btn-sunset" class="px-2 py-1.5 rounded-xl rl-card border text-xs tnum shadow-sm flex items-center gap-1 font-semibold cursor-pointer" title="Offline Solar Daylight Countdown">
+                      <span>🌅</span><span class="text-[#F59E0B] font-bold">42m</span>
+                    </button>
+                    <button id="btn-voice-memo" class="px-2 py-1.5 rounded-xl rl-card border text-xs shadow-sm font-bold cursor-pointer hover:opacity-85" title="Drop Voice Memo Pin at GPS spot">
+                      🎙 Pin
+                    </button>
+                    <div class="flex items-center rounded-xl rl-card border overflow-hidden shadow-sm">
+                      <button id="btn-zoom-in" class="px-2 py-1.5 text-xs font-bold hover:opacity-75 cursor-pointer border-r rl-border">+</button>
+                      <button id="btn-zoom-out" class="px-2 py-1.5 text-xs font-bold hover:opacity-75 cursor-pointer">−</button>
+                    </div>
                   </div>
-                  <button id="btn-sunset" class="px-2 py-1.5 rounded-xl rl-card border text-xs tnum shadow-sm flex items-center gap-1 font-semibold cursor-pointer" title="Offline Solar Daylight Countdown">
-                    <span>🌅</span><span class="text-[#F59E0B] font-bold">42m</span>
-                  </button>
-                  <button id="btn-voice-memo" class="px-2 py-1.5 rounded-xl rl-card border text-xs shadow-sm font-bold cursor-pointer hover:opacity-85" title="Drop Voice Memo Pin at GPS spot">
-                    🎙 Pin
-                  </button>
-                  <div class="flex items-center rounded-xl rl-card border overflow-hidden shadow-sm">
-                    <button id="btn-zoom-in" class="px-2 py-1.5 text-xs font-bold hover:opacity-75 cursor-pointer border-r rl-border">+</button>
-                    <button id="btn-zoom-out" class="px-2 py-1.5 text-xs font-bold hover:opacity-75 cursor-pointer">−</button>
+                  <div class="pointer-events-auto flex items-center gap-1.5">
+                    <button id="btn-map-style" class="px-2.5 py-1.5 rounded-xl rl-card border text-xs font-semibold hover:opacity-85 cursor-pointer shadow-sm">
+                      🗺 Stealth
+                    </button>
+                    <button id="btn-tts-test" class="px-2.5 py-1.5 rounded-xl rl-card border text-xs font-semibold hover:opacity-85 cursor-pointer shadow-sm">
+                      🔊 TTS
+                    </button>
+                    <button id="btn-recenter" class="px-2.5 py-1.5 rounded-xl rl-card border text-xs font-semibold hover:opacity-85 cursor-pointer shadow-sm transition-all">
+                      ⌖ Recenter
+                    </button>
                   </div>
-                </div>
-                <div class="pointer-events-auto flex items-center gap-1.5">
-                  <button id="btn-map-style" class="px-2.5 py-1.5 rounded-xl rl-card border text-xs font-semibold hover:opacity-85 cursor-pointer shadow-sm">
-                    🗺 Stealth
-                  </button>
-                  <button id="btn-tts-test" class="px-2.5 py-1.5 rounded-xl rl-card border text-xs font-semibold hover:opacity-85 cursor-pointer shadow-sm">
-                    🔊 TTS
-                  </button>
-                  <button id="btn-recenter" class="px-2.5 py-1.5 rounded-xl rl-card border text-xs font-semibold hover:opacity-85 cursor-pointer shadow-sm transition-all">
-                    ⌖ Recenter
-                  </button>
                 </div>
               </div>
             </div>
@@ -698,7 +702,11 @@
     let freeLookTimeout = null;
 
     function showToast(msg, ms = 2200) {
-      const el = document.getElementById("global-toast");
+      const cockpitVisible = !document.getElementById("screen-cockpit").classList.contains("hidden");
+      const targetId = cockpitVisible ? "map-toast" : "global-toast";
+      const otherId = cockpitVisible ? "global-toast" : "map-toast";
+      document.getElementById(otherId).classList.add("hidden");
+      const el = document.getElementById(targetId);
       el.textContent = msg;
       el.classList.remove("hidden");
       clearTimeout(el._t);

@@ -79,3 +79,5 @@
   - **Boot -> Cockpit:** `~2.2s` Landscape intro (carbon laser glitch + ribbon zoom + shockwave particle burst) -> `450ms` `Crossfade` + `scaleIn(0.95f -> 1.0f)` into pre-warmed Cockpit.
   - **Normal <-> OLED Minimal HUD (Manual & Thermal Guard):** Smooth two-way `450ms–500ms` `Crossfade` + subtle `Scale (0.97f <-> 1.0f, CubicBezierEasing(0.22f, 1f, 0.36f, 1f))` both when entering OLED on overheat and when restoring Cockpit after cooling down.
   - **In-Ride UI:** Snappy `150ms–200ms` transitions; zero heavy/bouncy animations while `speedKmh > 10f`.
+- **Alert & Toast Placement:**
+  - All transient alerts (`No Signal`, `Sunset Countdown`, `TTS Ducking`, `Break Reminder`) anchor in the **bottom-right of the Map beside/above `⌖ Recenter`** (never overlapping the top `Next Turn`, `Route / GPX`, or `Speed Limit` indicators).
