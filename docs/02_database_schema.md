@@ -110,15 +110,24 @@
 | `transcript` | `String?` | Optional offline/online speech transcript |
 | `createdAt` | `Long` | Epoch ms |
 
+### `hazard_pins` (`HazardPinEntity`)
+| Column | Type | Notes |
+| :--- | :--- | :--- |
+| `id` | `Long` (PK, Auto) | |
+| `type` | `String` | `POTHOLE`, `CHECKPOST`, `GRAVEL`, `HAZARD` |
+| `lat` | `Double` | GPS latitude |
+| `lng` | `Double` | GPS longitude |
+| `createdAt` | `Long` | Epoch ms (alerts on future/return rides) |
+
 ---
 
 ## 2. Jetpack `DataStore` (`UserPreferences`)
 
 Lightweight key-value preferences persisted across restarts:
 - **Layout & Theme:** `isMapRightFlipped: Boolean`, `themeMode: DARK | DAYLIGHT | AUTO`, `brandAccent: REDLINE | KTM | KAWA | YAMAHA`, `preferredMapStyle: STEALTH | TERRAIN | SATELLITE | DAYLIGHT`.
-- **Calibration, Alerts & Bike:** `leanZeroOffsetDeg: Float`, `overspeedLimitKmh: Int`, `hydrationIntervalMins: Int`, `bikeOdometerKm: Double`, `tankRangeKm: Int`, `lastRefuelOdoKm: Double`.
-- **Audio & BT:** `autoPlayOnBtConnect: Boolean`, `autoLaunchOnBtConnect: Boolean`, `pairedHelmetAddress: String?`, `speedVolumeEnabled: Boolean`, `navVoiceMuted: Boolean`.
-- **Safety & ICE Medical Card (v2):** `crashDetectionEnabled: Boolean`, `emergencyContactPhone: String?`, `iceBloodGroup: String?`, `iceAllergies: String?`, `iceBikePlate: String?`.
+- **Calibration, Alerts & Bike:** `leanZeroOffsetDeg: Float`, `overspeedLimitKmh: Int`, `hydrationIntervalMins: Int`, `bikeOdometerKm: Double`, `tankRangeKm: Int`, `lastRefuelOdoKm: Double`, `lastParkedLat: Double?`, `lastParkedLng: Double?`, `lastParkedAt: Long?`.
+- **Audio & BT:** `autoPlayOnBtConnect: Boolean`, `autoLaunchOnBtConnect: Boolean`, `pairedHelmetAddress: String?`, `speedVolumeEnabled: Boolean`, `trafficStopVolumeDipEnabled: Boolean`, `navVoiceMuted: Boolean`.
+- **Safety, Auto-Reply & ICE Card:** `crashDetectionEnabled: Boolean`, `emergencyContactPhone: String?`, `autoReplySmsEnabled: Boolean`, `autoReplySmsText: String`, `iceBloodGroup: String?`, `iceAllergies: String?`, `iceBikePlate: String?`.
 
 ---
 

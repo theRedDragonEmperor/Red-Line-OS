@@ -16,7 +16,7 @@
 | `BLUETOOTH_CONNECT` (Android 12+) | Detect Helmet BT connect for Auto-Launch, Auto-Play & BT shortcuts | Runtime prompt |
 | `READ_MEDIA_AUDIO` (Android 13+) / `READ_EXTERNAL_STORAGE` | Scan local `/Music` FLAC/MP3 files | Runtime prompt |
 | `RECORD_AUDIO` | Voice destination search via helmet mic | Runtime prompt |
-| `SEND_SMS` (Optional, Phase 5) | Crash Detection SOS live GPS pin | Runtime prompt + explicit opt-in |
+| `SEND_SMS` + `READ_PHONE_STATE` (Optional) | Crash Detection SOS live GPS pin & opt-in **Riding Auto-Reply SMS** on missed calls while moving | Runtime prompt + explicit opt-in |
 | `WRITE_SETTINGS` (Optional) | Edge-swipe brightness (fallback: window `LayoutParams.screenBrightness`, which needs zero permission) | System *Modify System Settings* toggle |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Prevent OEM (Xiaomi/OnePlus/Samsung) background kills | Onboarding prompt |
 
@@ -34,7 +34,7 @@
 | **Phone Overheating in Sunlight** | Thermal throttling lags MapLibre FPS or shuts phone down | Listen to `PowerManager.THERMAL_STATUS_SEVERE` -> drop MapLibre FPS to `20fps`, dim screen slightly, and smoothly crossfade (`450ms` `Crossfade + Scale`) to **OLED Minimal HUD** (`#000000`); when cooled to `MODERATE/NONE` for `10s` (hysteresis), smoothly transition back to full 60/40 Cockpit |
 | **Crash Detection False Positive** | Dropping phone / hitting pothole triggers fake SOS | Multi-stage gate: `Impact > 4.5G` **AND** `Speed drops to ~0` **AND** `Phone stationary 15s` -> loud 15s alarm + giant **"I'M OK — CANCEL"** button + displays **Medical / ICE Card** (Blood group, Allergies, Emergency Contact) before SMS sends |
 | **App Crash / Battery Dies Mid-Ride** | Entire ride log lost | Active `RideEntity` has `endedAt = null` in Room DB and `TrackPointEntity` flushes every `10s`; next launch detects unfinished ride and offers **Resume or Save** |
-| **Incoming Phone Call** | Nav TTS talks over caller | `AudioFocusManager` catches `AUDIOFOCUS_LOSS_TRANSIENT` -> pauses local media & switches Nav prompts to **visual-only** until call ends |
+| **Incoming Phone Call** | Nav TTS talks over caller or call goes unanswered at 90 km/h | `AudioFocusManager` catches `AUDIOFOCUS_LOSS_TRANSIENT` -> pauses local media & switches Nav prompts to **visual-only**; if missed while `speedKmh > 15f` & opt-in enabled, sends **Riding Auto-Reply SMS** |
 | **Unpaved / Missing Road in BRouter** | Off-route recalculation loops endlessly | Cap auto-recalculation to max 1 retry per `15s`; if no routable road within `100m`, switch to **Breadcrumb Bearing Line** back to route |
 | **No Offline Map Pack & Zero Signal** | Map renders blank or crashes while starting route | **Signal Watchdog** (`ConnectivityManager`) flags `OFFLINE` pill on Taskbar; shows non-blocking `"Offline map pack missing"` banner, keeps GPS speed/trip logging, **offline solar sunset countdown**, & Media Deck 100% functional |
 | **Phone in Tankbag / Pocket (WearOS v2)** | Rider can't glance at handlebar screen | **WearOS Companion** mirrors ultra-light `NavStep` arrow + distance + speed over `MessageClient` Bluetooth link |

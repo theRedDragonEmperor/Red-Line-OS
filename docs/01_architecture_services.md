@@ -52,6 +52,7 @@ RedLine OS automatically detects whichever music app is currently active via `Me
 **Smart Rules:**
 - **1-Tap Open Active App:** `"Open <App>"` uses `PackageManager.getLaunchIntentForPackage(activePackage)` (requires `<queries>` declaration in `AndroidManifest.xml` for Android 11+ visibility).
 - **Full Transport & Queue Sync:** `seekTo()`, `setShuffleMode()`, `setRepeatMode()`, and `MediaController.getQueue()` / `skipToQueueItem()` mirror directly with the phone's active music player (Mochy / Spotify / Local).
+- **Podcast / Audiobook `±15s` Mode:** When active track duration `> 12 min` or metadata indicates podcast/speech, Media Deck exposes `-15s` / `+15s` `seekTo(pos ± 15_000L)` controls.
 - **Zero Overlap:** Starting Built-in Local FLAC sends `transportControls.pause()` to any active external `MediaController` before calling `exoPlayer.play()`.
 
 ---
@@ -73,4 +74,4 @@ RedLine OS automatically detects whichever music app is currently active via `Me
                 └─► abandonAudioFocusRequest() -> Music fades back to 100%
 ```
 
-- **Speed-Adaptive Volume:** `SpeedVolumeController` reads smoothed GPS speed (`km/h`). Above `80 km/h`, it applies a user-configured `+10%` to `+20%` `STREAM_MUSIC` gain offset (clamped safely below max hardware volume) with `5 km/h` hysteresis (`75 km/h` down-threshold) to prevent volume hunting.
+- **Speed-Adaptive Volume & Traffic-Stop Dip:** `SpeedVolumeController` reads smoothed GPS speed (`km/h`). Above `80 km/h`, it applies a user-configured `+10%` to `+20%` `STREAM_MUSIC` gain offset (`75 km/h` down-threshold). When stopped in traffic (`< 5 km/h` for `> 3s`), it gently dips music volume by **`-30%`** so surrounding traffic/voices are audible, smoothly restoring once rolling `> 10 km/h`.

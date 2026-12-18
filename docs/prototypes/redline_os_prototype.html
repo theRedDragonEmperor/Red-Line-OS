@@ -189,11 +189,15 @@
                 </svg>
               </div>
 
-              <!-- Left-Edge Brightness Touch Strip -->
-              <div id="brightness-edge" class="absolute left-0 inset-y-8 w-5 z-20 flex items-center justify-start group cursor-ns-resize" title="Drag or click left edge to adjust brightness">
-                <div class="w-1.5 h-24 rounded-r-full bg-white/15 group-hover:bg-white/50 relative overflow-hidden ml-0.5">
-                  <div id="brightness-bar" class="absolute bottom-0 inset-x-0 accent-bg" style="height: 100%;"></div>
+              <!-- Left-Edge Tactical Brightness Pill (Tap or Drag) -->
+              <div id="brightness-edge" class="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 rl-card border rounded-2xl px-1.5 py-2 flex flex-col items-center gap-1.5 shadow-lg backdrop-blur-md cursor-ns-resize select-none opacity-85 hover:opacity-100 transition-opacity" title="Drag or tap to adjust screen brightness">
+                <span class="text-[11px] leading-none">☀️</span>
+                <div id="brightness-track" class="w-2.5 h-24 rounded-full rl-elevated relative overflow-hidden border rl-border">
+                  <div id="brightness-bar" class="absolute bottom-0 inset-x-0 accent-bg rounded-full transition-all duration-75" style="height: 100%;">
+                    <div class="w-full h-1.5 bg-white rounded-full shadow"></div>
+                  </div>
                 </div>
+                <span id="brightness-pct" class="text-[9px] font-extrabold tnum rl-muted leading-none">100%</span>
               </div>
 
               <!-- Top Row: Next Turn + Speed Limit + Route Trigger -->
@@ -891,14 +895,33 @@
     document.getElementById("btn-zoom-out").addEventListener("click", () => { mapScale = Math.max(0.75, mapScale - 0.15); updateMapTransform(); });
     recenterBtn.addEventListener("click", recenterMap);
 
-    // ---------- LEFT-EDGE BRIGHTNESS GESTURE ----------
+    // ---------- LEFT-EDGE TACTICAL BRIGHTNESS SLIDER (TAP OR DRAG) ----------
     const bEdge = document.getElementById("brightness-edge");
-    bEdge.addEventListener("click", (e) => {
-      const rect = bEdge.getBoundingClientRect();
-      const pct = Math.max(0.2, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
-      document.getElementById("brightness-bar").style.height = Math.round(pct * 100) + "%";
+    const bTrack = document.getElementById("brightness-track");
+    let bDragging = false;
+    function applyBrightness(clientY) {
+      const rect = bTrack.getBoundingClientRect();
+      const pct = Math.max(0.2, Math.min(1, 1 - (clientY - rect.top) / rect.height));
+      const pctInt = Math.round(pct * 100);
+      document.getElementById("brightness-bar").style.height = pctInt + "%";
+      document.getElementById("brightness-pct").textContent = pctInt + "%";
       document.getElementById("brightness-veil").style.opacity = ((1 - pct) * 0.65).toFixed(2);
-      showToast(`☀ Screen Brightness: ${Math.round(pct * 100)}%`, 1200);
+      return pctInt;
+    }
+    bEdge.addEventListener("pointerdown", (e) => {
+      bDragging = true;
+      bEdge.setPointerCapture(e.pointerId);
+      applyBrightness(e.clientY);
+    });
+    bEdge.addEventListener("pointermove", (e) => {
+      if (!bDragging) return;
+      applyBrightness(e.clientY);
+    });
+    bEdge.addEventListener("pointerup", (e) => {
+      if (!bDragging) return;
+      bDragging = false;
+      const pctInt = applyBrightness(e.clientY);
+      showToast(`☀️ Screen Brightness: ${pctInt}%`, 1200);
     });
 
     // ---------- RIDE SIMULATOR ----------
