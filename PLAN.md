@@ -1,0 +1,68 @@
+# RedLine OS — Master Plan
+
+> A distraction-free, glove-friendly **motorcycling cockpit OS** for handlebar-mounted Android phones (Kotlin + Jetpack Compose).
+
+## Locked Design & UX Decisions
+
+- **Orientation & Layout:** Landscape-locked **60% Map / 40% Music** split (with 1-tap left/right flip) + bottom **2-Layer Full-Width OS Taskbar**:
+  - *Layer 1 (Telemetry & Status):* `Speed (km/h)`, dynamic slot (`LEAN°` in Free Ride -> auto-swaps to `ETA` + live `LEFT km` when a route is active), `COV km` (live distance covered), `ALT`, `● GPS`, Clock & Battery.
+  - *Layer 2 (Glove-Friendly Dock + Along-Route Stops + Shortcuts):* Equal-width `Nav / Library / Rides` dock buttons + **Next Fuel (`⛽ km`) & Next Hotel/Dhaba (`🍽 km`)** along the active route (live countdown + 1-tap add stop) + Quick-Launch (`Camera`, `Dialer`, `Flashlight`).
+- **Themes:** **RedLine Dark** (`#070709`), **Sun Daylight** high-contrast light mode, auto-switching via sunset/ambient light, **Brand Accents** (`RedLine Red`, `KTM Orange`, `Kawa Green`, `Yamaha Blue`), plus **OLED Minimal HUD** (`#000000` turn arrow + speed only, with smooth two-way `450ms–500ms` `Crossfade/Scale` transitions on manual toggle, Overheat, and Cooldown).
+- **Glove-Friendly Ergonomics:** Oversized `64dp–80dp` primary touch targets, `8dp–12dp` spacing, and moving safety lockout (`speedKmh > 10f`).
+
+## Core Modules & Tech Stack
+
+| Module | Tech / Approach | Locked Features |
+| :--- | :--- | :--- |
+| **UI** | Kotlin + Jetpack Compose + Hilt | 60/40 Cockpit HUD (+ flip), Album-Art Hero 40% Media Deck, 2-Layer OS Taskbar (`ETA ↔ LEAN`), Sun Daylight & Brand Accents, OLED Minimal HUD, Landscape Cinematic Boot Intro (Carbon glitch + Netflix `R` ribbons + Particle shockwave, no RPM band) |
+| **Navigation & Maps** | MapLibre Native + OpenStreetMap + BRouter (offline) | 1-tap **Map Style Switcher** (`Stealth`, `Terrain`, `Satellite`, `Daylight`), pan/pinch/tilt + `Free Look` / `Recenter`, Twisty/Fastest/Gravel profiles, auto-recalculate off-route, Multi-stop (`A->B->C->D`), `.gpx` import/export, Waypoints & Offline POIs (Fuel/Puncture/Hospital/ATM), **Daylight / Sunset Countdown**, **Voice Memo GPS Pins**, speed camera & sharp curve alerts, Regional Offline Map Packs |
+| **Music & Media** | `MediaSessionManager` + `NotificationListenerService` + Media3 (`ExoPlayer`) + `Palette` | **Auto-detect** active player (**Mochy**, Spotify, YT Music, etc.) + 3-tier **live Album Art** sync from phone `MediaMetadata` + ambient cover glow, **Shuffle/Repeat**, draggable **Seek Bar + Timestamps**, **Up Next Queue**, Built-in Local FLAC/MP3 player, dynamic `Open <Active App>`, Auto-play on Helmet BT connect, Speed-adaptive volume (`+80 km/h`) |
+| **Helmet Audio & Voice** | `TextToSpeech` + `AudioFocus` (`MAY_DUCK`) + `SpeechRecognizer` | Smooth music ducking during turn prompts, Helmet BT hardware button shortcuts, Voice destination search |
+| **Telemetry & Bike (Phone-Native)** | `FusedLocationProviderClient` + `SensorManager` (Accel + Gyro + Baro) + Room DB + DataStore | 100% phone-sensor powered: GPS speed/altitude, **Overspeed Visual Alert**, **Cellular Signal Watchdog**, Lean angle + 1-tap `0°` calibration, `0–60` / `0–100 km/h`, Cornering/Braking G-Force, Crash/Fall Detection + **ICE Medical Card**, **Hydration/Break Reminder**, Auto ride recording (10s batched writes), **Fuel Mileage (`km/L`) & Expense Tracker**, **Pre-Ride Checklist**, Bike Service tracker, Document Vault |
+
+## Phased Roadmap & Phase Gates
+
+### Phase 1 — Cockpit Shell & Media Deck (MVP)
+- **Scope:**
+  - Unified `CockpitForegroundService` (`location|mediaPlayback|connectedDevice`) + Permission Wizard.
+  - Landscape 60/40 HUD (with 1-tap Map <-> Media flip), **2-Layer OS Taskbar** (`Speed`, **`COV`** distance covered, `ALT`, `● GPS`, **Cellular Signal Watchdog** `NO NET / OFFLINE`, `Nav/Library/Rides` dock, Quick-Launch `Camera/Dialer/Flashlight`), **Overspeed Visual Alert** (pulsing red border above limit), fast launch into Cockpit (full cinematic boot added in Phase 4).
+  - Live MapLibre GPS canvas + `Recenter` + 1-tap 4-Style Map Switcher (`Stealth`, `Terrain`, `Satellite`, `Daylight`) + left-edge brightness swipe.
+  - **Auto-detect Media Bridge** (**Mochy** / Spotify / YT Music) + **live Album Art** + Album-Art Hero 40% Deck (**Shuffle / Repeat**, interactive **Seek Bar + Timestamps**, **Up Next Queue** popup, dynamic `Open <App>`) + Built-in Media3 Local FLAC/MP3 player (`Library` 2x2 tiles) + BT disconnect safety pause.
+- **Phase 1 Gate (Done When):** Phone mounts in landscape on a real test ride, tracks live GPS speed/trip without OS kill, auto-detects Mochy/Spotify with album art, and pauses cleanly if Bluetooth drops.
+
+### Phase 2 — Navigation & Offline Touring
+- **Scope:**
+  - Offline **BRouter** routing (`Twisty`, `Fastest`, `Gravel`) + auto-recalculate off-route (15s rate cap + breadcrumb fallback) + Toll/Highway avoid toggle + optional Live Traffic layer.
+  - `.gpx` import & waypoints, Multi-stop trip planner (`A -> B -> C -> D`), 1-tap `Home / Work / Garage`, Offline POI search (Fuel, Puncture/Mechanic, Hospitals, ATMs), **Daylight / Sunset Countdown** (offline solar calc from GPS), **Voice Memo Pins** (helmet mic -> GPS audio note), speed camera & sharp curve visual alerts.
+  - Taskbar dynamic slot activates **`ETA`** + live **`LEFT km`** countdown (updating with live **`COV km`**) + live along-route **`⛽ Next Fuel (km)`** & **`🍽 Next Hotel/Dhaba (km)`** pills, `AudioFocus` (`MAY_DUCK`) + TTS turn prompts, and Regional Offline Map Manager (`.pmtiles` + `.rd5`).
+- **Phase 2 Gate (Done When):** Navigate a 30+ km route in Airplane Mode with zero signal using offline maps, BRouter twisty routing, and clean Bluetooth TTS music ducking.
+
+### Phase 3 — Telemetry, Logs & Garage
+- **Scope:**
+  - Phone-native IMU lean-angle sensor fusion + 1-tap `0°` calibration (`DataStore`) -> Taskbar Free Ride **`LEAN°`** active.
+  - Auto ride recorder (`RideEntity` + 10s batched `TrackPointEntity` writes + crash recovery + `.gpx` export) + Personal Weekly/Monthly Stats.
+  - Bike Service km tracker (`Chain Lube`, `Engine Oil`, `Brake Pads`), **Fuel Mileage (`km/L`) & Trip Expense Tracker**, **Pre-Ride Walkaround Checklist** (`Tyres/Chain/Straps/Rain/Docs`), **Hydration / Stretch Break Reminder** (every `90 min` or `120 km`), + Bike Document Vault (`RC`, `Insurance`, `PUC` expiry alerts).
+- **Phase 3 Gate (Done When):** Ride auto-starts/saves cleanly across app restarts, lean angle stays stable over handlebar vibrations, and GPX exports open accurately.
+
+### Phase 4 — OS Polish & Automation
+- **Scope:**
+  - **Landscape Boot Intro (`~2.2s`):** Carbon laser glitch + Netflix `R` ribbon zoom + particle shockwave burst + 4-layer Starter/Turbo/Exhaust Pop/`"TU-DUM"` audio + buttery `450ms` `Crossfade/Scale` into pre-warmed Cockpit.
+  - Auto Day/Night switch, **OLED Minimal HUD** (`#000000`), **Overheating Protection** (`THERMAL_STATUS_SEVERE` -> 20fps + smooth `450ms` `Crossfade/Scale` into OLED HUD, and smooth two-way return to 60/40 Cockpit once cooled with thermal hysteresis), Speed-adaptive volume (`>80 km/h` + hysteresis), Auto-launch & auto-play on Helmet BT connect, Brand Accent Themes, Auto-backup `.zip`.
+- **Phase 4 Gate (Done When):** Helmet BT connection launches RedLine OS with zero lag, boot dissolves smoothly into Cockpit, and 1-hour sunny handlebar test runs without thermal shutdown.
+
+### Phase 5 — Safety, Convoy & Pro Telemetry (v2)
+- **Scope:**
+  - **Crash / Fall Detection + SOS + Medical ICE Card:** `>4.5G` + speed `~0` + stationary `15s` -> 15s alarm countdown + cancel -> SMS live GPS pin + displays 1-tap **Emergency ICE Card** (Blood group, Allergies, Emergency Contact, Bike Plate).
+  - **Fuel Range & Pump Alert:** Tank-range tracker (fed by real `km/L` logs) + automatic nearest fuel pump highlights on route.
+  - **Lightweight Convoy Mode:** 6-digit ride code for live buddy pins on map.
+  - **WearOS Smartwatch Mirror:** Companion wrist view showing Next Turn Arrow + Distance + Speed when phone is in pocket/tankbag.
+  - **Performance & G-Force (Phone Sensors):** `0–60` / `0–100 km/h` timer & peak accel/brake/cornering G-force in ride logs.
+  - **OBD-II Bluetooth Integration (Optional):** External dongle only for live RPM, Gear, Coolant Temp on Taskbar.
+
+## Technical Blueprint Docs
+
+- [01 — Android Architecture & Foreground Services](docs/01_architecture_services.md)
+- [02 — Room Database Schema, Preferences & Storage Layout](docs/02_database_schema.md)
+- [03 — Screen Flow, Navigation Graph & Safety Rules](docs/03_screens_and_navigation.md)
+- [04 — Android Permissions, Manifest Queries & Edge Case Matrix](docs/04_permissions_and_edge_cases.md)
+- [05 — UI Design System ("Tactical Motorsport")](docs/05_ui_design_system.md)

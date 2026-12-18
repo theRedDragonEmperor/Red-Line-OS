@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RedLine OS — Full Interactive Test Mockup</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --rl-accent: #FF2A2A;
+      --rl-bg: #070709;
+      --rl-panel: #0C0C10;
+      --rl-card: #121217;
+      --rl-elevated: #1A1A22;
+      --rl-border: #26262F;
+      --rl-text: #FFFFFF;
+      --rl-muted: #9CA3AF;
+    }
+    .daylight {
+      --rl-bg: #F4F4F6;
+      --rl-panel: #EAEAEF;
+      --rl-card: #FFFFFF;
+      --rl-elevated: #E4E4EA;
+      --rl-border: #D1D5DB;
+      --rl-text: #09090B;
+      --rl-muted: #52525B;
+    }
+    .tnum { font-variant-numeric: tabular-nums; }
+    .accent-bg { background-color: var(--rl-accent); }
+    .accent-text { color: var(--rl-accent); }
+    .accent-border { border-color: var(--rl-accent); }
+    .rl-bg { background-color: var(--rl-bg); color: var(--rl-text); }
+    .rl-panel { background-color: var(--rl-panel); color: var(--rl-text); }
+    .rl-card { background-color: var(--rl-card); color: var(--rl-text); border-color: var(--rl-border); }
+    .rl-elevated { background-color: var(--rl-elevated); color: var(--rl-text); border-color: var(--rl-border); }
+    .rl-border { border-color: var(--rl-border); }
+    .rl-muted { color: var(--rl-muted); }
+
+    .carbon-bg {
+      background-image:
+        radial-gradient(rgba(255,255,255,0.06) 1px, transparent 0),
+        radial-gradient(rgba(255,42,42,0.08) 1px, transparent 0);
+      background-size: 16px 16px;
+      background-position: 0 0, 8px 8px;
+    }
+    @keyframes glitchIgnite {
+      0% { opacity: 0; transform: scaleX(0.1) scaleY(0.02); filter: brightness(3); }
+      6% { opacity: 1; transform: scaleX(1.1) scaleY(0.04) skewX(20deg); }
+      10% { transform: scaleX(0.96) scaleY(1) skewX(-6deg); filter: hue-rotate(25deg) contrast(1.8); }
+      14% { transform: scale(1) skewX(0); filter: none; }
+      17% { transform: translateX(-3px); }
+      20% { transform: translateX(0); }
+      100% { opacity: 1; }
+    }
+    @keyframes laserScan {
+      0% { top: -15%; opacity: 0; }
+      20% { opacity: 0.9; }
+      100% { top: 115%; opacity: 0; }
+    }
+    @keyframes shockRing {
+      0%, 22% { transform: scale(0.1); opacity: 0; border-width: 8px; }
+      28% { opacity: 0.95; }
+      65% { transform: scale(2.8); opacity: 0; border-width: 1px; }
+      100% { opacity: 0; }
+    }
+    @keyframes ribbonLeft {
+      0% { transform: scaleY(0.05) translateX(-35px); opacity: 0; }
+      24% { transform: scaleY(1) translateX(0); opacity: 1; }
+      72% { transform: scale(1.06); opacity: 1; }
+      100% { transform: scale(3.5) translateX(-120px); opacity: 0; }
+    }
+    @keyframes ribbonDiag {
+      0% { transform: skewX(24deg) scaleY(0); opacity: 0; }
+      22% { transform: skewX(24deg) scaleY(1); opacity: 1; }
+      72% { transform: skewX(24deg) scale(1.06); opacity: 1; }
+      100% { transform: skewX(24deg) scale(3.8); opacity: 0; }
+    }
+    @keyframes wordZoom {
+      0% { letter-spacing: 0.55em; transform: scale(0.82); opacity: 0; }
+      25% { letter-spacing: 0.2em; transform: scale(1); opacity: 1; }
+      72% { letter-spacing: 0.16em; transform: scale(1.05); opacity: 1; }
+      100% { letter-spacing: 0.38em; transform: scale(1.55); opacity: 0; }
+    }
+    @keyframes ribbonSpread {
+      0%, 35% { opacity: 0; transform: scaleX(0.15); }
+      68% { opacity: 0.95; transform: scaleX(1.3); }
+      100% { opacity: 0; transform: scaleX(4.4); }
+    }
+    @keyframes splashFadeOut {
+      0%, 75% { opacity: 1; }
+      100% { opacity: 0; pointer-events: none; visibility: hidden; }
+    }
+    @keyframes cockpitReveal {
+      0%, 66% { opacity: 0.25; transform: scale(0.95); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    .anim-glitch { animation: glitchIgnite 2.4s ease-out forwards; }
+    .anim-laser { animation: laserScan 0.85s ease-in-out forwards; }
+    .anim-shock { animation: shockRing 2.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .anim-left { animation: ribbonLeft 2.3s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-diag { animation: ribbonDiag 2.3s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-word { animation: wordZoom 2.3s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-spread { animation: ribbonSpread 2.3s ease-out forwards; }
+    .anim-splash-out { animation: splashFadeOut 2.45s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-cockpit-in { animation: cockpitReveal 2.45s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-2 sm:p-4 m-0 select-none">
+  <div class="max-w-6xl mx-auto space-y-3">
+
+    <!-- TEST HARNESS BAR (For Simulating Real-World Riding & Hardware Events) -->
+    <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs">
+      <div class="flex items-center gap-2">
+        <span class="font-bold text-sm text-[var(--foreground)]">RedLine OS Test Bench</span>
+        <span class="px-2 py-0.5 rounded bg-[#22C55E]/15 text-[#22C55E] font-semibold">Interactive Simulator</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="sim-ride" class="px-2.5 py-1.5 rounded-lg bg-[#22C55E] text-black font-bold cursor-pointer">▶ Start Ride Sim</button>
+        <button id="sim-bt" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer">🎧 Helmet BT: ON</button>
+        <button id="sim-signal" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer">📶 Signal: 5G</button>
+        <button id="sim-thermal" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer">🌡 Test Overheat</button>
+        <button id="sim-break" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer">💧 Break Alert</button>
+        <button id="sim-crash" class="px-2.5 py-1.5 rounded-lg bg-[#991B1B] text-white font-bold cursor-pointer">🚨 Crash SOS</button>
+        <button id="btn-watch" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer">⌚ Watch HUD</button>
+        <button id="btn-boot" class="px-2.5 py-1.5 rounded-lg bg-[#E50914] text-white font-bold cursor-pointer">🔥 Boot Intro</button>
+        <select id="brand-select" class="px-2 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer">
+          <option value="#FF2A2A">RedLine Red</option>
+          <option value="#FF6600">KTM Orange</option>
+          <option value="#22C55E">Kawa Green</option>
+          <option value="#2563EB">Yamaha Blue</option>
+        </select>
+        <button id="btn-daynight" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer">☀ Daylight: OFF</button>
+        <button id="btn-flip" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer">⇄ Flip</button>
+        <button id="btn-oled" class="px-2.5 py-1.5 rounded-lg bg-black text-white border border-[#26262F] font-semibold cursor-pointer">☾ OLED HUD</button>
+      </div>
+    </div>
+
+    <!-- PHONE HANDLEBAR CHASSIS -->
+    <div class="rounded-[24px] p-2.5 bg-[#121216] border-2 border-[#2A2A34] shadow-2xl">
+      <div id="os-frame" class="rounded-2xl overflow-hidden rl-bg border rl-border flex flex-col min-h-[465px] relative transition-all duration-300">
+
+        <!-- Screen Brightness Dimmer Layer -->
+        <div id="brightness-veil" class="absolute inset-0 bg-black pointer-events-none z-50 transition-opacity duration-100" style="opacity: 0;"></div>
+
+        <!-- Global Status Toast -->
+        <div id="global-toast" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-50 px-4 py-1.5 rounded-full bg-black/90 text-white border border-white/20 text-xs font-bold shadow-xl pointer-events-none whitespace-nowrap"></div>
+
+        <!-- ================= MAIN COCKPIT LAYER ================= -->
+        <div id="cockpit-wrapper" class="flex-1 flex flex-col transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] origin-center">
+
+          <!-- SCREEN 1: 60/40 COCKPIT HUD -->
+          <div id="screen-cockpit" class="flex-1 grid grid-cols-1 md:grid-cols-10">
+
+            <!-- MAP PANEL (60% -> 6 cols) -->
+            <div id="panel-map" class="md:col-span-6 relative min-h-[310px] flex flex-col justify-between p-3.5 overflow-hidden border-b md:border-b-0 md:border-r rl-border">
+              <!-- Interactive Pan & Zoom Map Canvas -->
+              <div id="map-viewport" class="absolute inset-0 cursor-grab active:cursor-grabbing overflow-hidden">
+                <svg id="map-svg" class="w-full h-full pointer-events-none transition-transform duration-75" viewBox="0 0 600 380" preserveAspectRatio="xMidYMid slice">
+                  <g id="map-camera" transform="translate(0,0) scale(1)">
+                    <rect id="map-bg" x="-300" y="-300" width="1200" height="980" fill="#0B0C10" />
+                    <g id="map-topo" opacity="0" stroke="#22C55E" stroke-opacity="0.25" stroke-width="1.5" fill="none">
+                      <ellipse cx="140" cy="110" rx="110" ry="60" />
+                      <ellipse cx="140" cy="110" rx="75" ry="38" />
+                      <ellipse cx="480" cy="270" rx="130" ry="70" />
+                      <ellipse cx="480" cy="270" rx="85" ry="42" />
+                    </g>
+                    <g id="map-sat" opacity="0">
+                      <rect x="-300" y="-300" width="1200" height="980" fill="#132A1E" fill-opacity="0.55" />
+                      <path d="M-100 190 Q180 140 360 220 T700 180" stroke="#1E3F2B" stroke-width="38" fill="none" />
+                    </g>
+                    <path id="map-roads-minor" d="M-200 90 L800 135 M-200 250 L800 205 M140 -200 L95 580 M420 -200 L465 580 M220 -100 L570 430 M40 30 L560 350" stroke="#1C1E26" stroke-width="4" fill="none" />
+                    <path id="map-roads-major" d="M-100 390 L285 175 L680 30" stroke="#282B36" stroke-width="7" fill="none" />
+                    <!-- Route Line -->
+                    <g id="active-route-layer">
+                      <path id="route-glow" d="M275 420 L290 215 L425 125 L620 45" stroke="#FF2A2A" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.32" />
+                      <path id="route-core" d="M275 420 L290 215 L425 125 L620 45" stroke="#FF2A2A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+                    <!-- Fuel POI Pin + Voice Memo Pins -->
+                      <g transform="translate(425, 125)">
+                        <circle r="11" fill="#121217" stroke="#22C55E" stroke-width="2" />
+                        <text x="0" y="4" text-anchor="middle" font-size="11">⛽</text>
+                      </g>
+                    </g>
+                    <g id="voice-memo-pins"></g>
+                    <!-- Rider Arrow -->
+                    <g id="bike-marker" transform="translate(285, 275) rotate(8)">
+                      <polygon points="0,-16 12,12 0,6 -12,12" fill="#FFFFFF" stroke="#FF2A2A" stroke-width="2.5" />
+                    </g>
+                  </g>
+                </svg>
+              </div>
+
+              <!-- Left-Edge Brightness Touch Strip -->
+              <div id="brightness-edge" class="absolute left-0 inset-y-8 w-5 z-20 flex items-center justify-start group cursor-ns-resize" title="Drag or click left edge to adjust brightness">
+                <div class="w-1.5 h-24 rounded-r-full bg-white/15 group-hover:bg-white/50 relative overflow-hidden ml-0.5">
+                  <div id="brightness-bar" class="absolute bottom-0 inset-x-0 accent-bg" style="height: 100%;"></div>
+                </div>
+              </div>
+
+              <!-- Top Row: Next Turn + Speed Limit + Route Trigger -->
+              <div class="relative z-10 flex items-start justify-between gap-2 pl-2 pointer-events-none">
+                <div id="turn-banner" class="pointer-events-auto flex items-center gap-3 px-3.5 py-2.5 rounded-xl rl-card border backdrop-blur-sm shadow-sm">
+                  <div class="w-11 h-11 rounded-xl accent-bg flex items-center justify-center shrink-0">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.75" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </div>
+                  <div>
+                    <div id="hud-turn-dist" class="text-xl font-bold tnum leading-tight">350 m</div>
+                    <div id="hud-turn-street" class="text-xs rl-muted font-medium">Right onto NH-48 • Ghats</div>
+                  </div>
+                </div>
+
+                <div class="pointer-events-auto flex items-center gap-2">
+                  <button id="btn-open-route" class="px-3 py-2.5 rounded-xl rl-card border text-xs font-bold hover:opacity-85 cursor-pointer shadow-sm">
+                    🔍 Route / GPX
+                  </button>
+                  <div class="w-11 h-11 rounded-full bg-white text-black border-[3.5px] accent-border flex items-center justify-center font-black text-sm tnum shadow">
+                    80
+                  </div>
+                </div>
+              </div>
+
+              <!-- Ducking / Alert Toast + Hydration Break Banner -->
+              <div class="relative z-10 flex flex-col items-center gap-1.5 pointer-events-none">
+                <div id="hud-toast" class="hidden px-4 py-1.5 rounded-full accent-bg text-white text-xs font-bold shadow-lg"></div>
+                <div id="break-banner" class="hidden pointer-events-auto px-3.5 py-1.5 rounded-full bg-[#0284C7] text-white text-xs font-bold shadow-lg flex items-center gap-2">
+                  <span>💧 90m Riding — Drink Water & Stretch!</span>
+                  <button id="btn-dismiss-break" class="px-2 py-0.5 rounded-full bg-white text-black font-black text-[10px] cursor-pointer">OK ✓</button>
+                </div>
+              </div>
+
+              <!-- Bottom Map Strip: Tank + Sunset + Voice Memo + Zoom + Style + TTS + Recenter -->
+              <div class="relative z-10 flex flex-wrap items-center justify-between gap-1.5 pl-2 pointer-events-none">
+                <div class="pointer-events-auto flex items-center gap-1.5">
+                  <div class="px-2 py-1.5 rounded-xl rl-card border text-xs tnum shadow-sm flex items-center gap-1" title="Estimated Tank Range">
+                    <span>⛽</span><span id="fuel-left" class="text-[#16A34A] font-bold">210 km</span>
+                  </div>
+                  <button id="btn-sunset" class="px-2 py-1.5 rounded-xl rl-card border text-xs tnum shadow-sm flex items-center gap-1 font-semibold cursor-pointer" title="Offline Solar Daylight Countdown">
+                    <span>🌅</span><span class="text-[#F59E0B] font-bold">42m</span>
+                  </button>
+                  <button id="btn-voice-memo" class="px-2 py-1.5 rounded-xl rl-card border text-xs shadow-sm font-bold cursor-pointer hover:opacity-85" title="Drop Voice Memo Pin at GPS spot">
+                    🎙 Pin
+                  </button>
+                  <div class="flex items-center rounded-xl rl-card border overflow-hidden shadow-sm">
+                    <button id="btn-zoom-in" class="px-2 py-1.5 text-xs font-bold hover:opacity-75 cursor-pointer border-r rl-border">+</button>
+                    <button id="btn-zoom-out" class="px-2 py-1.5 text-xs font-bold hover:opacity-75 cursor-pointer">−</button>
+                  </div>
+                </div>
+                <div class="pointer-events-auto flex items-center gap-1.5">
+                  <button id="btn-map-style" class="px-2.5 py-1.5 rounded-xl rl-card border text-xs font-semibold hover:opacity-85 cursor-pointer shadow-sm">
+                    🗺 Stealth
+                  </button>
+                  <button id="btn-tts-test" class="px-2.5 py-1.5 rounded-xl rl-card border text-xs font-semibold hover:opacity-85 cursor-pointer shadow-sm">
+                    🔊 TTS
+                  </button>
+                  <button id="btn-recenter" class="px-2.5 py-1.5 rounded-xl rl-card border text-xs font-semibold hover:opacity-85 cursor-pointer shadow-sm transition-all">
+                    ⌖ Recenter
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- MEDIA DECK PANEL (40% -> 4 cols) — ALBUM-ART HERO LAYOUT -->
+            <div id="panel-media" class="md:col-span-4 relative flex flex-col justify-between p-3.5 rl-panel gap-2.5 overflow-hidden">
+              <!-- Top Status Strip -->
+              <div class="flex items-center justify-between gap-1.5 text-xs">
+                <button id="btn-auto-src" class="px-2.5 py-1 rounded-lg rl-card border flex items-center gap-1.5 font-bold cursor-pointer" title="Click to simulate auto-detected active app">
+                  <span id="auto-dot" class="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse"></span>
+                  <span id="auto-src-label">AUTO • MOCHY</span>
+                </button>
+                <div class="flex items-center gap-1.5">
+                  <span id="wind-vol-badge" class="hidden px-1.5 py-0.5 rounded bg-[#F59E0B]/20 text-[#F59E0B] font-bold text-[10px]">+15% WIND</span>
+                  <span id="bt-status-label" class="text-[#16A34A] font-semibold">🎧 Sena 50S</span>
+                </div>
+              </div>
+
+              <!-- Album-Art Hero Card + Seek Bar -->
+              <div id="track-card" class="relative overflow-hidden p-3 rounded-2xl rl-card border transition-all duration-300 space-y-2.5">
+                <div id="art-glow" class="absolute -left-6 -top-6 w-40 h-40 rounded-full blur-2xl opacity-30 pointer-events-none transition-colors duration-500" style="background: #7C3AED;"></div>
+                <div class="relative z-10 flex items-center gap-3">
+                  <div id="art-box" class="w-[72px] h-[72px] rounded-xl overflow-hidden border rl-border shrink-0 shadow-lg"></div>
+                  <div class="min-w-0 flex-1">
+                    <div id="m-title" class="text-base font-extrabold truncate leading-tight">Midnight City</div>
+                    <div id="m-artist" class="text-xs rl-muted truncate mt-0.5">M83 • Hurry Up, We're Dreaming</div>
+                    <div class="mt-2 flex items-center gap-1.5">
+                      <button id="m-shuffle" class="px-2 py-1 rounded-md rl-elevated border text-[11px] font-bold cursor-pointer" title="Shuffle">🔀</button>
+                      <button id="m-repeat" class="px-2 py-1 rounded-md rl-elevated border text-[11px] font-bold cursor-pointer" title="Repeat Mode">🔁</button>
+                      <button id="m-queue-btn" class="ml-auto px-2.5 py-1 rounded-md rl-elevated border text-[11px] font-bold cursor-pointer">≣ Queue</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Interactive Seek Bar + Timestamps -->
+                <div class="relative z-10 space-y-1">
+                  <input id="m-seek" type="range" min="0" max="243" value="160" class="w-full h-2 rounded-lg accent-[var(--rl-accent)] cursor-pointer" />
+                  <div class="flex justify-between text-[11px] rl-muted tnum font-semibold">
+                    <span id="m-cur-time">02:40</span>
+                    <span id="m-dur-time">04:03</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 64dp+ Glove-Friendly Transport Controls -->
+              <div class="grid grid-cols-3 gap-2.5">
+                <button id="m-prev" class="h-16 rounded-xl rl-elevated border text-xl font-bold active:scale-95 transition cursor-pointer">⏮</button>
+                <button id="m-play" class="h-16 rounded-xl accent-bg text-white text-2xl font-bold active:scale-95 transition shadow-lg cursor-pointer">⏸</button>
+                <button id="m-next" class="h-16 rounded-xl rl-elevated border text-xl font-bold active:scale-95 transition cursor-pointer">⏭</button>
+              </div>
+
+              <!-- Bottom Action Row -->
+              <div class="grid grid-cols-2 gap-2 text-xs font-semibold">
+                <button id="m-mute" class="py-2.5 rounded-xl rl-elevated border hover:opacity-85 cursor-pointer">
+                  🔊 Nav Voice: ON
+                </button>
+                <button id="m-wake" class="py-2.5 rounded-xl rl-elevated border hover:opacity-85 cursor-pointer">
+                  ↗ Open Mochy
+                </button>
+              </div>
+
+              <!-- UP NEXT / QUEUE POPUP OVERLAY -->
+              <div id="queue-drawer" class="hidden absolute inset-0 z-20 rl-panel p-3.5 flex flex-col justify-between gap-2">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-bold uppercase tracking-wider rl-muted">Up Next Queue</span>
+                  <button id="m-queue-close" class="px-2.5 py-1 rounded-lg rl-card border font-bold cursor-pointer">✕ Done</button>
+                </div>
+                <div id="queue-list" class="flex-1 space-y-1.5 overflow-y-auto text-xs"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SCREEN 2: MUSIC LIBRARY -->
+          <div id="screen-library" class="hidden flex-1 p-4 grid grid-cols-1 md:grid-cols-10 gap-4">
+            <div class="md:col-span-6 space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold uppercase tracking-wider rl-muted">Glove-Friendly Library (Mochy / Local FLAC)</h2>
+                <span class="text-xs accent-text font-bold">Tap Tile to Play</span>
+              </div>
+              <div class="grid grid-cols-2 gap-3 text-xs">
+                <button data-idx="0" class="lib-tile p-4 rounded-xl rl-card border hover:opacity-85 text-left cursor-pointer">
+                  <div class="text-base font-bold">🔥 Night Highway</div>
+                  <div class="rl-muted mt-1">Mochy Playlist • 42 tracks</div>
+                </button>
+                <button data-idx="1" class="lib-tile p-4 rounded-xl rl-card border hover:opacity-85 text-left cursor-pointer">
+                  <div class="text-base font-bold">⛰ Twisties & Ghats</div>
+                  <div class="rl-muted mt-1">Mochy Playlist • 28 tracks</div>
+                </button>
+                <button data-idx="3" class="lib-tile p-4 rounded-xl rl-card border hover:opacity-85 text-left cursor-pointer">
+                  <div class="text-base font-bold">📁 /Music/FLAC_Rock</div>
+                  <div class="rl-muted mt-1">Built-in 24-bit • 18 files</div>
+                </button>
+                <button data-idx="2" class="lib-tile p-4 rounded-xl rl-card border hover:opacity-85 text-left cursor-pointer">
+                  <div class="text-base font-bold">⚡ Synth Touring</div>
+                  <div class="rl-muted mt-1">Spotify Mix • 65 tracks</div>
+                </button>
+              </div>
+            </div>
+
+            <div class="md:col-span-4 p-3.5 rounded-xl rl-card border flex flex-col justify-between gap-3 text-xs">
+              <div class="font-bold uppercase tracking-wider rl-muted">Helmet Audio Automation</div>
+              <div class="space-y-2">
+                <button class="auto-tog w-full p-3 rounded-xl rl-elevated border flex justify-between font-semibold cursor-pointer">
+                  <span>Auto-Play on BT Connect</span><span class="st text-[#16A34A]">ON</span>
+                </button>
+                <button id="tog-speed-vol" class="auto-tog w-full p-3 rounded-xl rl-elevated border flex justify-between font-semibold cursor-pointer">
+                  <span>Speed Volume (&gt;80 km/h)</span><span class="st text-[#16A34A]">ON</span>
+                </button>
+                <button class="auto-tog w-full p-3 rounded-xl rl-elevated border flex justify-between font-semibold cursor-pointer">
+                  <span>Nav TTS Audio Ducking</span><span class="st text-[#16A34A]">ON</span>
+                </button>
+              </div>
+              <div class="p-2.5 rounded-lg rl-elevated border rl-muted">
+                <strong class="text-[var(--rl-text)]">Helmet BT:</strong> 2× Next = Mute Nav • Hold = Voice Search
+              </div>
+            </div>
+          </div>
+
+          <!-- SCREEN 3: RIDES & GARAGE -->
+          <div id="screen-garage" class="hidden flex-1 p-4 grid grid-cols-1 md:grid-cols-10 gap-4 text-xs">
+            <div class="md:col-span-6 space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold uppercase tracking-wider rl-muted">Ride Logs & Personal Stats</h2>
+                <button id="btn-cal-lean" class="px-3 py-1.5 rounded-lg rl-elevated border accent-border accent-text font-bold cursor-pointer">
+                  ⌖ Calibrate Lean 0°
+                </button>
+              </div>
+              <div class="grid grid-cols-3 gap-2 tnum">
+                <div class="p-3 rounded-xl rl-card border">
+                  <div class="rl-muted">THIS MONTH</div>
+                  <div id="stat-month-km" class="text-lg font-black mt-0.5">642.0 km</div>
+                </div>
+                <div class="p-3 rounded-xl rl-card border">
+                  <div class="rl-muted">MAX LEAN</div>
+                  <div class="text-lg font-black accent-text mt-0.5">34° L</div>
+                </div>
+                <div class="p-3 rounded-xl rl-card border">
+                  <div class="rl-muted">BEST 0–60</div>
+                  <div class="text-lg font-black text-[#16A34A] mt-0.5">3.4 s</div>
+                </div>
+              </div>
+              <div class="space-y-2">
+                <div class="p-3 rounded-xl rl-card border flex items-center justify-between">
+                  <div>
+                    <div class="font-bold text-sm">Lavasa Ghats Morning Run</div>
+                    <div class="rl-muted">112 km • Avg 58 km/h • Max 124 km/h</div>
+                  </div>
+                  <button class="gpx-export px-2.5 py-1.5 rounded-lg rl-elevated border font-bold cursor-pointer">Export GPX</button>
+                </div>
+                <div class="p-3 rounded-xl rl-card border flex items-center justify-between">
+                  <div>
+                    <div class="font-bold text-sm">Tamhini Loop + Chai Stop</div>
+                    <div class="rl-muted">94 km • Max Lean 29° R • 2h 10m</div>
+                  </div>
+                  <button class="gpx-export px-2.5 py-1.5 rounded-lg rl-elevated border font-bold cursor-pointer">Export GPX</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="md:col-span-4 p-3.5 rounded-xl rl-card border flex flex-col justify-between gap-2.5">
+              <div class="flex items-center justify-between">
+                <span class="font-bold uppercase tracking-wider rl-muted">Service, Fuel & ICE</span>
+                <button id="btn-open-ice" class="px-2 py-1 rounded-lg bg-[#991B1B]/25 border border-[#EF4444]/50 text-[#EF4444] font-bold cursor-pointer">🪪 ICE Card</button>
+              </div>
+              <div class="space-y-2">
+                <div>
+                  <div class="flex justify-between mb-1"><span>⛓ Chain Lube</span><span id="chain-label" class="text-[#D97706] font-bold">420 / 500 km</span></div>
+                  <div class="w-full h-1.5 rounded-full rl-elevated"><div id="chain-bar" class="h-full w-[84%] bg-[#F59E0B] rounded-full transition-all duration-300"></div></div>
+                </div>
+                <div class="p-2 rounded-lg rl-elevated border flex justify-between items-center tnum">
+                  <div>
+                    <div class="font-bold">⛽ Avg <span id="garage-kml" class="text-[#16A34A]">31.4 km/L</span></div>
+                    <div class="text-[11px] rl-muted">₹4.2/km • Range <span id="garage-range">210 km</span></div>
+                  </div>
+                  <button id="btn-log-fuel" class="px-2.5 py-1 rounded-md accent-bg text-white font-bold cursor-pointer">+ Tankful</button>
+                </div>
+                <button id="btn-log-chain" class="w-full py-1.5 rounded-lg rl-elevated border font-semibold cursor-pointer">
+                  ✓ Log Chain Lube Done
+                </button>
+                <div class="p-2 rounded-lg rl-elevated border flex justify-between items-center">
+                  <span>📄 RC / Insurance / PUC</span>
+                  <span class="text-[#16A34A] font-bold">All Valid ✓</span>
+                </div>
+              </div>
+              <button id="btn-backup" class="w-full py-2 rounded-xl rl-elevated border font-bold cursor-pointer">
+                ☁ Backup Logs & GPX (.zip)
+              </button>
+            </div>
+          </div>
+
+          <!-- BOTTOM: REDLINE OS 2-LAYER TASKBAR (Full-Width, Zero Scroll/Waste) -->
+          <div id="os-taskbar" class="px-3.5 py-2 rl-card border-t flex flex-col gap-2 text-xs tnum z-20">
+            <!-- Layer 1: Telemetry + System Status Strip -->
+            <div class="flex items-center justify-between gap-2 pb-1.5 border-b rl-border">
+              <div class="flex items-center gap-2.5 sm:gap-3">
+                <div class="flex items-baseline gap-1 px-1.5 py-0.5 rounded-lg transition-all cursor-pointer" id="speed-sim" title="Click to step speed (0 / 64 / 92 / 108 km/h)">
+                  <span id="tb-speed" class="text-lg font-black leading-none">0</span>
+                  <span class="text-[11px] font-bold accent-text">km/h</span>
+                  <span id="overspeed-tag" class="hidden ml-1 px-1 py-0.5 rounded bg-[#FF2A2A] text-white text-[9px] font-black animate-pulse">LIMIT</span>
+                </div>
+                <div class="h-3.5 w-px rl-border border-l"></div>
+                <div id="tb-dynamic-slot" class="cursor-pointer" title="Active Route shows ETA • Free Ride shows LEAN°">
+                  <span class="rl-muted">ETA</span> <strong class="ml-0.5 text-[#16A34A]">21:50</strong>
+                </div>
+                <div id="tb-left-wrap" class="flex items-center gap-2.5 sm:gap-3">
+                  <div class="h-3.5 w-px rl-border border-l"></div>
+                  <div><span class="rl-muted">LEFT</span> <strong id="tb-left" class="ml-0.5">18.4 km</strong></div>
+                </div>
+                <div class="h-3.5 w-px rl-border border-l"></div>
+                <div><span class="rl-muted">COV</span> <strong id="tb-trip" class="ml-0.5">42.6 km</strong></div>
+                <div class="h-3.5 w-px rl-border border-l hidden md:block"></div>
+                <div class="hidden md:block"><span class="rl-muted">ALT</span> <strong class="ml-0.5">640 m</strong></div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="tb-signal-badge" class="text-[#16A34A] font-semibold hidden sm:inline">📶 5G</span>
+                <span class="text-[#16A34A] font-semibold hidden sm:inline">● GPS</span>
+                <span class="rl-muted font-semibold">21:28 • 🔋 84%</span>
+              </div>
+            </div>
+
+            <!-- Layer 2: Glove-Friendly OS Dock + Next Route Stops + Quick Shortcuts -->
+            <div class="flex items-center justify-between gap-2">
+              <div class="grid grid-cols-3 gap-1.5 flex-1 max-w-[330px]">
+                <button data-tab="cockpit" class="dock-btn py-2 rounded-xl accent-bg text-white font-bold cursor-pointer text-center">🗺 Nav</button>
+                <button data-tab="library" class="dock-btn py-2 rounded-xl rl-elevated border font-semibold cursor-pointer text-center">🎵 Library</button>
+                <button data-tab="garage" class="dock-btn py-2 rounded-xl rl-elevated border font-semibold cursor-pointer text-center">📊 Rides</button>
+              </div>
+
+              <!-- Along-Route Next Fuel & Hotel Distances (Active Route Only) -->
+              <div id="tb-route-stops" class="flex items-center gap-1.5 shrink-0">
+                <button id="btn-next-fuel" class="px-2.5 py-2 rounded-xl rl-elevated border flex items-center gap-1 font-semibold cursor-pointer hover:opacity-85" title="Next Petrol Pump along active route — tap to add stop">
+                  <span>⛽</span><strong id="tb-fuel-dist">4.2 km</strong>
+                </button>
+                <button id="btn-next-hotel" class="px-2.5 py-2 rounded-xl rl-elevated border flex items-center gap-1 font-semibold cursor-pointer hover:opacity-85" title="Next Hotel / Dhaba along active route — tap to add stop">
+                  <span>🍽</span><strong id="tb-hotel-dist">7.8 km</strong>
+                </button>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button id="sc-cam" class="px-2.5 py-2 rounded-xl rl-elevated border hover:opacity-80 cursor-pointer" title="Quick Camera">📷</button>
+                <button id="sc-phone" class="px-2.5 py-2 rounded-xl rl-elevated border hover:opacity-80 cursor-pointer" title="Quick Dialer">📞</button>
+                <button id="sc-torch" class="px-2.5 py-2 rounded-xl rl-elevated border hover:opacity-80 cursor-pointer" title="Flashlight Toggle">🔦</button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ================= OVERLAY: ROUTE / GPX / OFFLINE LAUNCHER ================= -->
+        <div id="modal-route" class="hidden absolute inset-0 bottom-[92px] z-30 rl-bg backdrop-blur-md p-4 flex flex-col justify-between gap-3">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-sm uppercase tracking-wider">Route, Multi-Stop, GPX & Offline Packs</span>
+            <div class="flex items-center gap-2">
+              <button id="btn-clear-route" class="px-3 py-1.5 rounded-lg rl-elevated border text-xs font-bold cursor-pointer">End Route (Free Ride)</button>
+              <button id="btn-close-route" class="px-3 py-1.5 rounded-lg rl-elevated border text-xs font-bold cursor-pointer">✕ Close</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div class="space-y-2.5">
+              <div class="flex items-center gap-2 px-3 py-2.5 rounded-xl rl-card border">
+                <span>🔍</span>
+                <input id="route-search-input" type="text" value="Lavasa Ghats -> Tamhini" class="bg-transparent w-full outline-none font-semibold" />
+                <button id="btn-voice-search" class="px-2 py-0.5 rounded rl-elevated border cursor-pointer">🎤</button>
+              </div>
+              <div id="lockout-warn" class="hidden text-[11px] text-[#F59E0B] font-semibold">
+                🔒 Typing locked while moving (&gt;10 km/h) — Use Voice 🎤 or 1-tap Presets!
+              </div>
+              <div class="grid grid-cols-3 gap-2 font-semibold">
+                <button class="preset-btn py-2.5 rounded-xl rl-elevated border cursor-pointer" data-dest="Home (12 min)">🏠 Home</button>
+                <button class="preset-btn py-2.5 rounded-xl rl-elevated border cursor-pointer" data-dest="Work (24 min)">🏢 Work</button>
+                <button class="preset-btn py-2.5 rounded-xl rl-elevated border cursor-pointer" data-dest="Garage (9 min)">🔧 Garage</button>
+              </div>
+              <div class="grid grid-cols-3 gap-2 font-semibold">
+                <button class="rprof-btn py-2.5 rounded-xl accent-bg text-white cursor-pointer" data-p="Twisty">〰 Twisty</button>
+                <button class="rprof-btn py-2.5 rounded-xl rl-elevated border cursor-pointer" data-p="Fastest">⚡ Fastest</button>
+                <button class="rprof-btn py-2.5 rounded-xl rl-elevated border cursor-pointer" data-p="Gravel">⛰ Gravel</button>
+              </div>
+            </div>
+            <div class="p-3 rounded-xl rl-card border flex flex-col justify-between gap-2">
+              <div class="flex justify-between font-bold">
+                <span>Pre-Ride Walkaround Check (5s)</span>
+                <span class="text-[#16A34A]">BRouter Offline ✓</span>
+              </div>
+              <div class="flex flex-wrap gap-1.5 text-[11px]">
+                <button class="chk-pill px-2.5 py-1 rounded-lg rl-elevated border font-semibold cursor-pointer">○ Tyres PSI</button>
+                <button class="chk-pill px-2.5 py-1 rounded-lg rl-elevated border font-semibold cursor-pointer">○ Chain</button>
+                <button class="chk-pill px-2.5 py-1 rounded-lg rl-elevated border font-semibold cursor-pointer">○ Straps</button>
+                <button class="chk-pill px-2.5 py-1 rounded-lg rl-elevated border font-semibold cursor-pointer">○ Rain Gear</button>
+                <button class="chk-pill px-2.5 py-1 rounded-lg rl-elevated border font-semibold cursor-pointer">○ Docs</button>
+              </div>
+              <div class="p-2 rounded-lg rl-elevated border flex justify-between">
+                <span>Tamhini_Loop.gpx (112 km • 34 curves)</span><span class="text-[#16A34A] font-bold">Ready</span>
+              </div>
+              <button id="btn-start-ride" class="w-full py-3 rounded-xl bg-[#22C55E] text-black font-black text-sm cursor-pointer">
+                START ROUTE ▶
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= OVERLAY: OLED MINIMAL HUD (Two-Way Smooth Crossfade + Scale) ================= -->
+        <div id="overlay-oled" class="opacity-0 scale-[0.97] pointer-events-none transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] absolute inset-0 z-40 bg-black p-6 flex items-center justify-between cursor-pointer" title="Tap anywhere to exit OLED HUD">
+          <div class="flex items-center gap-5">
+            <div class="w-20 h-20 rounded-2xl border-2 accent-border flex items-center justify-center">
+              <svg class="w-11 h-11 accent-text" fill="none" stroke="currentColor" stroke-width="2.75" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </div>
+            <div>
+              <div id="oled-turn" class="text-4xl font-black text-white tnum">350 m</div>
+              <div class="text-sm text-gray-400 mt-1">Turn Right • NH-48 (Tap anywhere to exit)</div>
+            </div>
+          </div>
+          <div class="text-right tnum">
+            <div id="oled-speed" class="text-6xl font-black text-white leading-none">0</div>
+            <div id="oled-badge" class="text-xs font-bold accent-text mt-1">km/h • OLED SAVER</div>
+          </div>
+        </div>
+
+        <!-- ================= OVERLAY: HYBRID LANDSCAPE BOOT SPLASH ================= -->
+        <div id="splash-layer" class="hidden absolute inset-0 z-50 bg-[#040406] carbon-bg flex flex-col items-center justify-center overflow-hidden cursor-pointer" title="Tap anywhere to skip">
+          <canvas id="fx-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+          <div id="laser-line" class="absolute inset-x-0 h-1 pointer-events-none" style="background: linear-gradient(90deg, transparent, var(--rl-accent), #FFFFFF, var(--rl-accent), transparent); box-shadow: 0 0 18px var(--rl-accent);"></div>
+          <div id="shock-ring" class="absolute w-36 h-36 rounded-full border pointer-events-none" style="border-color: var(--rl-accent); box-shadow: 0 0 24px var(--rl-accent);"></div>
+          <div id="ribbons" class="absolute inset-0 flex items-center justify-center gap-2 pointer-events-none">
+            <div class="w-2 h-full bg-gradient-to-b from-transparent via-[#FF2A2A] to-transparent opacity-80"></div>
+            <div class="w-4 h-full bg-gradient-to-b from-transparent via-[#FF6B00] to-transparent opacity-60"></div>
+            <div class="w-2 h-full bg-gradient-to-b from-transparent via-white to-transparent opacity-50"></div>
+            <div class="w-5 h-full bg-gradient-to-b from-transparent via-[#E50914] to-transparent opacity-80"></div>
+            <div class="w-2 h-full bg-gradient-to-b from-transparent via-[#991B1B] to-transparent opacity-70"></div>
+          </div>
+          <div class="relative z-10 flex items-center gap-4">
+            <div class="relative w-12 h-14 flex items-center justify-center">
+              <div id="r-left" class="absolute left-1 inset-y-0 w-3 rounded-sm" style="background: linear-gradient(180deg, var(--rl-accent), #7F1D1D); box-shadow: 0 0 20px var(--rl-accent);"></div>
+              <div id="r-top" class="absolute left-1 top-0 w-8 h-3 rounded-r-full" style="background: var(--rl-accent);"></div>
+              <div id="r-mid" class="absolute left-1 top-6 w-7 h-2.5 rounded-r-full" style="background: #B91C1C;"></div>
+              <div id="r-leg" class="absolute left-4 bottom-0 w-3 h-8 rounded-sm" style="background: linear-gradient(180deg, #DC2626, var(--rl-accent)); box-shadow: 0 0 16px var(--rl-accent);"></div>
+            </div>
+            <div id="wordmark" class="flex items-center gap-2">
+              <span class="text-3xl font-black tracking-widest text-white">REDLINE</span>
+              <span class="px-2 py-0.5 rounded text-sm font-black text-white" style="background-color: var(--rl-accent);">OS</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= OVERLAY: MEDICAL / ICE CARD MODAL ================= -->
+        <div id="overlay-ice" class="hidden absolute inset-0 z-40 bg-black/90 backdrop-blur-md p-5 flex items-center justify-center">
+          <div class="w-full max-w-md p-4 rounded-2xl bg-[#121217] border-2 border-[#EF4444] text-white space-y-3 shadow-2xl">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-black tracking-wider text-[#EF4444]">🪪 EMERGENCY MEDICAL / ICE CARD</span>
+              <button id="btn-close-ice" class="px-2.5 py-1 rounded-lg bg-[#1A1A22] border border-[#26262F] text-xs font-bold cursor-pointer">✕ Close</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="p-2.5 rounded-xl bg-[#1A1A22] border border-[#26262F]">
+                <div class="text-gray-400">BLOOD GROUP</div>
+                <div class="text-lg font-black text-[#EF4444]">O Positive (O+)</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-[#1A1A22] border border-[#26262F]">
+                <div class="text-gray-400">BIKE PLATE</div>
+                <div class="text-base font-black tnum">MH-12-RL-2026</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-[#1A1A22] border border-[#26262F]">
+                <div class="text-gray-400">ALLERGIES / MEDS</div>
+                <div class="font-bold mt-0.5">No Known Allergies</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-[#1A1A22] border border-[#26262F]">
+                <div class="text-gray-400">EMERGENCY CONTACT</div>
+                <div class="font-bold text-[#22C55E] mt-0.5">+91 98XXX-XX410</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= OVERLAY: CRASH SOS 15s COUNTDOWN + ICE ================= -->
+        <div id="overlay-sos" class="hidden absolute inset-0 z-50 bg-[#450A0A]/95 backdrop-blur-md p-5 flex flex-col justify-between text-white">
+          <div class="flex items-center justify-between">
+            <span class="px-3 py-1 rounded-full bg-[#EF4444] text-white text-xs font-black animate-pulse">🚨 IMPACT DETECTED (&gt;4.5G • 0 KM/H)</span>
+            <span class="text-xs text-red-200 font-semibold tnum">GPS: 18.409° N, 73.506° E</span>
+          </div>
+          <div class="flex flex-col sm:flex-row items-center justify-between gap-4 my-auto">
+            <div class="text-center sm:text-left">
+              <div class="text-xs uppercase tracking-widest text-red-200 font-bold">Sending Emergency SMS Pin in</div>
+              <div id="sos-countdown" class="text-6xl font-black tnum text-white leading-none mt-1">15s</div>
+            </div>
+            <div class="p-3 rounded-xl bg-black/50 border border-red-400/40 text-xs space-y-1 min-w-[230px]">
+              <div class="font-black text-[#FCA5A5]">🪪 RESPONDER ICE INFO</div>
+              <div>Blood: <strong>O+</strong> • Allergies: <strong>None</strong></div>
+              <div>Contact: <strong class="text-[#4ADE80]">+91 98XXX-XX410</strong></div>
+              <div>Bike: <strong>MH-12-RL-2026</strong></div>
+            </div>
+          </div>
+          <button id="btn-cancel-sos" class="w-full py-4 rounded-2xl bg-white text-black font-black text-base tracking-wide cursor-pointer shadow-xl">
+            ✓ I'M OK — CANCEL SOS
+          </button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ================= WEAROS SMARTWATCH COMPANION MIRROR ================= -->
+    <div id="watch-mirror" class="hidden fixed bottom-4 right-4 z-50 p-3 rounded-2xl bg-[#121217]/95 border border-[#26262F] shadow-2xl flex items-center gap-3">
+      <div class="w-28 h-28 rounded-full bg-black border-4 border-[#2A2A34] flex flex-col items-center justify-center text-white p-2 shadow-inner">
+        <div class="text-[9px] text-gray-400 font-bold tracking-wider uppercase">WearOS Sync</div>
+        <div class="flex items-center gap-1 mt-0.5">
+          <span class="text-base accent-text font-black">›</span>
+          <span id="watch-turn" class="text-sm font-black tnum">350m</span>
+        </div>
+        <div id="watch-speed" class="text-2xl font-black tnum leading-none mt-1">0</div>
+        <div class="text-[9px] accent-text font-bold">km/h</div>
+      </div>
+      <div class="text-xs text-white space-y-1 pr-1">
+        <div class="font-bold">Pocket / Tankbag Mirror</div>
+        <div class="text-gray-400 text-[11px]">Synced via Bluetooth</div>
+        <button id="btn-close-watch" class="px-2.5 py-1 rounded-lg bg-[#1A1A22] border border-[#26262F] font-semibold cursor-pointer">Hide</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---------- GLOBAL STATE ----------
+    let speedKmh = 0;
+    let tripKm = 42.6;
+    let distLeftKm = 18.4;
+    let nextFuelKm = 4.2;
+    let nextHotelKm = 7.8;
+    let monthKm = 642.0;
+    let turnMeters = 350;
+    let routeActive = true;
+    let leanDeg = 0;
+    let leanCalibrated = false;
+    let btConnected = true;
+    let isSimRiding = false;
+    let simTimer = null;
+    let playing = true;
+    let navMuted = false;
+    let audioCtx = null;
+
+    // Map Pan/Zoom State
+    let mapPanX = 0, mapPanY = 0, mapScale = 1, isDragging = false, dragStartX = 0, dragStartY = 0, isFreeLook = false;
+    let freeLookTimeout = null;
+
+    function showToast(msg, ms = 2200) {
+      const el = document.getElementById("global-toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add("hidden"), ms);
+    }
+
+    // ---------- WEB AUDIO (HYBRID BOOT: STARTER + TURBO + EXHAUST/POPS + TU-DUM) ----------
+    let fxAnim = null;
+    function playTudumAudio() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const now = audioCtx.currentTime;
+
+        const clk = audioCtx.createOscillator(), clkG = audioCtx.createGain();
+        clk.type = "square"; clk.frequency.setValueAtTime(160, now);
+        clkG.gain.setValueAtTime(0.16, now); clkG.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        clk.connect(clkG).connect(audioCtx.destination); clk.start(now); clk.stop(now + 0.07);
+
+        const turbo = audioCtx.createOscillator(), turboG = audioCtx.createGain();
+        turbo.type = "sine"; turbo.frequency.setValueAtTime(420, now + 0.08);
+        turbo.frequency.exponentialRampToValueAtTime(2600, now + 1.05); turbo.frequency.exponentialRampToValueAtTime(750, now + 1.75);
+        turboG.gain.setValueAtTime(0.001, now + 0.08); turboG.gain.linearRampToValueAtTime(0.045, now + 0.65); turboG.gain.exponentialRampToValueAtTime(0.001, now + 1.85);
+        turbo.connect(turboG).connect(audioCtx.destination); turbo.start(now + 0.08); turbo.stop(now + 1.9);
+
+        const ex1 = audioCtx.createOscillator(), ex2 = audioCtx.createOscillator(), exF = audioCtx.createBiquadFilter(), exG = audioCtx.createGain();
+        ex1.type = "sawtooth"; ex2.type = "sawtooth"; exF.type = "lowpass"; exF.Q.value = 3;
+        ex1.frequency.setValueAtTime(48, now + 0.05); ex1.frequency.exponentialRampToValueAtTime(190, now + 0.85); ex1.frequency.exponentialRampToValueAtTime(55, now + 1.55);
+        ex2.frequency.setValueAtTime(96, now + 0.05); ex2.frequency.exponentialRampToValueAtTime(380, now + 0.85);
+        exF.frequency.setValueAtTime(240, now + 0.05); exF.frequency.exponentialRampToValueAtTime(1400, now + 0.85);
+        exG.gain.setValueAtTime(0.001, now + 0.05); exG.gain.linearRampToValueAtTime(0.16, now + 0.25); exG.gain.exponentialRampToValueAtTime(0.001, now + 1.6);
+        ex1.connect(exF); ex2.connect(exF); exF.connect(exG).connect(audioCtx.destination);
+        ex1.start(now + 0.05); ex1.stop(now + 1.65); ex2.start(now + 0.05); ex2.stop(now + 1.65);
+
+        const bufSize = audioCtx.sampleRate * 0.05;
+        const noiseBuf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.25));
+        [0.90, 0.99, 1.07].forEach(offset => {
+          const src = audioCtx.createBufferSource(), pf = audioCtx.createBiquadFilter(), pg = audioCtx.createGain();
+          src.buffer = noiseBuf; pf.type = "bandpass"; pf.frequency.value = 340;
+          pg.gain.setValueAtTime(0.32, now + offset);
+          src.connect(pf).connect(pg).connect(audioCtx.destination); src.start(now + offset);
+        });
+
+        function hit(time, f1, f2, dur, vol) {
+          const osc = audioCtx.createOscillator(), sub = audioCtx.createOscillator(), g = audioCtx.createGain();
+          osc.type = "triangle"; sub.type = "sine";
+          osc.frequency.setValueAtTime(f1, time); osc.frequency.exponentialRampToValueAtTime(f2, time + dur);
+          sub.frequency.setValueAtTime(f1 * 0.5, time); sub.frequency.exponentialRampToValueAtTime(f2 * 0.5, time + dur);
+          g.gain.setValueAtTime(0.001, time); g.gain.linearRampToValueAtTime(vol, time + 0.015); g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+          osc.connect(g); sub.connect(g); g.connect(audioCtx.destination);
+          osc.start(time); osc.stop(time + dur + 0.05); sub.start(time); sub.stop(time + dur + 0.05);
+        }
+        hit(now + 1.15, 130, 52, 0.20, 0.28);
+        hit(now + 1.35, 98, 32, 0.95, 0.44);
+      } catch (e) {}
+    }
+
+    function playTtsPrompt(text) {
+      const toast = document.getElementById("hud-toast");
+      if (!btConnected) {
+        toast.textContent = "📵 Visual Only (Helmet BT Disconnected): " + text;
+      } else if (navMuted) {
+        toast.textContent = "🔇 Nav Muted: " + text;
+      } else {
+        toast.textContent = "🔊 Helmet TTS (Music Ducked): " + text;
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) {
+            if (!audioCtx) audioCtx = new AC();
+            if (audioCtx.state === "suspended") audioCtx.resume();
+            const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.type = "sine"; o.frequency.setValueAtTime(660, audioCtx.currentTime);
+            o.frequency.setValueAtTime(880, audioCtx.currentTime + 0.09);
+            g.gain.setValueAtTime(0.1, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+            o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.28);
+          }
+        } catch (e) {}
+      }
+      toast.classList.remove("hidden");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => toast.classList.add("hidden"), 2500);
+    }
+
+    // ---------- TASKBAR & TELEMETRY RENDER ----------
+    function computeEtaString() {
+      const minsLeft = Math.max(1, Math.round((distLeftKm / Math.max(45, speedKmh || 55)) * 60));
+      const baseMins = 21 * 60 + 28 + minsLeft;
+      const hh = String(Math.floor(baseMins / 60) % 24).padStart(2, "0");
+      const mm = String(baseMins % 60).padStart(2, "0");
+      return `${hh}:${mm}`;
+    }
+
+    function renderTelemetry() {
+      const spd = Math.round(speedKmh);
+      document.getElementById("tb-speed").textContent = spd;
+      document.getElementById("oled-speed").textContent = spd;
+      document.getElementById("watch-speed").textContent = spd;
+      document.getElementById("tb-trip").textContent = tripKm.toFixed(1) + " km";
+      document.getElementById("tb-left").textContent = distLeftKm.toFixed(1) + " km";
+      document.getElementById("tb-fuel-dist").textContent = nextFuelKm.toFixed(1) + " km";
+      document.getElementById("tb-hotel-dist").textContent = nextHotelKm.toFixed(1) + " km";
+      document.getElementById("stat-month-km").textContent = monthKm.toFixed(1) + " km";
+
+      // Overspeed Visual Alert (> 95 km/h)
+      const isOver = spd > 95;
+      document.getElementById("overspeed-tag").classList.toggle("hidden", !isOver);
+      document.getElementById("speed-sim").classList.toggle("bg-[#FF2A2A]/20", isOver);
+      document.getElementById("os-frame").classList.toggle("ring-2", isOver);
+      document.getElementById("os-frame").classList.toggle("ring-[#FF2A2A]", isOver);
+
+      const dyn = document.getElementById("tb-dynamic-slot");
+      const leftWrap = document.getElementById("tb-left-wrap");
+      const stopsWrap = document.getElementById("tb-route-stops");
+      if (routeActive) {
+        leftWrap.classList.remove("hidden");
+        stopsWrap.classList.remove("hidden");
+        dyn.innerHTML = `<span class="rl-muted">ETA</span> <strong class="ml-0.5 text-[#16A34A]">${computeEtaString()}</strong>`;
+      } else {
+        leftWrap.classList.add("hidden");
+        stopsWrap.classList.add("hidden");
+        const dir = leanDeg === 0 ? "" : (leanDeg > 0 ? " R" : " L");
+        const suffix = leanCalibrated && leanDeg === 0 ? " ✓" : dir;
+        dyn.innerHTML = `<span class="rl-muted">LEAN</span> <strong class="ml-0.5">${Math.abs(leanDeg).toFixed(0)}°${suffix}</strong>`;
+      }
+
+      // Speed-Adaptive Volume badge (>80 km/h)
+      const speedVolOn = document.getElementById("tog-speed-vol").querySelector(".st").textContent === "ON";
+      document.getElementById("wind-vol-badge").classList.toggle("hidden", !(speedVolOn && speedKmh > 80));
+
+      // Moving Safety Lockout (>10 km/h)
+      const locked = speedKmh > 10;
+      const inp = document.getElementById("route-search-input");
+      inp.disabled = locked;
+      document.getElementById("lockout-warn").classList.toggle("hidden", !locked);
+    }
+
+    // ---------- MAP PAN, ZOOM & RECENTER ----------
+    const mapViewport = document.getElementById("map-viewport");
+    const mapCamera = document.getElementById("map-camera");
+    const recenterBtn = document.getElementById("btn-recenter");
+
+    function updateMapTransform() {
+      mapCamera.setAttribute("transform", `translate(${mapPanX}, ${mapPanY}) scale(${mapScale})`);
+      if (isFreeLook) {
+        recenterBtn.classList.add("accent-bg", "text-white");
+      } else {
+        recenterBtn.classList.remove("accent-bg", "text-white");
+      }
+    }
+
+    function recenterMap() {
+      mapPanX = 0; mapPanY = 0; isFreeLook = false;
+      clearTimeout(freeLookTimeout);
+      updateMapTransform();
+    }
+
+    mapViewport.addEventListener("pointerdown", (e) => {
+      isDragging = true; dragStartX = e.clientX - mapPanX; dragStartY = e.clientY - mapPanY;
+      mapViewport.setPointerCapture(e.pointerId);
+    });
+    mapViewport.addEventListener("pointermove", (e) => {
+      if (!isDragging) return;
+      mapPanX = Math.max(-180, Math.min(180, e.clientX - dragStartX));
+      mapPanY = Math.max(-140, Math.min(140, e.clientY - dragStartY));
+      isFreeLook = true;
+      updateMapTransform();
+      clearTimeout(freeLookTimeout);
+      if (speedKmh > 5) freeLookTimeout = setTimeout(recenterMap, 6000);
+    });
+    mapViewport.addEventListener("pointerup", () => { isDragging = false; });
+    mapViewport.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      mapScale = Math.max(0.75, Math.min(1.8, mapScale + (e.deltaY < 0 ? 0.1 : -0.1)));
+      updateMapTransform();
+    }, { passive: false });
+
+    document.getElementById("btn-zoom-in").addEventListener("click", () => { mapScale = Math.min(1.8, mapScale + 0.15); updateMapTransform(); });
+    document.getElementById("btn-zoom-out").addEventListener("click", () => { mapScale = Math.max(0.75, mapScale - 0.15); updateMapTransform(); });
+    recenterBtn.addEventListener("click", recenterMap);
+
+    // ---------- LEFT-EDGE BRIGHTNESS GESTURE ----------
+    const bEdge = document.getElementById("brightness-edge");
+    bEdge.addEventListener("click", (e) => {
+      const rect = bEdge.getBoundingClientRect();
+      const pct = Math.max(0.2, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
+      document.getElementById("brightness-bar").style.height = Math.round(pct * 100) + "%";
+      document.getElementById("brightness-veil").style.opacity = ((1 - pct) * 0.65).toFixed(2);
+      showToast(`☀ Screen Brightness: ${Math.round(pct * 100)}%`, 1200);
+    });
+
+    // ---------- RIDE SIMULATOR ----------
+    document.getElementById("sim-ride").addEventListener("click", (e) => {
+      isSimRiding = !isSimRiding;
+      e.target.textContent = isSimRiding ? "⏸ Stop Ride Sim" : "▶ Start Ride Sim";
+      e.target.className = isSimRiding
+        ? "px-2.5 py-1.5 rounded-lg bg-[#FF2A2A] text-white font-bold cursor-pointer"
+        : "px-2.5 py-1.5 rounded-lg bg-[#22C55E] text-black font-bold cursor-pointer";
+
+      if (isSimRiding) {
+        if (speedKmh < 30) speedKmh = 68;
+        simTimer = setInterval(() => {
+          speedKmh = Math.max(45, Math.min(115, speedKmh + (Math.random() * 14 - 6)));
+          const stepKm = (speedKmh / 3600) * 3; // sped up slightly for visible live testing
+          tripKm += stepKm;
+          monthKm += stepKm;
+          leanDeg = Math.round(Math.sin(Date.now() / 1200) * 24);
+          if (routeActive) {
+            distLeftKm = Math.max(0, distLeftKm - stepKm);
+            nextFuelKm = nextFuelKm - stepKm;
+            if (nextFuelKm <= 0) nextFuelKm = Math.min(distLeftKm, 9.5);
+            nextHotelKm = nextHotelKm - stepKm;
+            if (nextHotelKm <= 0) nextHotelKm = Math.min(distLeftKm, 6.4);
+            if (distLeftKm === 0) {
+              routeActive = false;
+              showToast("🏁 Arrived at destination! Switched to Free Ride");
+            }
+            turnMeters -= Math.round(speedKmh / 3.6);
+            if (turnMeters <= 80 && turnMeters > 55) playTtsPrompt("In 80m, turn right onto NH-48");
+            if (turnMeters <= 0) turnMeters = 450;
+            document.getElementById("hud-turn-dist").textContent = turnMeters + " m";
+            document.getElementById("oled-turn").textContent = turnMeters + " m";
+            document.getElementById("watch-turn").textContent = turnMeters + "m";
+          }
+          renderTelemetry();
+        }, 700);
+      } else {
+        clearInterval(simTimer);
+        speedKmh = 0; leanDeg = 0;
+        renderTelemetry();
+      }
+    });
+
+    // ---------- BT HELMET DISCONNECT SAFETY TEST ----------
+    document.getElementById("sim-bt").addEventListener("click", (e) => {
+      btConnected = !btConnected;
+      e.target.textContent = btConnected ? "🎧 Helmet BT: ON" : "🎧 Helmet BT: OFF";
+      const lbl = document.getElementById("bt-status-label");
+      if (!btConnected) {
+        lbl.textContent = "📵 BT Dropped"; lbl.className = "text-[#F59E0B] font-semibold";
+        if (playing) {
+          playing = false;
+          document.getElementById("m-play").textContent = "▶";
+          showToast("⚠ Helmet BT disconnected — Media auto-paused (no speaker blast!)");
+        }
+      } else {
+        lbl.textContent = "🎧 Sena 50S"; lbl.className = "text-[#16A34A] font-semibold";
+        showToast("🎧 Sena 50S connected — Auto-Play ready!");
+      }
+    });
+
+    // ---------- SMOOTH TWO-WAY OLED <-> NORMAL COCKPIT TRANSITION & THERMAL GUARD ----------
+    let isOledActive = false;
+    let isOverheated = false;
+    function setOledMode(active, thermalReason = false) {
+      isOledActive = active;
+      const oled = document.getElementById("overlay-oled");
+      const cockpit = document.getElementById("cockpit-wrapper");
+      const badge = document.getElementById("oled-badge");
+      if (active) {
+        badge.textContent = thermalReason ? "km/h • 🌡 THERMAL GUARD" : "km/h • OLED SAVER";
+        cockpit.classList.add("opacity-30", "scale-[0.97]");
+        oled.classList.remove("opacity-0", "scale-[0.97]", "pointer-events-none");
+        oled.classList.add("opacity-100", "scale-100", "pointer-events-auto");
+      } else {
+        oled.classList.remove("opacity-100", "scale-100", "pointer-events-auto");
+        oled.classList.add("opacity-0", "scale-[0.97]", "pointer-events-none");
+        cockpit.classList.remove("opacity-30", "scale-[0.97]");
+      }
+    }
+
+    document.getElementById("sim-thermal").addEventListener("click", (e) => {
+      isOverheated = !isOverheated;
+      if (isOverheated) {
+        e.target.textContent = "❄ Cool Down";
+        e.target.className = "px-2.5 py-1.5 rounded-lg bg-[#F59E0B] text-black font-bold cursor-pointer";
+        showToast("🌡 Phone Overheating! Smoothly fading into OLED Thermal Saver...");
+        setTimeout(() => setOledMode(true, true), 550);
+      } else {
+        e.target.textContent = "🌡 Test Overheat";
+        e.target.className = "px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer";
+        showToast("❄ Temp Normal! Smoothly returning to full 60/40 Cockpit...");
+        setOledMode(false, false);
+      }
+    });
+
+    // ---------- BOOT INTRO (PARTICLES + SHOCKWAVE + NETFLIX RIBBONS) ----------
+    function runBootParticles() {
+      if (fxAnim) cancelAnimationFrame(fxAnim);
+      const canvas = document.getElementById("fx-canvas"), ctx = canvas.getContext("2d");
+      canvas.width = canvas.offsetWidth || 640; canvas.height = canvas.offsetHeight || 360;
+      const cx = canvas.width / 2, cy = canvas.height / 2;
+      const accent = getComputedStyle(document.documentElement).getPropertyValue("--rl-accent").trim() || "#E50914";
+      const pts = Array.from({ length: 42 }, () => {
+        const ang = Math.random() * Math.PI * 2, spd = 3 + Math.random() * 9;
+        return { x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1, col: Math.random() > 0.35 ? accent : "#FFFFFF" };
+      });
+      const start = performance.now();
+      function draw(now) {
+        const elapsed = now - start;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (elapsed > 500) {
+          pts.forEach(p => {
+            p.x += p.vx; p.y += p.vy; p.vx *= 1.04; p.vy *= 1.04; p.life -= 0.022;
+            if (p.life > 0) {
+              ctx.strokeStyle = p.col; ctx.globalAlpha = Math.max(0, p.life); ctx.lineWidth = 1.8;
+              ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 2.2, p.y - p.vy * 2.2); ctx.stroke();
+            }
+          });
+          ctx.globalAlpha = 1;
+        }
+        if (elapsed < 2200) fxAnim = requestAnimationFrame(draw);
+      }
+      fxAnim = requestAnimationFrame(draw);
+    }
+    function triggerBoot(withSound) {
+      if (withSound) playTudumAudio();
+      document.getElementById("splash-layer").classList.remove("hidden");
+      const map = [
+        ["splash-layer", "anim-splash-out"], ["splash-layer", "anim-glitch"],
+        ["laser-line", "anim-laser"], ["shock-ring", "anim-shock"],
+        ["r-left", "anim-left"], ["r-top", "anim-left"], ["r-mid", "anim-left"],
+        ["r-leg", "anim-diag"], ["wordmark", "anim-word"], ["ribbons", "anim-spread"],
+        ["cockpit-wrapper", "anim-cockpit-in"]
+      ];
+      map.forEach(([id, cls]) => {
+        const el = document.getElementById(id);
+        el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+      });
+      runBootParticles();
+    }
+    document.getElementById("btn-boot").addEventListener("click", () => triggerBoot(true));
+    document.getElementById("splash-layer").addEventListener("click", (e) => {
+      e.currentTarget.classList.add("hidden");
+    });
+
+    // ---------- THEME, ACCENT & FLIP ----------
+    document.getElementById("brand-select").addEventListener("change", (e) => {
+      const c = e.target.value;
+      document.documentElement.style.setProperty("--rl-accent", c);
+      document.getElementById("route-glow").setAttribute("stroke", c);
+      document.getElementById("route-core").setAttribute("stroke", c);
+    });
+
+    let isDay = false;
+    document.getElementById("btn-daynight").addEventListener("click", (e) => {
+      isDay = !isDay;
+      e.target.textContent = isDay ? "☀ Daylight: ON" : "☀ Daylight: OFF";
+      document.getElementById("os-frame").classList.toggle("daylight", isDay);
+      document.getElementById("map-bg").setAttribute("fill", isDay ? "#E5E7EB" : "#0B0C10");
+      document.getElementById("map-roads-minor").setAttribute("stroke", isDay ? "#CBD5E1" : "#1C1E26");
+      document.getElementById("map-roads-major").setAttribute("stroke", isDay ? "#94A3B8" : "#282B36");
+    });
+
+    let flipped = false;
+    document.getElementById("btn-flip").addEventListener("click", () => {
+      flipped = !flipped;
+      document.getElementById("panel-map").classList.toggle("md:order-2", flipped);
+      document.getElementById("panel-media").classList.toggle("md:order-1", flipped);
+    });
+
+    // ---------- MAP STYLE SWITCHER ----------
+    const mapStyles = [
+      { name: "🗺 Stealth", bg: "#0B0C10", minor: "#1C1E26", major: "#282B36", topo: "0", sat: "0" },
+      { name: "⛰ Terrain", bg: "#0E1411", minor: "#1F2E26", major: "#2E4539", topo: "1", sat: "0" },
+      { name: "🛰 Satellite", bg: "#091510", minor: "#334155", major: "#CBD5E1", topo: "0", sat: "1" },
+      { name: "☀ Daylight", bg: "#E5E7EB", minor: "#CBD5E1", major: "#94A3B8", topo: "0", sat: "0" }
+    ];
+    let mapStyleIdx = 0;
+    document.getElementById("btn-map-style").addEventListener("click", (e) => {
+      mapStyleIdx = (mapStyleIdx + 1) % mapStyles.length;
+      const s = mapStyles[mapStyleIdx];
+      e.target.textContent = s.name;
+      document.getElementById("map-bg").setAttribute("fill", s.bg);
+      document.getElementById("map-roads-minor").setAttribute("stroke", s.minor);
+      document.getElementById("map-roads-major").setAttribute("stroke", s.major);
+      document.getElementById("map-topo").setAttribute("opacity", s.topo);
+      document.getElementById("map-sat").setAttribute("opacity", s.sat);
+    });
+
+    // ---------- AUTO-DETECT MEDIA DECK, SEEK, SHUFFLE/REPEAT & QUEUE ----------
+    const catalog = [
+      {
+        src: "AUTO • MOCHY", open: "↗ Open Mochy", title: "Midnight City", artist: "M83 • Hurry Up, We're Dreaming", dur: 243, pos: 160, glow: "#7C3AED",
+        art: `<svg viewBox="0 0 64 64" class="w-full h-full">
+          <defs><linearGradient id="m83" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1E1B4B"/><stop offset="60%" stop-color="#7C3AED"/><stop offset="100%" stop-color="#EC4899"/></linearGradient></defs>
+          <rect width="64" height="64" fill="url(#m83)"/>
+          <circle cx="16" cy="14" r="1.2" fill="#FFF"/><circle cx="48" cy="11" r="1" fill="#FFF"/><circle cx="34" cy="18" r="1.4" fill="#FDE68A"/>
+          <rect x="6" y="34" width="10" height="30" fill="#09090B"/><rect x="18" y="26" width="11" height="38" fill="#0F172A"/><rect x="31" y="30" width="9" height="34" fill="#09090B"/><rect x="42" y="22" width="14" height="42" fill="#0F172A"/>
+          <rect x="21" y="30" width="2" height="2" fill="#F472B6"/><rect x="25" y="35" width="2" height="2" fill="#38BDF8"/><rect x="46" y="28" width="2" height="2" fill="#F472B6"/><rect x="50" y="33" width="2" height="2" fill="#FDE047"/>
+        </svg>`
+      },
+      {
+        src: "AUTO • MOCHY", open: "↗ Open Mochy", title: "Nightcall", artist: "Kavinsky • OutRun", dur: 258, pos: 102, glow: "#F97316",
+        art: `<svg viewBox="0 0 64 64" class="w-full h-full">
+          <defs><linearGradient id="kav" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1E0A2E"/><stop offset="55%" stop-color="#DC2626"/><stop offset="100%" stop-color="#F97316"/></linearGradient></defs>
+          <rect width="64" height="64" fill="url(#kav)"/>
+          <circle cx="32" cy="30" r="15" fill="#FBBF24"/>
+          <rect x="16" y="27" width="32" height="2" fill="#DC2626"/><rect x="16" y="32" width="32" height="2.5" fill="#DC2626"/><rect x="16" y="37" width="32" height="3" fill="#18181B"/>
+          <rect x="0" y="40" width="64" height="24" fill="#09090B"/>
+          <path d="M0 48 L64 48 M0 56 L64 56 M32 40 L8 64 M32 40 L56 64 M32 40 L32 64" stroke="#EC4899" stroke-width="1.2" opacity="0.85"/>
+        </svg>`
+      },
+      {
+        src: "AUTO • SPOTIFY", open: "↗ Open Spotify", title: "Turbo Killer", artist: "Carpenter Brut • Trilogy", dur: 208, pos: 88, glow: "#EF4444",
+        art: `<svg viewBox="0 0 64 64" class="w-full h-full">
+          <rect width="64" height="64" fill="#09090B"/>
+          <polygon points="32,8 56,52 8,52" fill="none" stroke="#FF2A2A" stroke-width="3"/>
+          <polygon points="32,18 48,47 16,47" fill="#7F1D1D" opacity="0.55"/>
+          <path d="M22 32 L42 32 M26 38 L38 38" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+          <text x="32" y="59" text-anchor="middle" fill="#FF2A2A" font-size="7" font-weight="900" letter-spacing="1.5">TRILOGY</text>
+        </svg>`
+      },
+      {
+        src: "AUTO • LOCAL FLAC", open: "📁 Local Files", title: "Highway Star (24-bit FLAC)", artist: "Deep Purple • Machine Head", dur: 365, pos: 215, glow: "#6366F1",
+        art: `<svg viewBox="0 0 64 64" class="w-full h-full">
+          <defs><linearGradient id="dp" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#312E81"/><stop offset="100%" stop-color="#0F172A"/></linearGradient></defs>
+          <rect width="64" height="64" fill="url(#dp)"/>
+          <circle cx="32" cy="32" r="22" fill="#111827" stroke="#94A3B8" stroke-width="1.5"/>
+          <circle cx="32" cy="32" r="15" fill="none" stroke="#475569" stroke-width="1" stroke-dasharray="4 3"/>
+          <circle cx="32" cy="32" r="8" fill="#EAB308"/>
+          <circle cx="32" cy="32" r="2.5" fill="#09090B"/>
+          <text x="32" y="13" text-anchor="middle" fill="#E2E8F0" font-size="5.5" font-weight="800">24-BIT FLAC</text>
+        </svg>`
+      }
+    ];
+    let idx = 0, curSec = catalog[0].pos, shuffleOn = false, repeatMode = 0; // 0=off, 1=all, 2=one
+
+    function fmtTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(Math.floor(sec % 60)).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function renderQueue() {
+      const qList = document.getElementById("queue-list");
+      qList.innerHTML = "";
+      catalog.forEach((item, i) => {
+        const active = i === (idx % catalog.length);
+        const btn = document.createElement("button");
+        btn.className = `w-full p-2 rounded-xl border text-left flex items-center justify-between gap-2 cursor-pointer ${active ? "rl-card accent-border" : "rl-elevated"}`;
+        btn.innerHTML = `<div class="min-w-0"><div class="font-bold truncate">${active ? "▶ " : ""}${item.title}</div><div class="text-[11px] rl-muted truncate">${item.artist}</div></div><span class="tnum text-[11px] rl-muted shrink-0">${fmtTime(item.dur)}</span>`;
+        btn.addEventListener("click", () => {
+          idx = i; curSec = item.pos; playing = true;
+          document.getElementById("m-play").textContent = "⏸";
+          updateMedia();
+          document.getElementById("queue-drawer").classList.add("hidden");
+        });
+        qList.appendChild(btn);
+      });
+    }
+
+    function updateMedia() {
+      const t = catalog[idx % catalog.length];
+      curSec = t.pos;
+      document.getElementById("auto-src-label").textContent = t.src;
+      document.getElementById("m-wake").textContent = t.open;
+      document.getElementById("m-title").textContent = t.title;
+      document.getElementById("m-artist").textContent = t.artist;
+      document.getElementById("art-box").innerHTML = t.art;
+      document.getElementById("art-glow").style.background = t.glow;
+      const seek = document.getElementById("m-seek");
+      seek.max = t.dur; seek.value = curSec;
+      document.getElementById("m-cur-time").textContent = fmtTime(curSec);
+      document.getElementById("m-dur-time").textContent = fmtTime(t.dur);
+      renderQueue();
+    }
+    updateMedia();
+
+    // Live track playback timer
+    setInterval(() => {
+      if (!playing) return;
+      const t = catalog[idx % catalog.length];
+      curSec++;
+      if (curSec >= t.dur) {
+        if (repeatMode === 2) { curSec = 0; }
+        else { idx = shuffleOn ? Math.floor(Math.random() * catalog.length) : (idx + 1) % catalog.length; updateMedia(); return; }
+      }
+      document.getElementById("m-seek").value = curSec;
+      document.getElementById("m-cur-time").textContent = fmtTime(curSec);
+    }, 1000);
+
+    document.getElementById("m-seek").addEventListener("input", (e) => {
+      curSec = parseInt(e.target.value, 10);
+      document.getElementById("m-cur-time").textContent = fmtTime(curSec);
+    });
+
+    document.getElementById("m-shuffle").addEventListener("click", (e) => {
+      shuffleOn = !shuffleOn;
+      e.target.className = shuffleOn
+        ? "px-2 py-1 rounded-md accent-bg text-white text-[11px] font-bold cursor-pointer"
+        : "px-2 py-1 rounded-md rl-elevated border text-[11px] font-bold cursor-pointer";
+      showToast(shuffleOn ? "🔀 Shuffle ON" : "🔀 Shuffle OFF", 1200);
+    });
+
+    document.getElementById("m-repeat").addEventListener("click", (e) => {
+      repeatMode = (repeatMode + 1) % 3;
+      const labels = ["🔁", "🔁 ALL", "🔂 ONE"];
+      e.target.textContent = labels[repeatMode];
+      e.target.className = repeatMode > 0
+        ? "px-2 py-1 rounded-md accent-bg text-white text-[11px] font-bold cursor-pointer"
+        : "px-2 py-1 rounded-md rl-elevated border text-[11px] font-bold cursor-pointer";
+    });
+
+    document.getElementById("m-queue-btn").addEventListener("click", () => {
+      renderQueue();
+      document.getElementById("queue-drawer").classList.remove("hidden");
+    });
+    document.getElementById("m-queue-close").addEventListener("click", () => {
+      document.getElementById("queue-drawer").classList.add("hidden");
+    });
+
+    document.getElementById("btn-auto-src").addEventListener("click", () => { idx = (idx + 1) % catalog.length; updateMedia(); });
+    document.getElementById("m-next").addEventListener("click", () => {
+      idx = shuffleOn ? Math.floor(Math.random() * catalog.length) : (idx + 1) % catalog.length;
+      updateMedia();
+    });
+    document.getElementById("m-prev").addEventListener("click", () => { idx = (idx - 1 + catalog.length) % catalog.length; updateMedia(); });
+    document.getElementById("m-play").addEventListener("click", (e) => { playing = !playing; e.target.textContent = playing ? "⏸" : "▶"; });
+    document.getElementById("m-mute").addEventListener("click", (e) => { navMuted = !navMuted; e.target.textContent = navMuted ? "🔇 Nav Voice: MUTED" : "🔊 Nav Voice: ON"; });
+    document.getElementById("m-wake").addEventListener("click", () => showToast(`Launching ${catalog[idx % catalog.length].src.replace("AUTO • ", "")}...`));
+
+    document.querySelectorAll(".lib-tile").forEach(tile => {
+      tile.addEventListener("click", () => {
+        idx = parseInt(tile.dataset.idx, 10);
+        playing = true; document.getElementById("m-play").textContent = "⏸";
+        updateMedia();
+        showToast(`▶ Playing ${catalog[idx].title}`);
+      });
+    });
+
+    // ---------- DOCK, ROUTE MODAL, GARAGE & SHORTCUTS ----------
+    const screens = {
+      cockpit: document.getElementById("screen-cockpit"),
+      library: document.getElementById("screen-library"),
+      garage: document.getElementById("screen-garage")
+    };
+    document.querySelectorAll(".dock-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        Object.values(screens).forEach(s => s.classList.add("hidden"));
+        screens[btn.dataset.tab].classList.remove("hidden");
+        document.querySelectorAll(".dock-btn").forEach(b => b.className = "dock-btn py-2 rounded-xl rl-elevated border font-semibold cursor-pointer text-center");
+        btn.className = "dock-btn py-2 rounded-xl accent-bg text-white font-bold cursor-pointer text-center";
+      });
+    });
+
+    document.getElementById("btn-tts-test").addEventListener("click", () => playTtsPrompt("In 350m, turn right onto NH-48"));
+    document.getElementById("btn-open-route").addEventListener("click", () => document.getElementById("modal-route").classList.remove("hidden"));
+    document.getElementById("btn-close-route").addEventListener("click", () => document.getElementById("modal-route").classList.add("hidden"));
+    document.getElementById("btn-voice-search").addEventListener("click", () => showToast("🎤 Listening via Sena 50S mic..."));
+
+    document.querySelectorAll(".preset-btn").forEach(b => {
+      b.addEventListener("click", () => {
+        document.getElementById("route-search-input").value = b.dataset.dest;
+      });
+    });
+    document.querySelectorAll(".rprof-btn").forEach(b => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll(".rprof-btn").forEach(x => x.className = "rprof-btn py-2.5 rounded-xl rl-elevated border cursor-pointer");
+        b.className = "rprof-btn py-2.5 rounded-xl accent-bg text-white cursor-pointer";
+      });
+    });
+
+    document.getElementById("btn-start-ride").addEventListener("click", () => {
+      routeActive = true;
+      if (distLeftKm <= 0.1) { distLeftKm = 18.4; nextFuelKm = 4.2; nextHotelKm = 7.8; }
+      document.getElementById("active-route-layer").classList.remove("hidden");
+      document.getElementById("turn-banner").classList.remove("opacity-40");
+      document.getElementById("hud-turn-street").textContent = document.getElementById("route-search-input").value;
+      document.getElementById("modal-route").classList.add("hidden");
+      renderTelemetry();
+      showToast("🗺 Route Active — Taskbar switched to ETA");
+    });
+
+    document.getElementById("btn-clear-route").addEventListener("click", () => {
+      routeActive = false;
+      document.getElementById("active-route-layer").classList.add("hidden");
+      document.getElementById("hud-turn-dist").textContent = "Free Ride";
+      document.getElementById("hud-turn-street").textContent = "Recording GPS + Lean°";
+      document.getElementById("modal-route").classList.add("hidden");
+      renderTelemetry();
+      showToast("🏍 Free Ride Mode — Taskbar switched to LEAN°");
+    });
+
+    document.getElementById("tb-dynamic-slot").addEventListener("click", () => {
+      routeActive = !routeActive; renderTelemetry();
+    });
+
+    const stepSpeeds = [0, 64, 92, 108];
+    let stepIdx = 0;
+    document.getElementById("speed-sim").addEventListener("click", () => {
+      stepIdx = (stepIdx + 1) % stepSpeeds.length;
+      speedKmh = stepSpeeds[stepIdx];
+      renderTelemetry();
+    });
+
+    document.getElementById("btn-oled").addEventListener("click", () => setOledMode(true, false));
+    document.getElementById("overlay-oled").addEventListener("click", () => {
+      if (isOverheated) {
+        isOverheated = false;
+        const btn = document.getElementById("sim-thermal");
+        btn.textContent = "🌡 Test Overheat";
+        btn.className = "px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer";
+      }
+      setOledMode(false, false);
+    });
+
+    document.getElementById("btn-cal-lean").addEventListener("click", () => {
+      leanDeg = 0; leanCalibrated = true; routeActive = false;
+      renderTelemetry();
+      showToast("⌖ IMU Calibrated to 0.0° Upright!");
+    });
+    document.getElementById("btn-log-chain").addEventListener("click", () => {
+      document.getElementById("chain-label").textContent = "0 / 500 km ✓";
+      document.getElementById("chain-label").className = "text-[#16A34A] font-bold";
+      document.getElementById("chain-bar").style.width = "0%";
+      showToast("⛓ Chain Lube logged at 14,280 km!");
+    });
+    document.querySelectorAll(".gpx-export").forEach(b => b.addEventListener("click", () => showToast("📤 Exported .GPX to /gpx/recorded/")));
+    document.getElementById("btn-backup").addEventListener("click", () => showToast("☁ Created RedLine_Backup.zip!"));
+    document.querySelectorAll(".auto-tog").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const s = btn.querySelector(".st");
+        const on = s.textContent === "ON";
+        s.textContent = on ? "OFF" : "ON";
+        s.className = on ? "st text-gray-500" : "st text-[#16A34A]";
+        renderTelemetry();
+      });
+    });
+
+    document.getElementById("btn-next-fuel").addEventListener("click", () => {
+      showToast(`⛽ Petrol Pump (${nextFuelKm.toFixed(1)} km ahead on route) pinned as stop!`);
+    });
+    document.getElementById("btn-next-hotel").addEventListener("click", () => {
+      showToast(`🍽 Hotel / Dhaba (${nextHotelKm.toFixed(1)} km ahead on route) pinned as stop!`);
+    });
+
+    let torchOn = false;
+    document.getElementById("sc-cam").addEventListener("click", () => showToast("📷 Launching Quick Camera Intent..."));
+    document.getElementById("sc-phone").addEventListener("click", () => showToast("📞 Launching Quick Dialer Intent..."));
+    document.getElementById("sc-torch").addEventListener("click", (e) => {
+      torchOn = !torchOn;
+      e.target.classList.toggle("accent-bg", torchOn);
+      e.target.classList.toggle("text-white", torchOn);
+      showToast(torchOn ? "🔦 Flashlight ON" : "🔦 Flashlight OFF", 1200);
+    });
+
+    // ---------- 9 NEW FEATURES HANDLERS ----------
+    // 1. Cellular Signal Watchdog
+    let hasSignal = true;
+    document.getElementById("sim-signal").addEventListener("click", (e) => {
+      hasSignal = !hasSignal;
+      const badge = document.getElementById("tb-signal-badge");
+      if (hasSignal) {
+        e.target.textContent = "📶 Signal: 5G";
+        badge.textContent = "📶 5G";
+        badge.className = "text-[#16A34A] font-semibold hidden sm:inline";
+        showToast("📶 Cellular signal restored");
+      } else {
+        e.target.textContent = "📵 No Signal";
+        badge.textContent = "📵 OFFLINE";
+        badge.className = "text-[#F59E0B] font-bold hidden sm:inline";
+        showToast("📵 No Signal — Offline Maps & Solar Calc active!");
+      }
+    });
+
+    // 2. Daylight Sunset Countdown & Voice Memo Pin
+    document.getElementById("btn-sunset").addEventListener("click", () => {
+      showToast("🌅 Sunset in 42 min (18:14) — Unlit mountain roads ahead!");
+    });
+
+    let memoCount = 0;
+    document.getElementById("btn-voice-memo").addEventListener("click", () => {
+      memoCount++;
+      const pins = document.getElementById("voice-memo-pins");
+      const x = 285 + (memoCount % 3 - 1) * 28;
+      const y = 240 - memoCount * 16;
+      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.setAttribute("transform", `translate(${x}, ${y})`);
+      g.innerHTML = `<circle r="10" fill="#121217" stroke="#F59E0B" stroke-width="2"/><text x="0" y="4" text-anchor="middle" font-size="10">🎙</text>`;
+      pins.appendChild(g);
+      showToast(`🎙 Voice Memo #${memoCount} pinned at GPS spot!`);
+    });
+
+    // 3. Pre-Ride Checklist Pills
+    document.querySelectorAll(".chk-pill").forEach(p => {
+      p.addEventListener("click", () => {
+        const done = p.textContent.startsWith("✓");
+        p.textContent = (done ? "○" : "✓") + p.textContent.slice(1);
+        p.classList.toggle("bg-[#22C55E]/20", !done);
+        p.classList.toggle("text-[#22C55E]", !done);
+        p.classList.toggle("border-[#22C55E]", !done);
+      });
+    });
+
+    // 4. Hydration / Break Reminder
+    document.getElementById("sim-break").addEventListener("click", () => {
+      document.getElementById("break-banner").classList.remove("hidden");
+    });
+    document.getElementById("btn-dismiss-break").addEventListener("click", () => {
+      document.getElementById("break-banner").classList.add("hidden");
+      showToast("💧 Break logged — timer reset!", 1500);
+    });
+
+    // 5. Fuel Mileage & Tankful Log
+    let avgKml = 31.4;
+    let tankRangeKm = 210;
+    document.getElementById("btn-log-fuel").addEventListener("click", () => {
+      avgKml = +(avgKml + (Math.random() * 1.4 - 0.5)).toFixed(1);
+      tankRangeKm = Math.round(avgKml * 8.5);
+      document.getElementById("garage-kml").textContent = avgKml + " km/L";
+      document.getElementById("garage-range").textContent = tankRangeKm + " km";
+      document.getElementById("fuel-left").textContent = tankRangeKm + " km";
+      showToast(`⛽ Tankful logged! Updated avg: ${avgKml} km/L`);
+    });
+
+    // 6. Medical ICE Card & Crash SOS 15s Countdown
+    document.getElementById("btn-open-ice").addEventListener("click", () => {
+      document.getElementById("overlay-ice").classList.remove("hidden");
+    });
+    document.getElementById("btn-close-ice").addEventListener("click", () => {
+      document.getElementById("overlay-ice").classList.add("hidden");
+    });
+
+    let sosInterval = null;
+    document.getElementById("sim-crash").addEventListener("click", () => {
+      const sos = document.getElementById("overlay-sos");
+      const cd = document.getElementById("sos-countdown");
+      let secs = 15;
+      cd.textContent = secs + "s";
+      sos.classList.remove("hidden");
+      clearInterval(sosInterval);
+      sosInterval = setInterval(() => {
+        secs--;
+        if (secs <= 0) {
+          clearInterval(sosInterval);
+          cd.textContent = "SENT!";
+          showToast("🚨 Emergency GPS Pin SMS sent to +91 98XXX-XX410");
+        } else {
+          cd.textContent = secs + "s";
+        }
+      }, 1000);
+    });
+    document.getElementById("btn-cancel-sos").addEventListener("click", () => {
+      clearInterval(sosInterval);
+      document.getElementById("overlay-sos").classList.add("hidden");
+      showToast("✓ Crash SOS cancelled — Glad you're safe!");
+    });
+
+    // 7. WearOS Smartwatch Mirror
+    document.getElementById("btn-watch").addEventListener("click", () => {
+      document.getElementById("watch-mirror").classList.toggle("hidden");
+    });
+    document.getElementById("btn-close-watch").addEventListener("click", () => {
+      document.getElementById("watch-mirror").classList.add("hidden");
+    });
+
+    renderTelemetry();
+  </script>
+</body>
+</html>

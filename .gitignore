@@ -1,0 +1,22 @@
+# Android / Kotlin / Gradle
+*.iml
+.gradle/
+**/build/
+local.properties
+.cxx/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# IntelliJ / Android Studio / VS Code
+.idea/
+*.hprof
+.navigation/
+.vscode/
+
+# OS / Temp
+.DS_Store
+Thumbs.db
+*.log
