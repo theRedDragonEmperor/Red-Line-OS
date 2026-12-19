@@ -378,7 +378,7 @@
                     <path id="map-roads-minor" d="M-200 90 L800 135 M-200 250 L800 205 M140 -200 L95 580 M420 -200 L465 580 M220 -100 L570 430 M40 30 L560 350" stroke="#1C1E26" stroke-width="4" fill="none" />
                     <path id="map-roads-major" d="M-100 390 L285 175 L680 30" stroke="#282B36" stroke-width="7" fill="none" />
                     <!-- Route Line: Traveled Behind (No Glow) + Active Path Ahead (Animated Glow & Pulse) -->
-                    <g id="active-route-layer" style="opacity: 1;">
+                    <g id="active-route-layer" class="hidden" style="opacity: 0;">
                       <circle id="route-start-pin" cx="275" cy="420" r="5" fill="#38BDF8" stroke="#FFFFFF" stroke-width="1.8" />
                       <path id="route-traveled" d="M275 420 L285.6 275" stroke="#4B5563" stroke-width="4.5" stroke-opacity="0.58" stroke-linecap="round" stroke-linejoin="round" fill="none" />
                       <path id="route-casing" d="M285.6 275 L290 215 L425 125 L620 45" stroke="#090B10" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" fill="none" />
@@ -460,8 +460,8 @@
                       </svg>
                     </div>
                     <div>
-                      <div id="hud-turn-dist" class="text-xl font-bold tnum leading-tight">350 m</div>
-                      <div id="hud-turn-street" class="text-xs rl-muted font-medium">Right onto NH-48 • Ghats</div>
+                      <div id="hud-turn-dist" class="text-xl font-bold tnum leading-tight">Free Ride</div>
+                      <div id="hud-turn-street" class="text-xs rl-muted font-medium">Tap Route / GPX to navigate</div>
                     </div>
                   </div>
                   <div id="corner-badge" class="hidden pointer-events-auto px-2.5 py-1 rounded-lg bg-[#090B10]/92 border border-[#F59E0B]/70 text-[#FBBF24] text-[10px] font-black tracking-wide tnum shadow-lg inline-flex items-center gap-1.5">
@@ -1688,7 +1688,7 @@
     let watchUserClosed = false;
     let watchType = "wearos";
     let inTunnel = false;
-    let routeActive = true;
+    let routeActive = false;
     let userOriginPt = { x: 275, y: 420 };
     let userOriginName = "Current GPS";
     let userOriginLat = 18.5204;
@@ -3299,7 +3299,19 @@
     });
 
     document.getElementById("tb-dynamic-slot").addEventListener("click", () => {
-      routeActive = !routeActive; renderTelemetry();
+      routeActive = !routeActive;
+      const layer = document.getElementById("active-route-layer");
+      if (layer) {
+        if (routeActive) {
+          layer.classList.remove("hidden");
+          layer.style.opacity = "1";
+          playRouteDrawIn();
+        } else {
+          layer.style.opacity = "0";
+          layer.classList.add("hidden");
+        }
+      }
+      renderTelemetry();
     });
 
     const stepSpeeds = [0, 64, 92, 108];

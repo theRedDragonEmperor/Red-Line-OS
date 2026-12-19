@@ -43,14 +43,14 @@
 
 ---
 
-## 2. MapLibre 4-Style Spec (+ Keyless Prototype Tile Preview)
+## 2. MapLibre 4-Style Spec (+ Watermark-Free Prototype Tile Grid)
 
-1. **Stealth Dark:** `#090B10` background, `#1F2430` minor roads, `#333A4C` highways, glowing `AccentPrimary` route line (*Prototype live tile:* `CARTO Dark Matter`).
-2. **Terrain Topo:** Dark forest `#0C1C14`, multi-ring elevation contour bands & dashed ridge lines for mountain/ghat rides (*Prototype live tile:* `OpenTopoMap`).
-3. **Satellite Hybrid:** Aerial imagery tiles with river/terrain contrast and bright `#F1F5F9` road overlay (*Prototype live tile:* `Esri World Imagery`).
-4. **Daylight:** `#EEF1F5` light map canvas, soft park/river tints, `#64748B` major roads, dark `#0F172A` route casing (*Prototype live tile:* `CARTO Voyager`).
+1. **Stealth Dark:** `#090B10` background, `#1F2430` minor roads, `#333A4C` highways, glowing `AccentPrimary` route line (*Prototype:* `MapTiler Dark` → fallback `Esri World_Dark_Gray_Base`).
+2. **Terrain Topo:** Dark forest `#0C1C14`, multi-ring elevation contour bands & dashed ridge lines (*Prototype:* `MapTiler Topo` → fallback `OpenTopoMap`).
+3. **Satellite Hybrid:** Aerial imagery tiles with river/terrain contrast and bright `#F1F5F9` road overlay (*Prototype:* `MapTiler Hybrid` → fallback `Esri World_Imagery`).
+4. **Daylight:** `#EEF1F5` light map canvas, soft park/river tints, `#64748B` major roads, dark `#0F172A` route casing (*Prototype:* `MapTiler Streets` → fallback `Esri World_Street_Map`).
 
-> All prototype tile endpoints are **100% open-source / keyless** with automatic fallback to built-in SVG vector layers when offline.
+> Rendered on a **`5×3` wide-landscape Slippy Map tile grid (`zoom 3–17`)** with automatic offline SVG fallback. Optional private keys (`MapTiler`, `Geoapify`, `TomTom`) live strictly in git-ignored `docs/prototypes/local_keys.js` (prototype) or `local.properties` (Android).
 
 ---
 
