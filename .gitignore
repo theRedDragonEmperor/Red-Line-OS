@@ -20,3 +20,7 @@ captures/
 .DS_Store
 Thumbs.db
 *.log
+
+# Local API Keys (never commit!)
+*.env
+docs/prototypes/local_keys.js

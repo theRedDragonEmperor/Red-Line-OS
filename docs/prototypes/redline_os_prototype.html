@@ -373,6 +373,8 @@
                     </g>
                     <!-- Live Open-Source Keyless Map Tiles (OSM/CARTO • OpenTopoMap • Esri Satellite; SVG layers above act as offline fallback) -->
                     <g id="map-live-tiles" opacity="0.9"></g>
+                    <!-- Optional TomTom Live Traffic Flow Overlay (loaded only when git-ignored local_keys.js provides a key) -->
+                    <g id="map-traffic-tiles" opacity="0.78"></g>
                     <path id="map-roads-minor" d="M-200 90 L800 135 M-200 250 L800 205 M140 -200 L95 580 M420 -200 L465 580 M220 -100 L570 430 M40 30 L560 350" stroke="#1C1E26" stroke-width="4" fill="none" />
                     <path id="map-roads-major" d="M-100 390 L285 175 L680 30" stroke="#282B36" stroke-width="7" fill="none" />
                     <!-- Route Line: Traveled Behind (No Glow) + Active Path Ahead (Animated Glow & Pulse) -->
@@ -380,7 +382,7 @@
                       <circle id="route-start-pin" cx="275" cy="420" r="5" fill="#38BDF8" stroke="#FFFFFF" stroke-width="1.8" />
                       <path id="route-traveled" d="M275 420 L285.6 275" stroke="#4B5563" stroke-width="4.5" stroke-opacity="0.58" stroke-linecap="round" stroke-linejoin="round" fill="none" />
                       <path id="route-casing" d="M285.6 275 L290 215 L425 125 L620 45" stroke="#090B10" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-                      <path id="route-turn-glow" d="M286 245 L290 215 L350 175" stroke="#F59E0B" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0" />
+                      <path id="route-turn-glow" d="" stroke="#F59E0B" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0" style="display: none;" />
                       <path id="route-glow" pathLength="100" d="M285.6 275 L290 215 L425 125 L620 45" stroke="#FF2A2A" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.38" />
                       <path id="route-core" pathLength="100" d="M285.6 275 L290 215 L425 125 L620 45" stroke="#FF2A2A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
                       <path id="route-pulse" d="M285.6 275 L290 215 L425 125 L620 45" stroke="#FFFFFF" stroke-width="2.6" stroke-dasharray="18 28" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.92" />
@@ -530,23 +532,35 @@
 
                   <!-- Right Capsule: Style + TTS + Recenter -->
                   <div class="relative pointer-events-auto shrink-0">
-                    <!-- Mini Live Map Style Picker Popup -->
-                    <div id="map-style-popover" class="hidden absolute bottom-10 right-0 z-30 p-2 rounded-2xl rl-card border backdrop-blur-xl shadow-2xl grid grid-cols-2 gap-1.5 w-[184px]">
-                      <button data-ms="0" class="ms-pop-btn p-1.5 rounded-xl border border-white/15 bg-[#0B0C10] text-left cursor-pointer hover:opacity-95 transition flex flex-col gap-1 ring-2 accent-border">
-                        <span class="h-4 w-full rounded-md bg-gradient-to-br from-[#090B10] via-[#1F2430] to-[#333A4C] border border-white/10"></span>
-                        <span class="text-[10px] font-bold text-white leading-none">Stealth</span>
+                    <!-- Mini Live Map Style Picker Popup (Clean Vertical List) -->
+                    <div id="map-style-popover" class="hidden absolute bottom-10 right-0 z-30 p-1 rounded-xl rl-card border backdrop-blur-xl shadow-2xl flex flex-col gap-0.5 w-[132px]">
+                      <button data-ms="0" class="ms-pop-btn px-2 py-1.5 rounded-lg text-left cursor-pointer hover:bg-white/10 transition flex items-center justify-between gap-2 text-[11px] font-bold accent-text bg-white/10">
+                        <span class="inline-flex items-center gap-1.5">
+                          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>
+                          <span>Stealth</span>
+                        </span>
+                        <span class="ms-check text-[10px]">✓</span>
                       </button>
-                      <button data-ms="1" class="ms-pop-btn p-1.5 rounded-xl border border-white/10 bg-[#0C1C14] text-left cursor-pointer hover:opacity-95 transition flex flex-col gap-1">
-                        <span class="h-4 w-full rounded-md bg-gradient-to-br from-[#0C1C14] via-[#193827] to-[#22C55E]/50 border border-[#22C55E]/30"></span>
-                        <span class="text-[10px] font-bold text-[#86EFAC] leading-none">Terrain</span>
+                      <button data-ms="1" class="ms-pop-btn px-2 py-1.5 rounded-lg text-left cursor-pointer hover:bg-white/10 transition flex items-center justify-between gap-2 text-[11px] font-semibold">
+                        <span class="inline-flex items-center gap-1.5">
+                          <svg class="w-3.5 h-3.5 shrink-0 text-[#22C55E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>
+                          <span>Terrain</span>
+                        </span>
+                        <span class="ms-check text-[10px] hidden">✓</span>
                       </button>
-                      <button data-ms="2" class="ms-pop-btn p-1.5 rounded-xl border border-white/10 bg-[#12231B] text-left cursor-pointer hover:opacity-95 transition flex flex-col gap-1">
-                        <span class="h-4 w-full rounded-md bg-gradient-to-br from-[#1B3626] via-[#1D4E6E] to-[#38BDF8]/50 border border-[#38BDF8]/30"></span>
-                        <span class="text-[10px] font-bold text-[#7DD3FC] leading-none">Satellite</span>
+                      <button data-ms="2" class="ms-pop-btn px-2 py-1.5 rounded-lg text-left cursor-pointer hover:bg-white/10 transition flex items-center justify-between gap-2 text-[11px] font-semibold">
+                        <span class="inline-flex items-center gap-1.5">
+                          <svg class="w-3.5 h-3.5 shrink-0 text-[#38BDF8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                          <span>Satellite</span>
+                        </span>
+                        <span class="ms-check text-[10px] hidden">✓</span>
                       </button>
-                      <button data-ms="3" class="ms-pop-btn p-1.5 rounded-xl border border-white/10 bg-[#EEF1F5] text-left cursor-pointer hover:opacity-95 transition flex flex-col gap-1">
-                        <span class="h-4 w-full rounded-md bg-gradient-to-br from-[#EEF1F5] via-[#BBF7D0] to-[#93C5FD] border border-slate-300"></span>
-                        <span class="text-[10px] font-bold text-slate-900 leading-none">Daylight</span>
+                      <button data-ms="3" class="ms-pop-btn px-2 py-1.5 rounded-lg text-left cursor-pointer hover:bg-white/10 transition flex items-center justify-between gap-2 text-[11px] font-semibold">
+                        <span class="inline-flex items-center gap-1.5">
+                          <svg class="w-3.5 h-3.5 shrink-0 text-[#F59E0B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2"/></svg>
+                          <span>Daylight</span>
+                        </span>
+                        <span class="ms-check text-[10px] hidden">✓</span>
                       </button>
                     </div>
                   <div id="map-cap-right" class="h-8 px-1 rounded-xl rl-card border backdrop-blur-md shadow-md inline-flex items-center gap-0.5 text-[11px] shrink-0 whitespace-nowrap">
@@ -916,6 +930,10 @@
                   <span class="w-1.5 h-1.5 rounded-full bg-[#38BDF8] animate-pulse"></span>
                   <span id="tb-obd-txt" class="text-[#38BDF8]">N • 1.2k • 84°C</span>
                 </div>
+                <div id="tb-weather-wrap" class="hidden xl:inline-flex h-7 px-2.5 rounded-lg rl-elevated border items-center gap-1 font-bold text-[11px] shrink-0 whitespace-nowrap tnum" title="Live Weather powered by Open-Meteo (Open-Source, Keyless)">
+                  <svg class="w-3.5 h-3.5 text-[#38BDF8] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+                  <span id="tb-weather-txt" class="text-[#38BDF8]">--°C</span>
+                </div>
               </div>
               <div class="h-7 px-2.5 rounded-lg rl-elevated border inline-flex items-center gap-2 shrink-0 whitespace-nowrap">
                 <span id="tb-signal-badge" class="text-[#16A34A] font-bold text-[11px] hidden sm:inline-flex items-center gap-1">
@@ -1009,12 +1027,16 @@
                   <span id="btn-fetch-gps-txt">Fetch GPS</span>
                 </button>
               </div>
-              <div class="flex items-center gap-2 px-3 py-2.5 rounded-xl rl-card border">
-                <svg class="w-4 h-4 rl-muted shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                <input id="route-search-input" type="text" value="Lavasa Ghats -> Tamhini" class="bg-transparent w-full outline-none font-semibold" />
-                <button id="btn-voice-search" class="px-2 py-1 rounded rl-elevated border cursor-pointer inline-flex items-center justify-center" title="Voice Search">
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
-                </button>
+              <div class="relative">
+                <div class="flex items-center gap-2 px-3 py-2.5 rounded-xl rl-card border">
+                  <svg class="w-4 h-4 rl-muted shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                  <input id="route-search-input" type="text" value="Lavasa Ghats -> Tamhini" placeholder="Search city, place or ghat..." enterkeyhint="go" autocomplete="off" class="bg-transparent w-full outline-none font-semibold" />
+                  <button id="btn-clear-search" class="px-1.5 py-0.5 rounded rl-muted hover:text-white cursor-pointer text-[11px] font-bold" title="Clear Destination">✕</button>
+                  <button id="btn-voice-search" class="px-2 py-1 rounded rl-elevated border cursor-pointer inline-flex items-center justify-center transition" title="Voice Search (Mic)">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                  </button>
+                </div>
+                <div id="route-suggestions" class="hidden absolute left-0 right-0 top-full mt-1 z-40 rounded-xl rl-card border backdrop-blur-xl shadow-2xl overflow-hidden divide-y divide-white/10"></div>
               </div>
               <div id="lockout-warn" class="hidden text-[11px] text-[#F59E0B] font-semibold inline-flex items-center gap-1.5">
                 <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
@@ -1052,7 +1074,7 @@
             <div class="p-3 rounded-xl rl-card border flex flex-col justify-between gap-2">
               <div class="flex justify-between font-bold">
                 <span>Pre-Ride Walkaround Check (5s)</span>
-                <span class="text-[#16A34A]">BRouter Offline ✓</span>
+                <span class="text-[#16A34A]">OSRM Open-Source ✓</span>
               </div>
               <div class="flex flex-wrap gap-1.5 text-[11px]">
                 <button class="chk-pill px-2.5 py-1 rounded-lg rl-elevated border font-semibold cursor-pointer">○ Tyres PSI</button>
@@ -1645,6 +1667,7 @@
     </div>
   </div>
 
+  <script src="local_keys.js" onerror="window.REDLINE_LOCAL_KEYS=window.REDLINE_LOCAL_KEYS||{}"></script>
   <script>
     // ---------- GLOBAL STATE ----------
     let speedKmh = 0;
@@ -1666,6 +1689,16 @@
     let watchType = "wearos";
     let inTunnel = false;
     let routeActive = true;
+    let userOriginPt = { x: 275, y: 420 };
+    let userOriginName = "Current GPS";
+    let userOriginLat = 18.5204;
+    let userOriginLng = 73.8567;
+    let currentMapLat = 18.5204;
+    let currentMapLng = 73.8567;
+    let currentMapZoom = 13;
+    let lastOsrmCoords = null;
+    let osrmDurationMins = null;
+    let osrmSteps = [];
     let leanDeg = 0;
     let leanCalibrated = false;
     let btConnected = true;
@@ -1924,7 +1957,9 @@
 
     // ---------- TASKBAR & TELEMETRY RENDER ----------
     function computeEtaString() {
-      const minsLeft = Math.max(1, Math.round((distLeftKm / Math.max(45, speedKmh || 55)) * 60));
+      const minsLeft = (typeof osrmDurationMins === "number" && osrmDurationMins > 0 && routeTotalKm > 0)
+        ? Math.max(1, Math.round(osrmDurationMins * Math.max(0, Math.min(1, distLeftKm / routeTotalKm))))
+        : Math.max(1, Math.round((distLeftKm / Math.max(45, speedKmh || 55)) * 60));
       const baseMins = 21 * 60 + 28 + minsLeft;
       const hh = String(Math.floor(baseMins / 60) % 24).padStart(2, "0");
       const mm = String(baseMins % 60).padStart(2, "0");
@@ -2121,9 +2156,17 @@
       if (speedKmh > 5) freeLookTimeout = setTimeout(() => recenterMap(), 6000);
     }
 
-    function recenterMap() {
+    function recenterMap(snapToGps = true) {
       mapPanX = 0; mapPanY = 0; mapScale = 1; isFreeLook = false;
       clearTimeout(freeLookTimeout);
+      if (snapToGps && (Math.abs(currentMapLat - userOriginLat) > 0.002 || Math.abs(currentMapLng - userOriginLng) > 0.002 || currentMapZoom !== 14)) {
+        currentMapLat = userOriginLat;
+        currentMapLng = userOriginLng;
+        currentMapZoom = 14;
+        if (typeof loadLiveMapTiles === "function") loadLiveMapTiles(isDay ? 3 : mapStyleIdx, userOriginLat, userOriginLng, 14);
+        if (typeof loadTomTomTrafficTiles === "function") loadTomTomTrafficTiles(userOriginLat, userOriginLng, 14);
+        if (typeof fetchLiveWeather === "function") fetchLiveWeather(userOriginLat, userOriginLng);
+      }
       updateMapTransform(true);
     }
 
@@ -2143,20 +2186,48 @@
     const endMapDrag = () => { isDragging = false; };
     mapViewport.addEventListener("pointerup", endMapDrag);
     mapViewport.addEventListener("pointercancel", endMapDrag);
+    let zoomTileDebounce = null;
+    function refreshTilesAndRouteForZoom(z) {
+      currentMapZoom = Math.max(3, Math.min(17, z));
+      if (typeof loadLiveMapTiles === "function") loadLiveMapTiles(isDay ? 3 : mapStyleIdx, currentMapLat, currentMapLng, currentMapZoom);
+      if (typeof loadTomTomTrafficTiles === "function") loadTomTomTrafficTiles(currentMapLat, currentMapLng, currentMapZoom);
+      if (Array.isArray(lastOsrmCoords) && lastOsrmCoords.length >= 2 && typeof projectCoordsToSvg === "function") {
+        const projected = projectCoordsToSvg(lastOsrmCoords, currentMapLat, currentMapLng, currentMapZoom);
+        routePts = projected;
+        const sp = projected[0], dp = projected[projected.length - 1], fp = projected[Math.floor(projected.length * 0.52)];
+        const startPin = document.getElementById("route-start-pin");
+        const destPin = document.getElementById("route-dest-pin");
+        const fuelPin = document.getElementById("route-fuel-pin");
+        if (startPin) { startPin.setAttribute("cx", sp.x); startPin.setAttribute("cy", sp.y); }
+        if (destPin) { destPin.setAttribute("transform", `translate(${dp.x}, ${dp.y})`); }
+        if (fuelPin) { fuelPin.setAttribute("transform", `translate(${fp.x}, ${fp.y})`); }
+        if (typeof updateRouteProgress === "function") updateRouteProgress(routeProgress);
+      }
+    }
+
     mapViewport.addEventListener("wheel", (e) => {
       e.preventDefault();
-      mapScale = +Math.max(0.75, Math.min(1.8, mapScale + (e.deltaY < 0 ? 0.1 : -0.1))).toFixed(2);
+      const dir = e.deltaY < 0 ? 1 : -1;
+      mapScale = +Math.max(0.5, Math.min(3.5, mapScale + dir * 0.18)).toFixed(2);
       updateMapTransform(true);
+      clearTimeout(zoomTileDebounce);
+      zoomTileDebounce = setTimeout(() => {
+        if ((dir > 0 && currentMapZoom < 17) || (dir < 0 && currentMapZoom > 3)) {
+          refreshTilesAndRouteForZoom(currentMapZoom + dir);
+        }
+      }, 180);
       scheduleAutoRecenter();
     }, { passive: false });
 
     document.getElementById("btn-zoom-in").addEventListener("click", () => {
-      mapScale = +Math.min(1.8, mapScale + 0.15).toFixed(2);
+      mapScale = +Math.min(3.5, mapScale + 0.25).toFixed(2);
+      if (currentMapZoom < 17) refreshTilesAndRouteForZoom(currentMapZoom + 1);
       updateMapTransform(true);
       scheduleAutoRecenter();
     });
     document.getElementById("btn-zoom-out").addEventListener("click", () => {
-      mapScale = +Math.max(0.75, mapScale - 0.15).toFixed(2);
+      mapScale = +Math.max(0.5, mapScale - 0.25).toFixed(2);
+      if (currentMapZoom > 3) refreshTilesAndRouteForZoom(currentMapZoom - 1);
       updateMapTransform(true);
       scheduleAutoRecenter();
     });
@@ -2300,6 +2371,21 @@
       // Build remaining active path (bike -> destination) with FULL neon glow & pulse
       const aheadPts = [`${bx} ${by}`].concat(routePts.slice(segIdx + 1).map(pt => `${pt.x} ${pt.y}`));
       const dAhead = "M" + aheadPts.join(" L");
+
+      // Sync real OSRM turn-by-turn maneuver step to Turn Banner, OLED HUD & Watch
+      if (typeof osrmSteps !== "undefined" && osrmSteps.length > 0 && routeActive) {
+        const idx = Math.min(osrmSteps.length - 1, Math.floor(routeProgress * osrmSteps.length));
+        const st = osrmSteps[idx];
+        const dTxt = st.distM >= 1000 ? `${(st.distM / 1000).toFixed(1)} km` : `${Math.max(20, Math.round(st.distM))} m`;
+        const hDist = document.getElementById("hud-turn-dist");
+        const hStr = document.getElementById("hud-turn-street");
+        const oTurn = document.getElementById("oled-turn");
+        const wTurn = document.getElementById("watch-turn");
+        if (hDist) hDist.textContent = dTxt;
+        if (hStr) hStr.textContent = st.text;
+        if (oTurn) oTurn.textContent = dTxt;
+        if (wTurn) wTurn.textContent = dTxt;
+      }
 
       const travEl = document.getElementById("route-traveled");
       if (travEl) travEl.setAttribute("d", dTraveled);
@@ -2691,8 +2777,12 @@
       });
       document.querySelectorAll(".ms-pop-btn").forEach(b => {
         const active = parseInt(b.dataset.ms, 10) === mapStyleIdx;
-        b.classList.toggle("ring-2", active);
-        b.classList.toggle("accent-border", active);
+        b.classList.toggle("bg-white/10", active);
+        b.classList.toggle("accent-text", active);
+        b.classList.toggle("font-bold", active);
+        b.classList.toggle("font-semibold", !active);
+        const chk = b.querySelector(".ms-check");
+        if (chk) chk.classList.toggle("hidden", !active);
       });
     }
 
@@ -3074,17 +3164,63 @@
     document.getElementById("set-btn-cal").addEventListener("click", () => { document.getElementById("btn-cal-lean").click(); });
     document.getElementById("set-btn-oled").addEventListener("click", () => { setSettingsOpen(false); setOledMode(true, false); });
     document.getElementById("btn-close-route").addEventListener("click", () => document.getElementById("modal-route").classList.add("hidden"));
-    document.getElementById("btn-voice-search").addEventListener("click", () => showToast("Listening via Sena 50S mic..."));
+    const btnClearSearch = document.getElementById("btn-clear-search");
+    if (btnClearSearch) {
+      btnClearSearch.addEventListener("click", () => {
+        const inp = document.getElementById("route-search-input");
+        const sug = document.getElementById("route-suggestions");
+        if (inp) { inp.value = ""; inp.focus(); }
+        if (sug) { sug.innerHTML = ""; sug.classList.add("hidden"); }
+      });
+    }
+    const btnVoiceSearch = document.getElementById("btn-voice-search");
+    btnVoiceSearch.addEventListener("click", () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        showToast("Voice mic not supported in this browser — type a city!", 2000, "warning");
+        return;
+      }
+      try {
+        const rec = new SR();
+        rec.lang = "en-IN";
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        btnVoiceSearch.classList.add("accent-bg", "text-white", "animate-pulse");
+        showToast("Listening... Speak destination city", 2200, "accent");
+        rec.onresult = (ev) => {
+          const transcript = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript.trim() : "";
+          const inp = document.getElementById("route-search-input");
+          if (transcript && inp) {
+            inp.value = transcript;
+            inp.dispatchEvent(new Event("input"));
+            showToast(`Voice: "${transcript}"`, 1800, "success");
+          }
+        };
+        rec.onerror = () => showToast("Mic unavailable — type destination instead", 1800, "warning");
+        rec.onend = () => btnVoiceSearch.classList.remove("accent-bg", "text-white", "animate-pulse");
+        rec.start();
+      } catch (e) {
+        btnVoiceSearch.classList.remove("accent-bg", "text-white", "animate-pulse");
+        showToast("Mic permission blocked — type destination instead", 1800, "warning");
+      }
+    });
 
     document.querySelectorAll(".preset-btn").forEach(b => {
       b.addEventListener("click", () => {
         document.getElementById("route-search-input").value = b.dataset.dest;
       });
     });
+    let activeRouteProfile = "Twisty";
+    let lastRealDestQuery = "";
     document.querySelectorAll(".rprof-btn").forEach(b => {
       b.addEventListener("click", () => {
         document.querySelectorAll(".rprof-btn").forEach(x => x.className = "rprof-btn py-2.5 rounded-xl rl-elevated border cursor-pointer inline-flex items-center justify-center gap-1.5");
         b.className = "rprof-btn py-2.5 rounded-xl accent-bg text-white cursor-pointer inline-flex items-center justify-center gap-1.5";
+        activeRouteProfile = b.dataset.p || "Twisty";
+        showToast(`OSRM Profile: ${activeRouteProfile}`, 1400, "accent");
+        if (routeActive && lastRealDestQuery && typeof navigateToRealDestination === "function") {
+          navigateToRealDestination(lastRealDestQuery);
+        }
       });
     });
 
@@ -3105,10 +3241,9 @@
       glow.setAttribute("stroke", activeCol);
       core.setAttribute("stroke", activeCol);
       if (turnGlow) {
-        const turnCol = isOver ? "#EF4444" : "#F59E0B";
-        document.documentElement.style.setProperty("--route-turn-col", turnCol);
-        turnGlow.setAttribute("stroke", turnCol);
-        turnGlow.classList.toggle("turn-active", Boolean(routeActive && hasCorner));
+        // Hardcoded hairpin overlay disabled for now (prevents off-road amber stroke on real OSRM routes)
+        turnGlow.setAttribute("opacity", "0");
+        turnGlow.classList.remove("turn-active");
       }
     }
 
@@ -3128,17 +3263,25 @@
       });
     }
 
-    document.getElementById("btn-start-ride").addEventListener("click", () => {
+    function startSelectedRoute(overrideDest = null) {
+      if (typeof geoSearchTimer !== "undefined") clearTimeout(geoSearchTimer);
+      const sug = document.getElementById("route-suggestions");
+      if (sug) { sug.innerHTML = ""; sug.classList.add("hidden"); }
+      const inp = document.getElementById("route-search-input");
+      const raw = (overrideDest !== null ? overrideDest : (inp ? inp.value : "")).trim();
+      const dest = raw || "Tamhini Ghat Loop";
       routeActive = true;
-      const dest = document.getElementById("route-search-input").value.trim() || "Tamhini Ghat Loop";
       selectRouteByDestination(dest);
       playRouteDrawIn();
       document.getElementById("turn-banner").classList.remove("opacity-40");
       document.getElementById("hud-turn-street").textContent = dest;
       document.getElementById("modal-route").classList.add("hidden");
       renderTelemetry();
-      showToast(`🗺 Started from ${userOriginName} → ${dest}`);
-    });
+      showToast(`Route started: ${userOriginName} → ${dest}`, 1800, "accent");
+      if (typeof navigateToRealDestination === "function") navigateToRealDestination(dest);
+    }
+
+    document.getElementById("btn-start-ride").addEventListener("click", () => startSelectedRoute());
 
     document.getElementById("btn-clear-route").addEventListener("click", () => {
       routeActive = false;
@@ -4211,15 +4354,31 @@
     });
 
     // 13. Fetch User Current Location (Live Geolocation API + Safe Demo Fallback)
-    let userOriginPt = { x: 275, y: 420 };
-    let userOriginName = "Current GPS";
-    let currentMapLat = 18.5204;
-    let currentMapLng = 73.8567;
     const OPEN_TILE_PROVIDERS = [
-      (z, x, y) => `https://a.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png`,                 // 0: Stealth (OSM / CARTO Dark Matter — keyless)
-      (z, x, y) => `https://a.tile.opentopomap.org/${z}/${x}/${y}.png`,                          // 1: Terrain (OpenTopoMap — keyless)
-      (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`, // 2: Satellite (Esri — keyless)
-      (z, x, y) => `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`      // 3: Daylight (OSM / CARTO Voyager — keyless)
+      (z, x, y) => {
+        const k = window.REDLINE_LOCAL_KEYS && window.REDLINE_LOCAL_KEYS.maptiler;
+        return k
+          ? `https://api.maptiler.com/maps/streets-v2-dark/256/${z}/${x}/${y}.png?key=${encodeURIComponent(k)}`
+          : `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${z}/${y}/${x}`;
+      }, // 0: Stealth (MapTiler Dark -> Esri Dark Gray Base, zero watermark)
+      (z, x, y) => {
+        const k = window.REDLINE_LOCAL_KEYS && window.REDLINE_LOCAL_KEYS.maptiler;
+        return k
+          ? `https://api.maptiler.com/maps/topo-v2/256/${z}/${x}/${y}.png?key=${encodeURIComponent(k)}`
+          : `https://a.tile.opentopomap.org/${z}/${x}/${y}.png`;
+      }, // 1: Terrain (MapTiler Topo -> OpenTopoMap, zero watermark)
+      (z, x, y) => {
+        const k = window.REDLINE_LOCAL_KEYS && window.REDLINE_LOCAL_KEYS.maptiler;
+        return k
+          ? `https://api.maptiler.com/maps/hybrid/256/${z}/${x}/${y}.jpg?key=${encodeURIComponent(k)}`
+          : `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+      }, // 2: Satellite (MapTiler Hybrid -> Esri World Imagery, zero watermark)
+      (z, x, y) => {
+        const k = window.REDLINE_LOCAL_KEYS && window.REDLINE_LOCAL_KEYS.maptiler;
+        return k
+          ? `https://api.maptiler.com/maps/streets-v2/256/${z}/${x}/${y}.png?key=${encodeURIComponent(k)}`
+          : `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`;
+      }  // 3: Daylight (MapTiler Streets -> Esri World Street Map, zero watermark)
     ];
     function latLngToTileXY(lat, lng, z) {
       const n = Math.pow(2, z);
@@ -4228,23 +4387,24 @@
       const y = Math.floor(((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n);
       return { x, y };
     }
-    function loadLiveMapTiles(styleIdx = 0, lat = currentMapLat, lng = currentMapLng, z = 13) {
+    function loadLiveMapTiles(styleIdx = 0, lat = currentMapLat, lng = currentMapLng, z = (typeof currentMapZoom === "number" ? currentMapZoom : 13)) {
       const grp = document.getElementById("map-live-tiles");
       if (!grp) return;
       const urlFn = OPEN_TILE_PROVIDERS[styleIdx % OPEN_TILE_PROVIDERS.length];
       const { x: cx, y: cy } = latLngToTileXY(lat, lng, z);
       const tileSize = 256;
-      const startX = 300 - tileSize * 1.5;
+      const startX = 300 - tileSize * 2.5;
       const startY = 190 - tileSize * 1.5;
       const svgNS = "http://www.w3.org/2000/svg";
       let loadedCount = 0;
       const minorRoads = document.getElementById("map-roads-minor");
       const majorRoads = document.getElementById("map-roads-major");
       grp.innerHTML = "";
+      // 5x3 wide-landscape tile grid (1280x768px) — zero blank left/right strips, fast load
       for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
+        for (let dx = -2; dx <= 2; dx++) {
           const img = document.createElementNS(svgNS, "image");
-          img.setAttribute("x", startX + (dx + 1) * tileSize);
+          img.setAttribute("x", startX + (dx + 2) * tileSize);
           img.setAttribute("y", startY + (dy + 1) * tileSize);
           img.setAttribute("width", tileSize + 1);
           img.setAttribute("height", tileSize + 1);
@@ -4252,11 +4412,11 @@
           img.setAttribute("opacity", "0");
           img.style.transition = "opacity 280ms ease";
           img.addEventListener("load", () => {
-            img.setAttribute("opacity", "0.94");
+            img.setAttribute("opacity", "0.96");
             loadedCount++;
             if (loadedCount === 1) {
-              if (minorRoads) minorRoads.setAttribute("opacity", "0.18");
-              if (majorRoads) majorRoads.setAttribute("opacity", "0.24");
+              if (minorRoads) minorRoads.setAttribute("opacity", "0");
+              if (majorRoads) majorRoads.setAttribute("opacity", "0");
             }
           });
           img.addEventListener("error", () => {
@@ -4276,7 +4436,11 @@
     function applyFetchedOrigin(lat, lng, live) {
       currentMapLat = lat;
       currentMapLng = lng;
+      userOriginLat = lat;
+      userOriginLng = lng;
       loadLiveMapTiles(isDay ? 3 : mapStyleIdx, lat, lng, 13);
+      if (typeof fetchLiveWeather === "function") fetchLiveWeather(lat, lng);
+      if (typeof loadTomTomTrafficTiles === "function") loadTomTomTrafficTiles(lat, lng, 13);
       const latStr = Math.abs(lat).toFixed(4) + (lat >= 0 ? "°N" : "°S");
       const lngStr = Math.abs(lng).toFixed(4) + (lng >= 0 ? "°E" : "°W");
       userOriginName = live ? `Live GPS (${lat.toFixed(2)}°)` : "Current GPS (Pune)";
@@ -4285,6 +4449,33 @@
         : { x: 275, y: 420 };
       const lbl = document.getElementById("route-origin-label");
       if (lbl) lbl.textContent = `${live ? "LIVE GPS" : "SIM GPS"} • ${latStr}, ${lngStr}`;
+      // Reverse-geocode GPS coordinates to real city/area name (Geoapify if key, else keyless Nominatim)
+      (async () => {
+        try {
+          let placeName = "";
+          const gk = (window.REDLINE_LOCAL_KEYS && window.REDLINE_LOCAL_KEYS.geoapify) || "";
+          if (gk) {
+            const r = await fetch(`https://api.geoapify.com/v1/geocode/reverse?lat=${lat}&lon=${lng}&limit=1&apiKey=${encodeURIComponent(gk)}`);
+            if (r.ok) {
+              const d = await r.json();
+              const p = d && d.features && d.features[0] && d.features[0].properties;
+              if (p) placeName = p.city || p.suburb || p.county || p.name || "";
+            }
+          }
+          if (!placeName) {
+            const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`);
+            if (r.ok) {
+              const d = await r.json();
+              const addr = d && d.address;
+              if (addr) placeName = addr.city || addr.town || addr.suburb || addr.county || addr.state_district || "";
+            }
+          }
+          if (placeName && lbl) {
+            userOriginName = placeName;
+            lbl.textContent = `${placeName} • ${latStr}, ${lngStr}`;
+          }
+        } catch (e) {}
+      })();
       const btnTxt = document.getElementById("btn-fetch-gps-txt");
       if (btnTxt) btnTxt.textContent = "GPS Locked ✓";
       selectRouteByDestination(document.getElementById("route-search-input").value || "Tamhini Ghat Loop");
@@ -4305,6 +4496,346 @@
       }
       applyFetchedOrigin(18.5204, 73.8567, false);
     });
+
+    // 14. Live Open-Meteo Weather (Open-Source, Keyless) + Optional TomTom Traffic & Geoapify Search (from git-ignored local_keys.js)
+    function wmoWeatherLabel(code) {
+      if (code === 0) return "Clear";
+      if (code <= 3) return "Cloudy";
+      if (code === 45 || code === 48) return "Fog";
+      if (code >= 51 && code <= 67) return "Rain";
+      if (code >= 71 && code <= 77) return "Snow";
+      if (code >= 80 && code <= 82) return "Showers";
+      if (code >= 95) return "Storm";
+      return "Live";
+    }
+    async function fetchLiveWeather(lat = currentMapLat, lng = currentMapLng) {
+      const txtEl = document.getElementById("tb-weather-txt");
+      const wrapEl = document.getElementById("tb-weather-wrap");
+      if (!txtEl) return;
+      try {
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code,wind_speed_10m`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const cur = data && data.current;
+        if (!cur) return;
+        const t = Math.round(cur.temperature_2m);
+        const cond = wmoWeatherLabel(cur.weather_code);
+        const wind = Math.round(cur.wind_speed_10m || 0);
+        txtEl.textContent = `${t}°C • ${cond}`;
+        if (wrapEl) wrapEl.title = `Open-Meteo Live: ${t}°C, ${cond}, Wind ${wind} km/h`;
+      } catch (e) {}
+    }
+
+    function loadTomTomTrafficTiles(lat = currentMapLat, lng = currentMapLng, z = 13) {
+      const grp = document.getElementById("map-traffic-tiles");
+      const key = (window.REDLINE_LOCAL_KEYS && window.REDLINE_LOCAL_KEYS.tomtom) || "";
+      if (!grp || !key) return;
+      const { x: cx, y: cy } = latLngToTileXY(lat, lng, z);
+      const tileSize = 256;
+      const startX = 300 - tileSize * 2.5;
+      const startY = 190 - tileSize * 1.5;
+      const svgNS = "http://www.w3.org/2000/svg";
+      grp.innerHTML = "";
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const img = document.createElementNS(svgNS, "image");
+          img.setAttribute("x", startX + (dx + 2) * tileSize);
+          img.setAttribute("y", startY + (dy + 1) * tileSize);
+          img.setAttribute("width", tileSize + 1);
+          img.setAttribute("height", tileSize + 1);
+          img.setAttribute("opacity", "0");
+          img.style.transition = "opacity 280ms ease";
+          img.addEventListener("load", () => img.setAttribute("opacity", "0.75"));
+          img.addEventListener("error", () => img.remove());
+          img.setAttribute("href", `https://api.tomtom.com/traffic/map/4/tile/flow/relative0/${z}/${cx + dx}/${cy + dy}.png?key=${encodeURIComponent(key)}`);
+          grp.appendChild(img);
+        }
+      }
+    }
+
+    async function geoapifySearchPlace(query) {
+      const key = (window.REDLINE_LOCAL_KEYS && window.REDLINE_LOCAL_KEYS.geoapify) || "";
+      if (!key || !query || query.length < 3) return null;
+      try {
+        const res = await fetch(`https://api.geoapify.com/v1/geocode/autocomplete?text=${encodeURIComponent(query)}&limit=3&filter=proximity:${currentMapLng},${currentMapLat}&apiKey=${encodeURIComponent(key)}`);
+        if (!res.ok) return null;
+        const data = await res.json();
+        return data && data.features ? data.features : null;
+      } catch (e) {
+        return null;
+      }
+    }
+    const routeInpEl = document.getElementById("route-search-input");
+    const routeSugEl = document.getElementById("route-suggestions");
+    let geoSearchTimer = null;
+    if (routeInpEl && routeSugEl) {
+      routeInpEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.keyCode === 13) {
+          e.preventDefault();
+          e.stopPropagation();
+          clearTimeout(geoSearchTimer);
+          routeSugEl.innerHTML = "";
+          routeSugEl.classList.add("hidden");
+          const q = routeInpEl.value.trim();
+          if (!q) {
+            routeInpEl.focus();
+            showToast("Type a city or place first!", 1500, "warning");
+            return;
+          }
+          startSelectedRoute(q);
+        } else if (e.key === "Escape") {
+          clearTimeout(geoSearchTimer);
+          routeSugEl.classList.add("hidden");
+        }
+      });
+      routeInpEl.addEventListener("input", () => {
+        clearTimeout(geoSearchTimer);
+        const q = routeInpEl.value.trim();
+        if (q.length < 3) {
+          routeSugEl.innerHTML = "";
+          routeSugEl.classList.add("hidden");
+          return;
+        }
+        geoSearchTimer = setTimeout(async () => {
+          let items = [];
+          const feats = await geoapifySearchPlace(q);
+          if (feats && feats.length) {
+            items = feats.slice(0, 4).map(f => {
+              const p = f.properties || {};
+              return { label: p.formatted || p.name || q, short: p.city || p.name || q };
+            });
+          } else {
+            try {
+              const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=4&q=${encodeURIComponent(q)}`);
+              if (res.ok) {
+                const arr = await res.json();
+                if (Array.isArray(arr)) {
+                  items = arr.map(a => ({ label: a.display_name || q, short: (a.display_name || q).split(",")[0].trim() }));
+                }
+              }
+            } catch (e) {}
+          }
+          if (!items.length) {
+            routeSugEl.innerHTML = "";
+            routeSugEl.classList.add("hidden");
+            return;
+          }
+          routeSugEl.innerHTML = items.map(it =>
+            `<button type="button" data-short="${it.short.replace(/"/g, "&quot;")}" class="route-sug-item w-full text-left px-3 py-2 hover:bg-white/10 transition cursor-pointer flex items-center gap-2 text-[11px]">
+              <svg class="w-3.5 h-3.5 accent-text shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+              <span class="truncate font-semibold">${it.label.replace(/</g, "&lt;")}</span>
+            </button>`
+          ).join("");
+          routeSugEl.classList.remove("hidden");
+          routeSugEl.querySelectorAll(".route-sug-item").forEach(btn => {
+            btn.addEventListener("click", () => {
+              const picked = btn.dataset.short;
+              routeInpEl.value = picked;
+              routeSugEl.innerHTML = "";
+              routeSugEl.classList.add("hidden");
+              startSelectedRoute(picked);
+            });
+          });
+        }, 380);
+      });
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371, dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+    function latLngToWorldXY(lat, lng, z) {
+      const n = Math.pow(2, z);
+      const x = ((lng + 180) / 360) * n;
+      const rad = Math.max(-85, Math.min(85, lat)) * Math.PI / 180;
+      const y = ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n;
+      return { x, y };
+    }
+    function pickRouteZoom(coords, maxW = 410, maxH = 235) {
+      for (let z = 14; z >= 4; z--) {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const [lon, lat] of coords) {
+          const w = latLngToWorldXY(lat, lon, z);
+          if (w.x < minX) minX = w.x;
+          if (w.x > maxX) maxX = w.x;
+          if (w.y < minY) minY = w.y;
+          if (w.y > maxY) maxY = w.y;
+        }
+        if ((maxX - minX) * 256 <= maxW && (maxY - minY) * 256 <= maxH) return z;
+      }
+      return 4;
+    }
+    function projectCoordsToSvg(coords, centerLat, centerLng, z) {
+      const cx = Math.floor(latLngToWorldXY(centerLat, centerLng, z).x);
+      const cy = Math.floor(latLngToWorldXY(centerLat, centerLng, z).y);
+      const startX = 300 - 256 * 2.5;
+      const startY = 190 - 256 * 1.5;
+      return coords.map(([lon, lat]) => {
+        const w = latLngToWorldXY(lat, lon, z);
+        return {
+          x: +(startX + (w.x - (cx - 2)) * 256).toFixed(1),
+          y: +(startY + (w.y - (cy - 1)) * 256).toFixed(1)
+        };
+      });
+    }
+    function formatOsrmStep(step) {
+      const m = step.maneuver || {};
+      const type = m.type || "continue";
+      const mod = (m.modifier || "").replace(/-/g, " ");
+      const road = (step.name || "").trim();
+      const via = road ? ` onto ${road}` : "";
+      if (type === "arrive") return road ? `Arrive at ${road}` : "Arrive at destination";
+      if (type === "depart") return road ? `Head ${mod || "forward"} on ${road}` : `Head ${mod || "forward"}`;
+      if (type === "roundabout" || type === "rotary") return `Roundabout${via}`;
+      if (type === "fork" || type === "merge") return `Keep ${mod || "right"}${via}`;
+      if (type === "turn") return `Turn ${mod || "ahead"}${via}`;
+      return road ? `Continue on ${road}` : `Continue ${mod || "straight"}`;
+    }
+    async function navigateToRealDestination(query) {
+      if (!query || query.length < 3 || /home|work|garage|tamhini|lavasa/i.test(query)) {
+        osrmSteps = [];
+        osrmDurationMins = null;
+        lastRealDestQuery = "";
+        return;
+      }
+      lastRealDestQuery = query;
+      let destLat = null, destLng = null, label = query;
+      try {
+        const feats = await geoapifySearchPlace(query);
+        if (feats && feats[0] && feats[0].geometry && feats[0].geometry.coordinates) {
+          destLng = feats[0].geometry.coordinates[0];
+          destLat = feats[0].geometry.coordinates[1];
+          const p = feats[0].properties || {};
+          label = p.city || p.name || p.formatted || query;
+        }
+      } catch (e) {}
+      if (destLat === null || destLng === null) {
+        try {
+          const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`);
+          if (res.ok) {
+            const arr = await res.json();
+            if (arr && arr[0]) {
+              destLat = parseFloat(arr[0].lat);
+              destLng = parseFloat(arr[0].lon);
+              label = (arr[0].display_name || query).split(",")[0].trim();
+            }
+          }
+        } catch (e) {}
+      }
+      if (destLat === null || destLng === null || !routeActive) return;
+
+      // Fetch real road geometry + turn-by-turn steps from OSRM (100% open-source, keyless)
+      let coords = [[userOriginLng, userOriginLat], [destLng, destLat]];
+      let roadKm = Math.max(1.2, +(haversineKm(userOriginLat, userOriginLng, destLat, destLng) * 1.22).toFixed(1));
+      let durMins = null;
+      let parsedSteps = [];
+      const osrmProfile = activeRouteProfile === "Fastest" ? "driving" : "driving";
+      const altFlag = activeRouteProfile === "Twisty" ? "&alternatives=true" : "";
+      try {
+        const osrmRes = await fetch(`https://router.project-osrm.org/route/v1/${osrmProfile}/${userOriginLng},${userOriginLat};${destLng},${destLat}?overview=simplified&geometries=geojson&steps=true${altFlag}`);
+        if (osrmRes.ok) {
+          const osrmData = await osrmRes.json();
+          if (osrmData && osrmData.routes && osrmData.routes.length > 0) {
+            // Twisty prefers alternate scenic route when available; Fastest/Gravel picks primary
+            const rt = (activeRouteProfile === "Twisty" && osrmData.routes[1]) ? osrmData.routes[1] : osrmData.routes[0];
+            if (rt.geometry && Array.isArray(rt.geometry.coordinates) && rt.geometry.coordinates.length >= 2) {
+              coords = rt.geometry.coordinates;
+            }
+            if (typeof rt.distance === "number" && rt.distance > 0) {
+              roadKm = +(rt.distance / 1000).toFixed(1);
+            }
+            if (typeof rt.duration === "number" && rt.duration > 0) {
+              durMins = Math.max(1, Math.round(rt.duration / 60));
+            }
+            if (rt.legs && rt.legs[0] && Array.isArray(rt.legs[0].steps)) {
+              parsedSteps = rt.legs[0].steps
+                .filter(s => s && s.maneuver)
+                .map(s => ({ text: formatOsrmStep(s), distM: s.distance || 0, type: s.maneuver.type, mod: s.maneuver.modifier || "" }));
+            }
+          }
+        }
+      } catch (e) {}
+      osrmDurationMins = durMins;
+      osrmSteps = parsedSteps;
+
+      // Fit whole road route cleanly inside the map viewport
+      let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+      for (const [lon, lat] of coords) {
+        if (lat < minLat) minLat = lat; if (lat > maxLat) maxLat = lat;
+        if (lon < minLng) minLng = lon; if (lon > maxLng) maxLng = lon;
+      }
+      const centerLat = (minLat + maxLat) / 2;
+      const centerLng = (minLng + maxLng) / 2;
+      const fitZoom = pickRouteZoom(coords);
+
+      currentMapLat = centerLat;
+      currentMapLng = centerLng;
+      currentMapZoom = fitZoom;
+
+      loadLiveMapTiles(isDay ? 3 : mapStyleIdx, centerLat, centerLng, fitZoom);
+      fetchLiveWeather(destLat, destLng);
+      loadTomTomTrafficTiles(centerLat, centerLng, fitZoom);
+
+      // Project real road coordinates directly onto the SVG glowing red route polyline
+      lastOsrmCoords = coords;
+      const projected = projectCoordsToSvg(coords, centerLat, centerLng, fitZoom);
+      if (projected.length >= 2) {
+        routePts = projected;
+        const startPin = document.getElementById("route-start-pin");
+        const destPin = document.getElementById("route-dest-pin");
+        const fuelPin = document.getElementById("route-fuel-pin");
+        const sp = projected[0];
+        const dp = projected[projected.length - 1];
+        const fp = projected[Math.floor(projected.length * 0.52)];
+        if (startPin) { startPin.setAttribute("cx", sp.x); startPin.setAttribute("cy", sp.y); }
+        if (destPin) { destPin.setAttribute("transform", `translate(${dp.x}, ${dp.y})`); }
+        if (fuelPin) { fuelPin.setAttribute("transform", `translate(${fp.x}, ${fp.y})`); }
+        routeProgress = 0.04;
+        // Center view cleanly on the full route without tilting upside down
+        mapPanX = 0; mapPanY = 0; mapScale = 1; isFreeLook = false;
+        updateRouteProgress(routeProgress);
+        playRouteDrawIn();
+      }
+
+      routeTotalKm = roadKm;
+      distLeftKm = roadKm;
+      nextFuelKm = Math.min(roadKm, +(roadKm * 0.42).toFixed(1));
+      nextHotelKm = Math.min(roadKm, +(roadKm * 0.65).toFixed(1));
+      const streetEl = document.getElementById("hud-turn-street");
+      if (streetEl && (!osrmSteps || osrmSteps.length === 0)) streetEl.textContent = label;
+      renderTelemetry();
+      showToast(`OSRM ${activeRouteProfile}: ${label} (${roadKm} km${durMins ? `, ${Math.floor(durMins / 60)}h ${durMins % 60}m` : ""})`, 2400, "success");
+    }
+
+    fetchLiveWeather(currentMapLat, currentMapLng);
+    loadTomTomTrafficTiles(currentMapLat, currentMapLng, 13);
+
+    // Silent auto-locate on startup so Recenter & default map center directly on user's current GPS
+    if (navigator.geolocation && typeof applyFetchedOrigin === "function") {
+      try {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            userOriginLat = pos.coords.latitude;
+            userOriginLng = pos.coords.longitude;
+            currentMapLat = userOriginLat;
+            currentMapLng = userOriginLng;
+            currentMapZoom = 14;
+            loadLiveMapTiles(isDay ? 3 : mapStyleIdx, userOriginLat, userOriginLng, 14);
+            fetchLiveWeather(userOriginLat, userOriginLng);
+            loadTomTomTrafficTiles(userOriginLat, userOriginLng, 14);
+            const lbl = document.getElementById("route-origin-label");
+            if (lbl) {
+              const latS = Math.abs(userOriginLat).toFixed(4) + (userOriginLat >= 0 ? "°N" : "°S");
+              const lngS = Math.abs(userOriginLng).toFixed(4) + (userOriginLng >= 0 ? "°E" : "°W");
+              lbl.textContent = `LIVE GPS • ${latS}, ${lngS}`;
+            }
+          },
+          () => {},
+          { enableHighAccuracy: false, timeout: 2500, maximumAge: 60000 }
+        );
+      } catch (e) {}
+    }
 
     renderTelemetry();
   </script>
