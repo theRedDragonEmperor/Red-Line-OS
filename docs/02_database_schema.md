@@ -1,6 +1,7 @@
 # 02 — Room Database Schema, Preferences & Storage Layout
 
-> **Goal:** Fast batched writes during 1 Hz GPS + 50 Hz IMU logging, crash-safe ride recovery, and clean separation between structured Room tables and lightweight `DataStore` preferences.
+> **Goal:** Fast batched writes during 1 Hz GPS + 50 Hz IMU logging, crash-safe ride recovery, and clean separation between structured Room tables and lightweight `DataStore` preferences.  
+> **Implementation Status:** Live in `app/src/main/java/com/redline/os/core/database/` (`RedLineDatabase.kt`, `DatabaseModule.kt`, `RedLineRepository.kt`, and `UserPreferencesRepository.kt`).
 
 ---
 

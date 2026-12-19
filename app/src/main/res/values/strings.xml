@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">RedLine OS</string>
+    <string name="notif_listener_label">RedLine OS Media Bridge</string>
+    <string name="service_channel_name">RedLine OS Cockpit</string>
+    <string name="service_notif_title">RedLine OS Active</string>
+    <string name="service_notif_text">GPS telemetry &amp; helmet media bridge running</string>
+</resources>

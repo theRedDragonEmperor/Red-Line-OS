@@ -4,7 +4,7 @@
 
 <br/>
 
-[![Status](https://img.shields.io/badge/Status-Planning_%26_Architecture-FF2A2A?style=for-the-badge&logo=target&logoColor=white)](PLAN.md)
+[![Status](https://img.shields.io/badge/Status-Active_Android_Build_(All_5_Phases)-22C55E?style=for-the-badge&logo=android&logoColor=white)](PLAN.md)
 [![Platform](https://img.shields.io/badge/Android-Kotlin_%2B_Compose-22C55E?style=for-the-badge&logo=android&logoColor=white)](docs/01_architecture_services.md)
 [![Maps](https://img.shields.io/badge/Maps-MapLibre_%2B_BRouter-38BDF8?style=for-the-badge&logo=openstreetmap&logoColor=white)](docs/03_screens_and_navigation.md)
 [![Media](https://img.shields.io/badge/Media-Mochy_%2B_Media3-F59E0B?style=for-the-badge&logo=musicbrainz&logoColor=white)](docs/01_architecture_services.md)
@@ -109,6 +109,20 @@ flowchart LR
 5. **Phase 5 — Safety, Convoy & Pro Telemetry (v2):** **Crash/Fall Detection + Radial `15s` SOS Screen + Medical ICE Card** (sonar radar waves, `15s` blackbox audio clip, accelerated siren + Beacon strobe, 3-step live dispatch checklist, `I'M OK — CANCEL` / `CALL 112 / ICE` / `SEND SOS NOW`, `O+` Blood/Allergy/Bike card), Fuel Range & Pump Alerts, **Lightweight Convoy Mode + Regroup Alert (`>2 km` behind)**, **Optional BLE TPMS (`F/R PSI` + Low-PSI Alert)**, **Bi-Directional Smartwatch Companion (`WearOS` + `Apple Watch Ultra BLE GATT`)** with **Turn & Overspeed (`> overspeedLimitKmh`) Haptic Vibration** plus **Dedicated Watch SOS Takeover Face** (sweeping ring countdown, wrist `I'M OK`/`SEND`, Apple Action Button cancel & direct Watch-side SOS trigger), `0–60` / `0–100 km/h` & G-Force stats, optional OBD-II Bluetooth dongle support.
 
 </details>
+
+---
+
+## Native Android Project Status (`app/`)
+
+RedLine OS is now an **active native Kotlin + Jetpack Compose Android project** (**32 Kotlin files**) running on hardware via Android Studio (**JDK 17 • Gradle 8.9 • AGP 8.7.3 • compileSdk 35 • minSdk 26**):
+
+- **Core & Service Layer:** `MainActivity`, `RedLineApp`, `CockpitForegroundService` (`location|mediaPlayback|connectedDevice`, `RECEIVER_NOT_EXPORTED`), `RedLineTheme`, `AudioFocusManager`, `TtsEngine` (synthesized `<240ms` motorsport chimes).
+- **Persistence & Telemetry:** `RedLineDatabase` (`Room` entities/DAOs + `DatabaseModule`), `RedLineRepository`, `UserPreferencesRepository` (`DataStore`), `ImuTelemetryEngine` (50 Hz lean + `>4.5G` impact hook), `ObdElm327Manager`.
+- **Navigation & Live APIs:** `MapLibrePanel` (`MapTiler` optional → watermark-free `Esri` / `OpenTopoMap`), `OsrmRoutingRepository` (`steps=true`), `GeocodingRepository` (`Geoapify` optional → keyless `Nominatim`), `OpenMeteoWeatherRepository` (keyless), `GpxParser`, `GpxExporter`, `RouteLauncherOverlay`.
+- **UI, Media, Safety & Watch:** `CockpitScreen`, `CockpitViewModel`, `PermissionWizardScreen`, `MotoGpBootOverlay`, `OledMinimalHud`, `CrashSosOverlay`, `GarageScreen`, `LibraryScreen`, `MediaBridgeController`, `RedLineNotificationListener`, `WatchCompanionBridge`.
+
+> [!IMPORTANT]
+> **Security:** Optional API keys (`GEOAPIFY_API_KEY`, `TOMTOM_API_KEY`, `MAPTILER_API_KEY`) stay strictly inside git-ignored **`local.properties`** (Android `BuildConfig`) and **`docs/prototypes/local_keys.js`** (web prototype). Zero keys are committed to GitHub.
 
 ---
 

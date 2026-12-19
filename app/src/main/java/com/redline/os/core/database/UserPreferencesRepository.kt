@@ -1,0 +1,101 @@
+package com.redline.os.core.database
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.redline.os.core.model.BrandAccent
+import com.redline.os.core.model.MapOrientationMode
+import com.redline.os.core.model.MapStyleOption
+import com.redline.os.core.model.RiderMarkerStyle
+import com.redline.os.core.model.ThermalChimeMode
+import com.redline.os.core.model.UserPrefs
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private val Context.redLineDataStore: DataStore<Preferences> by preferencesDataStore("redline_prefs")
+
+@Singleton
+class UserPreferencesRepository @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
+    private object Keys {
+        val FLIPPED = booleanPreferencesKey("is_map_right_flipped")
+        val DAYLIGHT = booleanPreferencesKey("is_daylight")
+        val ACCENT = stringPreferencesKey("brand_accent")
+        val MAP_STYLE = stringPreferencesKey("preferred_map_style")
+        val MAP_ORIENTATION = stringPreferencesKey("map_orientation_mode")
+        val RIDER_MARKER = stringPreferencesKey("rider_marker_style")
+        val OVERSPEED_LIMIT = intPreferencesKey("overspeed_limit_kmh")
+        val WATCH_VIBE = booleanPreferencesKey("watch_overspeed_vibe")
+        val MOVING_LOCKOUT = booleanPreferencesKey("moving_lockout_enabled")
+        val BT_AUTO_RESUME = booleanPreferencesKey("bt_auto_resume_enabled")
+        val NAV_MUTED = booleanPreferencesKey("nav_voice_muted")
+        val OBD_SYNC = booleanPreferencesKey("obd_sync_enabled")
+        val THERMAL_CHIME = stringPreferencesKey("thermal_chime_mode")
+        val HYDRATION_MINS = intPreferencesKey("hydration_interval_mins")
+        val MUSIC_BALANCE = intPreferencesKey("music_balance_pct")
+        val TTS_BALANCE = intPreferencesKey("tts_balance_pct")
+        val TRAFFIC_OVERLAY = booleanPreferencesKey("traffic_overlay_enabled")
+        val SMART_MOOD = booleanPreferencesKey("smart_mood_enabled")
+        val SPEED_ADAPTIVE_VOL = booleanPreferencesKey("speed_adaptive_vol_enabled")
+        val ACTIVE_BIKE_ID = longPreferencesKey("active_bike_id")
+        val BRIGHTNESS = floatPreferencesKey("screen_brightness")
+    }
+
+    val prefs: Flow<UserPrefs> = context.redLineDataStore.data.map { p ->
+        UserPrefs(
+            isMapRightFlipped = p[Keys.FLIPPED] ?: false,
+            isDaylight = p[Keys.DAYLIGHT] ?: false,
+            brandAccent = runCatching { BrandAccent.valueOf(p[Keys.ACCENT] ?: "") }.getOrDefault(BrandAccent.REDLINE),
+            mapStyle = runCatching { MapStyleOption.valueOf(p[Keys.MAP_STYLE] ?: "") }.getOrDefault(MapStyleOption.STEALTH),
+            mapOrientation = runCatching { MapOrientationMode.valueOf(p[Keys.MAP_ORIENTATION] ?: "") }.getOrDefault(MapOrientationMode.AUTO),
+            riderMarker = runCatching { RiderMarkerStyle.valueOf(p[Keys.RIDER_MARKER] ?: "") }.getOrDefault(RiderMarkerStyle.DELTA),
+            overspeedLimitKmh = p[Keys.OVERSPEED_LIMIT] ?: 80,
+            watchOverspeedVibe = p[Keys.WATCH_VIBE] ?: true,
+            movingLockoutEnabled = p[Keys.MOVING_LOCKOUT] ?: true,
+            btAutoResumeEnabled = p[Keys.BT_AUTO_RESUME] ?: true,
+            navVoiceMuted = p[Keys.NAV_MUTED] ?: false,
+            obdSyncEnabled = p[Keys.OBD_SYNC] ?: false,
+            thermalChimeMode = runCatching { ThermalChimeMode.valueOf(p[Keys.THERMAL_CHIME] ?: "") }.getOrDefault(ThermalChimeMode.DUAL),
+            hydrationMins = p[Keys.HYDRATION_MINS] ?: 90,
+            musicBalancePct = p[Keys.MUSIC_BALANCE] ?: 25,
+            ttsBalancePct = p[Keys.TTS_BALANCE] ?: 100,
+            trafficOverlayEnabled = p[Keys.TRAFFIC_OVERLAY] ?: false,
+            smartMoodEnabled = p[Keys.SMART_MOOD] ?: false,
+            speedAdaptiveVolEnabled = p[Keys.SPEED_ADAPTIVE_VOL] ?: false,
+            activeBikeId = p[Keys.ACTIVE_BIKE_ID] ?: 1L,
+            screenBrightness = p[Keys.BRIGHTNESS] ?: -1f
+        )
+    }
+
+    suspend fun setFlipped(value: Boolean) = context.redLineDataStore.edit { it[Keys.FLIPPED] = value }
+    suspend fun setDaylight(value: Boolean) = context.redLineDataStore.edit { it[Keys.DAYLIGHT] = value }
+    suspend fun setAccent(value: BrandAccent) = context.redLineDataStore.edit { it[Keys.ACCENT] = value.name }
+    suspend fun setMapStyle(value: MapStyleOption) = context.redLineDataStore.edit { it[Keys.MAP_STYLE] = value.name }
+    suspend fun setMapOrientation(value: MapOrientationMode) = context.redLineDataStore.edit { it[Keys.MAP_ORIENTATION] = value.name }
+    suspend fun setRiderMarker(value: RiderMarkerStyle) = context.redLineDataStore.edit { it[Keys.RIDER_MARKER] = value.name }
+    suspend fun setOverspeedLimit(value: Int) = context.redLineDataStore.edit { it[Keys.OVERSPEED_LIMIT] = value }
+    suspend fun setWatchOverspeedVibe(value: Boolean) = context.redLineDataStore.edit { it[Keys.WATCH_VIBE] = value }
+    suspend fun setMovingLockout(value: Boolean) = context.redLineDataStore.edit { it[Keys.MOVING_LOCKOUT] = value }
+    suspend fun setBtAutoResume(value: Boolean) = context.redLineDataStore.edit { it[Keys.BT_AUTO_RESUME] = value }
+    suspend fun setNavMuted(value: Boolean) = context.redLineDataStore.edit { it[Keys.NAV_MUTED] = value }
+    suspend fun setObdSync(value: Boolean) = context.redLineDataStore.edit { it[Keys.OBD_SYNC] = value }
+    suspend fun setThermalChime(value: ThermalChimeMode) = context.redLineDataStore.edit { it[Keys.THERMAL_CHIME] = value.name }
+    suspend fun setHydrationMins(value: Int) = context.redLineDataStore.edit { it[Keys.HYDRATION_MINS] = value }
+    suspend fun setTrafficOverlay(value: Boolean) = context.redLineDataStore.edit { it[Keys.TRAFFIC_OVERLAY] = value }
+    suspend fun setSmartMood(value: Boolean) = context.redLineDataStore.edit { it[Keys.SMART_MOOD] = value }
+    suspend fun setSpeedAdaptiveVol(value: Boolean) = context.redLineDataStore.edit { it[Keys.SPEED_ADAPTIVE_VOL] = value }
+    suspend fun setActiveBikeId(value: Long) = context.redLineDataStore.edit { it[Keys.ACTIVE_BIKE_ID] = value }
+    suspend fun setScreenBrightness(value: Float) = context.redLineDataStore.edit { it[Keys.BRIGHTNESS] = value }
+    suspend fun resetDefaults() = context.redLineDataStore.edit { it.clear() }
+}

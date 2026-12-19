@@ -1,6 +1,7 @@
 # 04 — Android Permissions, Manifest Queries & Edge Case Matrix
 
-> **Goal:** Zero silent Android 11–15 permission rejections and graceful recovery from every real-world riding failure.
+> **Goal:** Zero silent Android 11–15 permission rejections and graceful recovery from every real-world riding failure.  
+> **Implementation Status:** Wired in `app/src/main/AndroidManifest.xml`, `PermissionWizardScreen.kt` (OEM Autostart/Battery deep links), and `CockpitForegroundService.kt` (`RECEIVER_NOT_EXPORTED` + BT disconnect safety pause).
 
 ---
 

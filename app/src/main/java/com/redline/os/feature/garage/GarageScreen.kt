@@ -1,0 +1,473 @@
+package com.redline.os.feature.garage
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.redline.os.core.database.BikeProfileEntity
+import com.redline.os.core.database.DocumentVaultEntity
+import com.redline.os.core.database.FuelLogEntity
+import com.redline.os.core.database.IceCardEntity
+import com.redline.os.core.database.ParkingPinEntity
+import com.redline.os.core.database.RideEntity
+import com.redline.os.core.database.RiderBadgeEntity
+import com.redline.os.core.database.ServiceItemEntity
+import com.redline.os.core.ui.theme.LocalRedLineColors
+import java.util.Locale
+
+/**
+ * Full Room-backed Rides & Garage screen:
+ * - Multi-bike switcher synced with active BikeProfileEntity (drives Crash SOS plate)
+ * - Service progress bars & "Mark Done"
+ * - Quick Fuel Log (auto km/L + expense)
+ * - Recent Rides + .gpx export
+ * - "Where Did I Park?" auto-pin
+ * - Document Vault (RC / Insurance / PUC expiry alerts)
+ * - Editable Medical ICE Card (used by CrashSosOverlay)
+ * - Rider Badges & 1-tap IMU 0° calibration
+ */
+@Composable
+fun GarageScreen(
+    bikes: List<BikeProfileEntity>,
+    activeBikeId: Long,
+    services: List<ServiceItemEntity>,
+    fuelLogs: List<FuelLogEntity>,
+    rides: List<RideEntity>,
+    badges: List<RiderBadgeEntity>,
+    documents: List<DocumentVaultEntity>,
+    parkingPin: ParkingPinEntity?,
+    iceCard: IceCardEntity,
+    hazardCount: Int,
+    memoCount: Int,
+    coveredKm: Double,
+    leanDeg: Float,
+    isRideRecording: Boolean,
+    onSelectBike: (Long) -> Unit,
+    onMarkServiceDone: (ServiceItemEntity, Int) -> Unit,
+    onLogFuel: (Float, Float) -> Unit,
+    onToggleRideRecording: () -> Unit,
+    onExportRideGpx: (RideEntity) -> Unit,
+    onSaveIceCard: (IceCardEntity) -> Unit,
+    onCalibrateLeanZero: () -> Unit,
+    onClose: () -> Unit
+) {
+    val c = LocalRedLineColors.current
+    val activeBike = bikes.firstOrNull { it.id == activeBikeId } ?: bikes.firstOrNull()
+    val hasBike = activeBike != null
+    val odoKm = if (hasBike) activeBike.odometerKm + coveredKm else coveredKm
+    val lastFuelKml = fuelLogs.firstOrNull { it.computedKml != null }?.computedKml ?: activeBike?.avgKml
+    val estRangeKm = if (hasBike && lastFuelKml != null) {
+        (activeBike.tankCapacityL * 0.55f * lastFuelKml).toInt()
+    } else null
+
+    var showIceEditor by remember { mutableStateOf(false) }
+    var fuelLitersText by remember { mutableStateOf("") }
+    var fuelCostText by remember { mutableStateOf("") }
+
+    Surface(
+        modifier = Modifier.fillMaxSize().padding(bottom = 86.dp),
+        color = c.bgCockpit.copy(alpha = 0.98f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Header + Multi-Bike Switcher
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("GARAGE & LOGS", color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    if (bikes.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(c.surfaceElevated)
+                                .border(1.dp, c.borderHairline, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text("No OBD / Bike Connected", color = c.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        bikes.forEach { b ->
+                            val active = b.id == activeBike?.id
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (active) c.accent else c.surfaceElevated)
+                                    .border(1.dp, if (active) c.accent else c.borderHairline, RoundedCornerShape(8.dp))
+                                    .clickable { onSelectBike(b.id) }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(b.name, color = if (active) Color.White else c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isRideRecording) c.danger else c.success)
+                            .clickable(onClick = onToggleRideRecording)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            if (isRideRecording) "■ Finish Ride (GPX)" else "● Record Ride",
+                            color = if (isRideRecording) Color.White else Color.Black,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(c.surfaceElevated)
+                        .border(1.dp, c.borderHairline, RoundedCornerShape(8.dp))
+                        .clickable(onClick = onClose)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text("✕ Cockpit", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Stats Grid (blank '--' until a bike / OBD-II dongle is connected)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StatCard(Modifier.weight(1f), "ODOMETER", if (hasBike) String.format(Locale.US, "%.1f km", odoKm) else "--", if (hasBike) c.textPrimary else c.textSecondary)
+                    StatCard(Modifier.weight(1f), "AVG MILEAGE", if (lastFuelKml != null) String.format(Locale.US, "%.1f km/L", lastFuelKml) else "--", if (lastFuelKml != null) c.success else c.textSecondary)
+                    StatCard(Modifier.weight(1f), "EST RANGE", if (estRangeKm != null) "$estRangeKm km" else "--", if (estRangeKm != null) c.success else c.textSecondary)
+                    StatCard(
+                        Modifier.weight(1f),
+                        "TPMS F/R",
+                        if (activeBike?.tpmsFrontPsi != null && activeBike.tpmsRearPsi != null) {
+                            "${activeBike.tpmsFrontPsi.toInt()}/${activeBike.tpmsRearPsi.toInt()} PSI"
+                        } else "--",
+                        if (activeBike?.tpmsFrontPsi != null) Color(0xFF38BDF8) else c.textSecondary
+                    )
+                    StatCard(Modifier.weight(1f), "PLATE (ICE)", activeBike?.plate ?: "--", if (activeBike != null) c.warning else c.textSecondary)
+                }
+
+                // Row 2: Service Tracker + IMU + Parking Pin
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1.2f)
+                            .background(c.surfaceCard, RoundedCornerShape(12.dp))
+                            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("SERVICE TRACKER (ROOM)", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                        if (services.isEmpty()) {
+                            Text("No bike / OBD connected — service tracker is blank.", color = c.textSecondary, fontSize = 11.sp)
+                        } else {
+                            services.take(2).forEach { svc ->
+                                val since = (odoKm.toInt() - svc.lastDoneOdoKm).coerceAtLeast(0)
+                                val pct = (since.toFloat() / svc.intervalKm.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("${svc.name} • $since/${svc.intervalKm} km", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "Mark Done",
+                                        color = c.accent,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clickable { onMarkServiceDone(svc, odoKm.toInt()) }
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { pct },
+                                    color = if (pct > 0.75f) c.warning else c.success,
+                                    trackColor = c.surfaceElevated,
+                                    modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp))
+                                )
+                            }
+                        }
+                        if (badges.isNotEmpty()) {
+                            Spacer(Modifier.height(2.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                badges.forEach { badge ->
+                                    val unlocked = badge.unlockedAt != null
+                                    Box(
+                                        modifier = Modifier
+                                            .background(if (unlocked) c.surfaceElevated else c.bgPanel, RoundedCornerShape(6.dp))
+                                            .border(1.dp, if (unlocked) c.warning.copy(alpha = 0.6f) else c.borderHairline, RoundedCornerShape(6.dp))
+                                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(badge.title, color = if (unlocked) c.textPrimary else c.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(0.8f)
+                            .background(c.surfaceCard, RoundedCornerShape(12.dp))
+                            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("IMU & SAVED PINS", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                            Text(String.format(Locale.US, "Live Lean: %.1f°", leanDeg), color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                            Text("Hazards: $hazardCount  •  Memos: $memoCount", color = c.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            if (parkingPin != null) {
+                                Text(
+                                    String.format(Locale.US, "Parked: %.4f, %.4f", parkingPin.lat, parkingPin.lng),
+                                    color = Color(0xFF38BDF8),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = onCalibrateLeanZero,
+                            colors = ButtonDefaults.buttonColors(containerColor = c.accent),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().height(38.dp)
+                        ) {
+                            Text("Zero IMU 0°", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                    }
+                }
+
+                // Row 3: Document Vault + Quick Fuel Log + ICE Card
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Document Vault
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(c.surfaceCard, RoundedCornerShape(12.dp))
+                            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text("DOCUMENT VAULT (RC / INS / PUC)", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                        if (documents.isEmpty()) {
+                            Text("No documents added yet.", color = c.textSecondary, fontSize = 11.sp)
+                        } else {
+                            val now = System.currentTimeMillis()
+                            documents.forEach { doc ->
+                                val daysLeft = ((doc.expiryEpochMs - now) / 86_400_000L).toInt()
+                                val expiringSoon = daysLeft <= 30
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${doc.docType}: ${doc.identifier}", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        if (daysLeft < 0) "EXPIRED" else "${daysLeft}d left",
+                                        color = if (expiringSoon) c.danger else c.success,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Quick Fuel Log
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(c.surfaceCard, RoundedCornerShape(12.dp))
+                            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("QUICK FUEL LOG (₹ / L)", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CompactField(Modifier.weight(1f), "L", fuelLitersText) { fuelLitersText = it }
+                            CompactField(Modifier.weight(1f), "₹", fuelCostText) { fuelCostText = it }
+                            Button(
+                                onClick = {
+                                    val l = fuelLitersText.toFloatOrNull() ?: return@Button
+                                    val cost = fuelCostText.toFloatOrNull() ?: 0f
+                                    onLogFuel(l, cost)
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = c.success),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.height(40.dp)
+                            ) {
+                                Text("Log", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                            }
+                        }
+                        if (fuelLogs.isNotEmpty()) {
+                            val latest = fuelLogs.first()
+                            Text(
+                                String.format(Locale.US, "Last: %.1fL • ₹%.0f%s", latest.liters, latest.totalCost, latest.computedKml?.let { " • %.1f km/L".format(it) } ?: ""),
+                                color = c.textSecondary,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+                }
+
+                // Row 4: Medical ICE Card + Finished Rides (.gpx export)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(c.surfaceCard, RoundedCornerShape(12.dp))
+                            .border(1.dp, c.danger.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("MEDICAL ICE CARD (SOS)", color = c.danger, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                            Text(
+                                if (showIceEditor) "Done" else "Edit",
+                                color = c.accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable { showIceEditor = !showIceEditor }
+                            )
+                        }
+                        if (!showIceEditor) {
+                            Text("${iceCard.riderName} • Blood ${iceCard.bloodGroup} • Allergies: ${iceCard.allergies}", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("ICE: ${iceCard.emergencyContactName} (${iceCard.emergencyPhone})", color = c.success, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        } else {
+                            var name by remember(iceCard) { mutableStateOf(iceCard.riderName) }
+                            var blood by remember(iceCard) { mutableStateOf(iceCard.bloodGroup) }
+                            var allergies by remember(iceCard) { mutableStateOf(iceCard.allergies) }
+                            var phone by remember(iceCard) { mutableStateOf(iceCard.emergencyPhone) }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                CompactField(Modifier.weight(1f), "Name", name) { name = it }
+                                CompactField(Modifier.width(72.dp), "Blood", blood) { blood = it }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                CompactField(Modifier.weight(1f), "Allergies", allergies) { allergies = it }
+                                CompactField(Modifier.weight(1f), "Phone", phone) { phone = it }
+                                Button(
+                                    onClick = {
+                                        onSaveIceCard(iceCard.copy(riderName = name, bloodGroup = blood, allergies = allergies, emergencyPhone = phone))
+                                        showIceEditor = false
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = c.accent),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.height(40.dp)
+                                ) { Text("Save", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                            }
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(c.surfaceCard, RoundedCornerShape(12.dp))
+                            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("RECORDED RIDES & GPX EXPORT", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                        if (rides.isEmpty()) {
+                            Text("Tap 'Record Ride' to log 10s batched GPS tracks.", color = c.textSecondary, fontSize = 11.sp)
+                        } else {
+                            rides.take(3).forEach { r ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        String.format(Locale.US, "%s • %.1f km%s", r.title, r.distanceMeters / 1000.0, if (r.endedAt == null) " (LIVE)" else ""),
+                                        color = if (r.endedAt == null) c.warning else c.textPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        "Export .GPX",
+                                        color = c.accent,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clickable { onExportRideGpx(r) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactField(modifier: Modifier, label: String, value: String, onValueChange: (String) -> Unit) {
+    val c = LocalRedLineColors.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        label = { Text(label, fontSize = 9.sp, color = c.textSecondary) },
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = c.textPrimary,
+            unfocusedTextColor = c.textPrimary,
+            focusedBorderColor = c.accent,
+            unfocusedBorderColor = c.borderHairline,
+            focusedContainerColor = c.bgPanel,
+            unfocusedContainerColor = c.bgPanel
+        ),
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun StatCard(modifier: Modifier, label: String, value: String, valueColor: Color) {
+    val c = LocalRedLineColors.current
+    Column(
+        modifier = modifier
+            .background(c.surfaceCard, RoundedCornerShape(12.dp))
+            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(label, color = c.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = valueColor, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

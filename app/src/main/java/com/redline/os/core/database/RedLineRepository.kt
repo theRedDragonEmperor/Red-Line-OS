@@ -1,0 +1,144 @@
+package com.redline.os.core.database
+
+import android.content.Context
+import com.redline.os.feature.navigation.GpxExporter
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Unified Room persistence layer for Rides (with 10s batched TrackPoints + crash recovery),
+ * BikeProfiles, ServiceItems, FuelLogs (auto km/L), RiderBadges, HazardPins, VoiceMemos,
+ * DocumentVault, ParkingPin ("Where Did I Park?"), and Medical ICE Card.
+ */
+@Singleton
+class RedLineRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val rideDao: RideDao,
+    private val garageDao: GarageDao,
+    private val safetyDao: SafetyDao
+) {
+    val rides: Flow<List<RideEntity>> = rideDao.observeRides()
+    val bikes: Flow<List<BikeProfileEntity>> = garageDao.observeBikes()
+    val services: Flow<List<ServiceItemEntity>> = garageDao.observeServices()
+    val fuelLogs: Flow<List<FuelLogEntity>> = garageDao.observeFuelLogs()
+    val badges: Flow<List<RiderBadgeEntity>> = garageDao.observeBadges()
+    val hazards: Flow<List<HazardPinEntity>> = safetyDao.observeHazards()
+    val memos: Flow<List<VoiceMemoEntity>> = safetyDao.observeMemos()
+    val documents: Flow<List<DocumentVaultEntity>> = safetyDao.observeDocuments()
+    val parkingPin: Flow<ParkingPinEntity?> = safetyDao.observeParkingPin()
+    val iceCard: Flow<IceCardEntity?> = safetyDao.observeIceCard()
+
+    private val pendingPoints = mutableListOf<TrackPointEntity>()
+    private var lastFlushMs = 0L
+
+    suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
+        // Intentionally left blank: no dummy bikes/OBD/service data seeded until user connects a bike/OBD.
+    }
+
+    suspend fun getOrStartActiveRide(title: String = "Active Ride"): Pair<Long, Boolean> = withContext(Dispatchers.IO) {
+        val existing = rideDao.getActiveRide()
+        if (existing != null) return@withContext existing.id to true
+        val id = rideDao.insertRide(RideEntity(title = title, startedAt = System.currentTimeMillis()))
+        id to false
+    }
+
+    suspend fun bufferTrackPoint(rideId: Long, lat: Double, lng: Double, altM: Int, speedKmh: Float, leanDeg: Float, forceFlush: Boolean = false) {
+        val now = System.currentTimeMillis()
+        synchronized(pendingPoints) {
+            pendingPoints.add(
+                TrackPointEntity(
+                    rideId = rideId,
+                    timestamp = now,
+                    lat = lat,
+                    lng = lng,
+                    altitudeM = altM.toFloat(),
+                    speedKmh = speedKmh,
+                    leanDeg = leanDeg
+                )
+            )
+            if (forceFlush || now - lastFlushMs >= 10_000L || pendingPoints.size >= 10) {
+                val batch = pendingPoints.toList()
+                pendingPoints.clear()
+                lastFlushMs = now
+                return@synchronized batch
+            }
+            return@synchronized null
+        }?.let { batch ->
+            withContext(Dispatchers.IO) { rideDao.insertTrackPoints(batch) }
+        }
+    }
+
+    suspend fun finishRide(rideId: Long, distMeters: Double, maxSpeedKmh: Float, lastLat: Double, lastLng: Double): File? =
+        withContext(Dispatchers.IO) {
+            val batch = synchronized(pendingPoints) {
+                pendingPoints.toList().also { pendingPoints.clear() }
+            }
+            if (batch.isNotEmpty()) rideDao.insertTrackPoints(batch)
+            val points = rideDao.getTrackPointsForRide(rideId)
+            val ride = RideEntity(
+                id = rideId,
+                title = "Ride_${rideId}",
+                startedAt = points.firstOrNull()?.timestamp ?: System.currentTimeMillis(),
+                endedAt = System.currentTimeMillis(),
+                distanceMeters = distMeters,
+                maxSpeedKmh = maxSpeedKmh
+            )
+            val file = if (points.size >= 2) GpxExporter.exportRide(context, ride, points) else null
+            rideDao.finishRide(rideId, System.currentTimeMillis(), distMeters, maxSpeedKmh, file?.absolutePath)
+            saveParkingPin(lastLat, lastLng, "Last Ride End")
+            file
+        }
+
+    suspend fun exportRideToGpx(ride: RideEntity): File? = withContext(Dispatchers.IO) {
+        val points = rideDao.getTrackPointsForRide(ride.id)
+        if (points.size < 2) return@withContext null
+        val file = GpxExporter.exportRide(context, ride, points) ?: return@withContext null
+        rideDao.updateRideGpx(ride.id, file.absolutePath)
+        file
+    }
+
+    suspend fun logFuel(odometerKm: Double, liters: Float, totalCost: Float, prevOdoKm: Double) =
+        withContext(Dispatchers.IO) {
+            val delta = (odometerKm - prevOdoKm).takeIf { it > 0.5 }
+            val kml = if (delta != null && liters > 0f) (delta / liters).toFloat() else null
+            safetyDao.let { } // explicit keep
+            garageDao.insertFuelLog(
+                FuelLogEntity(
+                    odometerKm = odometerKm,
+                    liters = liters,
+                    totalCost = totalCost,
+                    computedKml = kml,
+                    loggedAt = System.currentTimeMillis()
+                )
+            )
+        }
+
+    suspend fun saveHazardPin(label: String, lat: Double, lng: Double) = withContext(Dispatchers.IO) {
+        safetyDao.insertHazard(HazardPinEntity(label = label, lat = lat, lng = lng, createdAt = System.currentTimeMillis()))
+    }
+
+    suspend fun saveVoiceMemo(note: String, lat: Double, lng: Double) = withContext(Dispatchers.IO) {
+        safetyDao.insertMemo(VoiceMemoEntity(note = note, lat = lat, lng = lng, createdAt = System.currentTimeMillis()))
+    }
+
+    suspend fun saveParkingPin(lat: Double, lng: Double, label: String) = withContext(Dispatchers.IO) {
+        safetyDao.upsertParkingPin(ParkingPinEntity(id = 1, lat = lat, lng = lng, label = label, savedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun saveIceCard(card: IceCardEntity) = withContext(Dispatchers.IO) {
+        safetyDao.upsertIceCard(card.copy(id = 1))
+    }
+
+    suspend fun addDocument(docType: String, identifier: String, expiryEpochMs: Long) = withContext(Dispatchers.IO) {
+        safetyDao.upsertDocument(DocumentVaultEntity(docType = docType, identifier = identifier, expiryEpochMs = expiryEpochMs))
+    }
+
+    suspend fun markServiceDone(item: ServiceItemEntity, currentOdoKm: Int) = withContext(Dispatchers.IO) {
+        garageDao.upsertService(item.copy(lastDoneOdoKm = currentOdoKm, lastDoneAt = System.currentTimeMillis()))
+    }
+}

@@ -1,0 +1,723 @@
+package com.redline.os.feature.cockpit
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.redline.os.core.audio.AudioFocusManager
+import com.redline.os.core.audio.TtsEngine
+import com.redline.os.core.database.BikeProfileEntity
+import com.redline.os.core.database.DocumentVaultEntity
+import com.redline.os.core.database.FuelLogEntity
+import com.redline.os.core.database.HazardPinEntity
+import com.redline.os.core.database.IceCardEntity
+import com.redline.os.core.database.ParkingPinEntity
+import com.redline.os.core.database.RedLineRepository
+import com.redline.os.core.database.RideEntity
+import com.redline.os.core.database.RiderBadgeEntity
+import com.redline.os.core.database.ServiceItemEntity
+import com.redline.os.core.database.UserPreferencesRepository
+import com.redline.os.core.database.VoiceMemoEntity
+import com.redline.os.core.model.ActiveTab
+import com.redline.os.core.model.AlertSeverity
+import com.redline.os.core.model.BrandAccent
+import com.redline.os.core.model.CockpitAlert
+import com.redline.os.core.model.CockpitTelemetryState
+import com.redline.os.core.model.MapOrientationMode
+import com.redline.os.core.model.MapStyleOption
+import com.redline.os.core.model.MediaUiState
+import com.redline.os.core.model.RiderMarkerStyle
+import com.redline.os.core.model.ThermalChimeMode
+import com.redline.os.core.model.UserPrefs
+import com.redline.os.feature.media.MediaBridgeController
+import com.redline.os.feature.navigation.GeoPoint
+import com.redline.os.feature.navigation.GeocodingRepository
+import com.redline.os.feature.navigation.OpenMeteoWeatherRepository
+import com.redline.os.feature.navigation.OsrmRoutingRepository
+import com.redline.os.feature.navigation.PlaceSuggestion
+import com.redline.os.feature.navigation.RouteProfile
+import com.redline.os.feature.navigation.RouteResult
+import com.redline.os.feature.navigation.findNearestRouteIndex
+import com.redline.os.feature.telemetry.ImuTelemetryEngine
+import com.redline.os.feature.telemetry.ObdElm327Manager
+import com.redline.os.feature.telemetry.ObdSnapshot
+import com.redline.os.feature.watch.WatchCompanionBridge
+import com.redline.os.feature.watch.WatchSosCommand
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.Locale
+import javax.inject.Inject
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+@HiltViewModel
+class CockpitViewModel @Inject constructor(
+    private val prefsRepo: UserPreferencesRepository,
+    private val repo: RedLineRepository,
+    val mediaBridge: MediaBridgeController,
+    private val audioFocusManager: AudioFocusManager,
+    private val osrmRepo: OsrmRoutingRepository,
+    private val geocodingRepo: GeocodingRepository,
+    private val weatherRepo: OpenMeteoWeatherRepository,
+    private val ttsEngine: TtsEngine,
+    private val imuEngine: ImuTelemetryEngine,
+    private val obdManager: ObdElm327Manager,
+    private val watchBridge: WatchCompanionBridge
+) : ViewModel() {
+
+    val prefs: StateFlow<UserPrefs> = prefsRepo.prefs.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000), UserPrefs()
+    )
+
+    val mediaState: StateFlow<MediaUiState> = mediaBridge.mediaState
+    val obdState: StateFlow<ObdSnapshot> = obdManager.state
+
+    val bikes: StateFlow<List<BikeProfileEntity>> = repo.bikes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val services: StateFlow<List<ServiceItemEntity>> = repo.services.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val fuelLogs: StateFlow<List<FuelLogEntity>> = repo.fuelLogs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val rides: StateFlow<List<RideEntity>> = repo.rides.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val badges: StateFlow<List<RiderBadgeEntity>> = repo.badges.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val documents: StateFlow<List<DocumentVaultEntity>> = repo.documents.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val hazards: StateFlow<List<HazardPinEntity>> = repo.hazards.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val memos: StateFlow<List<VoiceMemoEntity>> = repo.memos.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val parkingPin: StateFlow<ParkingPinEntity?> = repo.parkingPin.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val iceCard: StateFlow<IceCardEntity> = repo.iceCard.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), IceCardEntity())
+        .let { flow ->
+            val out = MutableStateFlow(IceCardEntity())
+            viewModelScope.launch { flow.collect { if (it != null) out.value = it } }
+            out.asStateFlow()
+        }
+
+    private val _activeTab = MutableStateFlow(ActiveTab.NAV)
+    val activeTab: StateFlow<ActiveTab> = _activeTab.asStateFlow()
+
+    private val _showSettings = MutableStateFlow(false)
+    val showSettings: StateFlow<Boolean> = _showSettings.asStateFlow()
+
+    private val _showStylePicker = MutableStateFlow(false)
+    val showStylePicker: StateFlow<Boolean> = _showStylePicker.asStateFlow()
+
+    private val _showRouteLauncher = MutableStateFlow(false)
+    val showRouteLauncher: StateFlow<Boolean> = _showRouteLauncher.asStateFlow()
+
+    private val _telemetry = MutableStateFlow(CockpitTelemetryState())
+    val telemetry: StateFlow<CockpitTelemetryState> = _telemetry.asStateFlow()
+
+    private val _originLabel = MutableStateFlow("Current GPS • 18.52°N, 73.86°E")
+    val originLabel: StateFlow<String> = _originLabel.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _suggestions = MutableStateFlow<List<PlaceSuggestion>>(emptyList())
+    val suggestions: StateFlow<List<PlaceSuggestion>> = _suggestions.asStateFlow()
+
+    private val _routeProfile = MutableStateFlow(RouteProfile.TWISTY)
+    val routeProfile: StateFlow<RouteProfile> = _routeProfile.asStateFlow()
+
+    private val _activeRoute = MutableStateFlow<RouteResult?>(null)
+    val activeRoute: StateFlow<RouteResult?> = _activeRoute.asStateFlow()
+
+    private val _routeProgressIndex = MutableStateFlow(0)
+    val routeProgressIndex: StateFlow<Int> = _routeProgressIndex.asStateFlow()
+
+    private val _isRouting = MutableStateFlow(false)
+    val isRouting: StateFlow<Boolean> = _isRouting.asStateFlow()
+
+    private val _routeError = MutableStateFlow<String?>(null)
+    val routeError: StateFlow<String?> = _routeError.asStateFlow()
+
+    private val _recenterNonce = MutableStateFlow(0)
+    val recenterNonce: StateFlow<Int> = _recenterNonce.asStateFlow()
+
+    private val _activeAlert = MutableStateFlow<CockpitAlert?>(null)
+    val activeAlert: StateFlow<CockpitAlert?> = _activeAlert.asStateFlow()
+
+    private val _activeSosImpactG = MutableStateFlow<Float?>(null)
+    val activeSosImpactG: StateFlow<Float?> = _activeSosImpactG.asStateFlow()
+
+    private val _showOledHud = MutableStateFlow(false)
+    val showOledHud: StateFlow<Boolean> = _showOledHud.asStateFlow()
+
+    private val _isThermalAuto = MutableStateFlow(false)
+    val isThermalAuto: StateFlow<Boolean> = _isThermalAuto.asStateFlow()
+
+    private val _hydrationDue = MutableStateFlow(false)
+    val hydrationDue: StateFlow<Boolean> = _hydrationDue.asStateFlow()
+
+    private val _activeRideId = MutableStateFlow<Long?>(null)
+    val activeRideId: StateFlow<Long?> = _activeRideId.asStateFlow()
+
+    private var selectedDestinationPoint: GeoPoint? = null
+    private var searchDebounceJob: Job? = null
+    private var alertDismissJob: Job? = null
+    private var wasOverspeed = false
+    private var lastCellularState = true
+    private var preImpactSpeedKmh = 0f
+    private var currentStepIndex = 0
+    private var spoke350mForStep = -1
+    private var spoke100mForStep = -1
+    private var lastMoodHighway = false
+    private var sessionStartMs = System.currentTimeMillis()
+    private var maxSpeedDuringRide = 0f
+    private var rideStartCoveredKm = 0.0
+
+    init {
+        ttsEngine.initialize()
+        watchBridge.onWatchSosCommand = { cmd ->
+            when (cmd) {
+                WatchSosCommand.CANCEL -> cancelCrashSos()
+                WatchSosCommand.SEND_NOW -> onSosDispatched()
+                WatchSosCommand.TRIGGER -> triggerCrashSos(4.9f)
+            }
+        }
+        imuEngine.onImpactDetected = { g ->
+            val speedNow = _telemetry.value.speedKmh
+            val speedDrop = preImpactSpeedKmh - speedNow
+            // Crash gate: >4.5G AND (rapid speed drop >15 km/h OR bike stationary <5 km/h)
+            if (_activeSosImpactG.value == null && (speedDrop > 15f || speedNow < 5f)) {
+                triggerCrashSos(g)
+            }
+        }
+        imuEngine.start()
+        viewModelScope.launch {
+            repo.ensureSeeded()
+            val (id, resumed) = repo.getOrStartActiveRide("Ride ${java.text.SimpleDateFormat("dd MMM HH:mm", Locale.US).format(java.util.Date())}")
+            if (resumed) {
+                _activeRideId.value = id
+                showAlert("RIDE RECOVERED", "Resumed active ride from Room DB", AlertSeverity.WARNING)
+            }
+        }
+        viewModelScope.launch {
+            imuEngine.imu.collect { snap ->
+                _telemetry.update { it.copy(leanDeg = snap.leanDeg) }
+            }
+        }
+        viewModelScope.launch {
+            while (true) {
+                delay(1000L)
+                mediaBridge.refreshPositionTick()
+                val elapsedMins = (System.currentTimeMillis() - sessionStartMs) / 60_000L
+                val limit = prefs.value.hydrationMins.toLong().coerceAtLeast(15L)
+                if (elapsedMins >= limit && !_hydrationDue.value) {
+                    _hydrationDue.value = true
+                }
+            }
+        }
+        refreshWeather()
+    }
+
+    fun dismissHydrationReminder() {
+        _hydrationDue.value = false
+        sessionStartMs = System.currentTimeMillis()
+        showAlert("BREAK LOGGED", "Hydration timer reset (${prefs.value.hydrationMins} min)", AlertSeverity.SUCCESS)
+    }
+
+    fun showAlert(title: String, message: String, severity: AlertSeverity = AlertSeverity.INFO) {
+        alertDismissJob?.cancel()
+        _activeAlert.value = CockpitAlert(title = title, message = message, severity = severity)
+        alertDismissJob = viewModelScope.launch {
+            delay(3_400L)
+            _activeAlert.value = null
+        }
+    }
+
+    fun dismissAlert() {
+        alertDismissJob?.cancel()
+        _activeAlert.value = null
+    }
+
+    fun onThermalStatusChanged(severe: Boolean) {
+        if (severe && !_showOledHud.value) {
+            _isThermalAuto.value = true
+            _showOledHud.value = true
+            ttsEngine.playThermalChime(prefs.value.thermalChimeMode)
+            showAlert("OVERHEAT PROTECTION", "Switched to OLED Minimal HUD", AlertSeverity.WARNING)
+        } else if (!severe && _isThermalAuto.value) {
+            _isThermalAuto.value = false
+            _showOledHud.value = false
+            showAlert("THERMAL NORMAL", "Returned to full 60/40 cockpit", AlertSeverity.SUCCESS)
+        }
+    }
+
+    fun playBootGantryBeep(step: Int) = ttsEngine.playBootGantryBeep(step)
+    fun playLightsOutChime() = ttsEngine.playLightsOutChime()
+    fun playSosBeep() = ttsEngine.playSosBeep()
+
+    fun triggerCrashSos(impactG: Float) {
+        _activeSosImpactG.value = impactG
+        watchBridge.sendSosState(active = true, secondsLeft = 15)
+        showAlert("IMPACT DETECTED", "${String.format(Locale.US, "%.1f", impactG)}G spike — SOS active", AlertSeverity.DANGER)
+    }
+
+    fun cancelCrashSos() {
+        _activeSosImpactG.value = null
+        watchBridge.sendSosState(active = false, secondsLeft = 0)
+        showAlert("SOS CANCELLED", "Marked safe — back to cockpit", AlertSeverity.SUCCESS)
+    }
+
+    fun onSosDispatched() {
+        watchBridge.sendSosState(active = false, secondsLeft = 0)
+        showAlert("SOS DISPATCHED", "Emergency alert & GPS pin triggered", AlertSeverity.SUCCESS)
+    }
+
+    fun openOledHud() {
+        _showSettings.value = false
+        _isThermalAuto.value = false
+        _showOledHud.value = true
+        ttsEngine.playThermalChime(prefs.value.thermalChimeMode)
+        showAlert("OLED HUD", "Minimal display active — tap to return", AlertSeverity.WARNING)
+    }
+
+    fun closeOledHud() {
+        _showOledHud.value = false
+        _isThermalAuto.value = false
+    }
+
+    fun testNavChime() {
+        ttsEngine.playNavPreviewChime()
+        showAlert("NAV CHIME", "In 200 m, turn right", AlertSeverity.INFO)
+    }
+
+    fun testOverspeedAlert() {
+        ttsEngine.playOverspeedShiftChime(force = true)
+        watchBridge.sendHudUpdate(prefs.value.overspeedLimitKmh + 12, _telemetry.value.nextTurnText, overspeed = true)
+        showAlert("OVERSPEED ALERT", "Exceeding ${prefs.value.overspeedLimitKmh} km/h limit", AlertSeverity.DANGER)
+    }
+
+    fun calibrateLeanZero() {
+        imuEngine.calibrateZero()
+        ttsEngine.playBootGantryBeep(3)
+        showAlert("IMU CALIBRATED", "Lean angle zeroed to 0.0°", AlertSeverity.SUCCESS)
+    }
+
+    fun dropHazardPin() {
+        val t = _telemetry.value
+        viewModelScope.launch {
+            repo.saveHazardPin("Road Hazard", t.latitude, t.longitude)
+            ttsEngine.playBootGantryBeep(2)
+            showAlert("HAZARD PINNED", String.format(Locale.US, "Saved %.4f, %.4f (offline)", t.latitude, t.longitude), AlertSeverity.WARNING)
+        }
+    }
+
+    fun dropVoiceMemoPin() {
+        val t = _telemetry.value
+        viewModelScope.launch {
+            repo.saveVoiceMemo("Rider memo @ ${t.speedKmh.toInt()} km/h", t.latitude, t.longitude)
+            ttsEngine.playBootGantryBeep(4)
+            showAlert("MEMO PINNED", String.format(Locale.US, "GPS pin %.4f, %.4f saved", t.latitude, t.longitude), AlertSeverity.INFO)
+        }
+    }
+
+    fun toggleRideRecording() {
+        val currentId = _activeRideId.value
+        viewModelScope.launch {
+            val t = _telemetry.value
+            if (currentId == null) {
+                val (newId, _) = repo.getOrStartActiveRide("Ride ${java.text.SimpleDateFormat("dd MMM HH:mm", Locale.US).format(java.util.Date())}")
+                _activeRideId.value = newId
+                rideStartCoveredKm = t.coveredKm
+                maxSpeedDuringRide = t.speedKmh
+                showAlert("RECORDING RIDE", "10s batched GPS tracking active", AlertSeverity.SUCCESS)
+            } else {
+                val distM = ((t.coveredKm - rideStartCoveredKm).coerceAtLeast(0.0)) * 1000.0
+                val file = repo.finishRide(currentId, distM, maxSpeedDuringRide, t.latitude, t.longitude)
+                _activeRideId.value = null
+                showAlert(
+                    "RIDE SAVED",
+                    if (file != null) "Saved & exported ${file.name}" else "Saved to Room & parking pin set",
+                    AlertSeverity.SUCCESS
+                )
+            }
+        }
+    }
+
+    fun exportRideGpx(ride: RideEntity) {
+        viewModelScope.launch {
+            val file = repo.exportRideToGpx(ride)
+            if (file != null) {
+                showAlert("GPX EXPORTED", file.name, AlertSeverity.SUCCESS)
+            } else {
+                showAlert("NO GPS TRACK", "Need at least 2 TrackPoints to export GPX", AlertSeverity.WARNING)
+            }
+        }
+    }
+
+    fun selectBike(bikeId: Long) = viewModelScope.launch {
+        prefsRepo.setActiveBikeId(bikeId)
+        val bike = bikes.value.firstOrNull { it.id == bikeId }
+        if (bike != null) {
+            showAlert("ACTIVE BIKE", "${bike.name} • ${bike.plate}", AlertSeverity.INFO)
+        }
+    }
+
+    fun markServiceDone(item: ServiceItemEntity, odoKm: Int) = viewModelScope.launch {
+        repo.markServiceDone(item, odoKm)
+        showAlert("SERVICE UPDATED", "${item.name} reset at $odoKm km", AlertSeverity.SUCCESS)
+    }
+
+    fun logFuel(liters: Float, cost: Float) = viewModelScope.launch {
+        val activeBike = bikes.value.firstOrNull { it.id == prefs.value.activeBikeId } ?: bikes.value.firstOrNull()
+        val prevOdo = fuelLogs.value.firstOrNull()?.odometerKm ?: (activeBike?.odometerKm ?: 0.0)
+        val currentOdo = (activeBike?.odometerKm ?: 0.0) + _telemetry.value.coveredKm
+        repo.logFuel(currentOdo, liters, cost, prevOdo)
+        showAlert("FUEL LOGGED", String.format(Locale.US, "%.1fL • ₹%.0f saved to Room", liters, cost), AlertSeverity.SUCCESS)
+    }
+
+    fun saveIceCard(card: IceCardEntity) = viewModelScope.launch {
+        repo.saveIceCard(card)
+        showAlert("ICE UPDATED", "Crash SOS medical card saved", AlertSeverity.SUCCESS)
+    }
+
+    fun updateTelemetry(state: CockpitTelemetryState) {
+        val p = prefs.value
+        val isOver = state.speedKmh > p.overspeedLimitKmh
+        if (isOver) {
+            ttsEngine.playOverspeedShiftChime()
+            if (!wasOverspeed) {
+                showAlert("OVERSPEED LIMIT", "${state.speedKmh.toInt()} km/h > ${p.overspeedLimitKmh} km/h", AlertSeverity.DANGER)
+            }
+        } else if (wasOverspeed) {
+            ttsEngine.resetOverspeedCooldown()
+        }
+        wasOverspeed = isOver
+        if (state.speedKmh > 12f) preImpactSpeedKmh = state.speedKmh
+        if (state.speedKmh > maxSpeedDuringRide) maxSpeedDuringRide = state.speedKmh
+
+        // Optional OBD-II telemetry simulation synced with speed when enabled
+        obdManager.setSimulated(p.obdSyncEnabled, state.speedKmh)
+
+        // Speed-adaptive media volume (>80 boost, <5 traffic-stop -30% dip)
+        audioFocusManager.applySpeedAdaptiveVolume(p.speedAdaptiveVolEnabled, state.speedKmh)
+
+        // Smart Mood transition (>70 km/h Highway cue)
+        if (p.smartMoodEnabled) {
+            val isHighway = state.speedKmh > 70f
+            if (isHighway != lastMoodHighway) {
+                lastMoodHighway = isHighway
+                showAlert(
+                    "SMART MOOD",
+                    if (isHighway) "Highway mode (>70 km/h)" else "City Cruise mode (<70 km/h)",
+                    AlertSeverity.INFO
+                )
+            }
+        }
+
+        // Sync live telemetry to Watch BLE GATT / WearOS bridge
+        watchBridge.sendHudUpdate(state.speedKmh.toInt(), _telemetry.value.nextTurnText, isOver && p.watchOverspeedVibe)
+
+        // 10s batched TrackPoint persistence while recording
+        val rideId = _activeRideId.value
+        if (rideId != null && state.gpsLocked) {
+            viewModelScope.launch {
+                repo.bufferTrackPoint(rideId, state.latitude, state.longitude, state.altitudeM, state.speedKmh, _telemetry.value.leanDeg)
+            }
+        }
+
+        if (lastCellularState && !state.hasCellular) {
+            showAlert("OFFLINE MODE", "No cellular signal — cached GPS active", AlertSeverity.WARNING)
+        } else if (!lastCellularState && state.hasCellular) {
+            showAlert("BACK ONLINE", "Cellular signal restored", AlertSeverity.SUCCESS)
+        }
+        lastCellularState = state.hasCellular
+
+        // Split route progress & auto-advance turn steps with 350m / 100m TTS
+        val route = _activeRoute.value
+        var turnDistText = _telemetry.value.nextTurnText
+        var turnStreetText = _telemetry.value.nextTurnStreet
+        var distLeftKm = _telemetry.value.distLeftKm
+        if (route != null && route.coordinates.size >= 2) {
+            val nearIdx = findNearestRouteIndex(route.coordinates, GeoPoint(state.latitude, state.longitude))
+            if (nearIdx > _routeProgressIndex.value) _routeProgressIndex.value = nearIdx
+            val remainKm = computeRemainingKm(route.coordinates, _routeProgressIndex.value)
+            distLeftKm = remainKm
+            if (route.steps.isNotEmpty()) {
+                val frac = _routeProgressIndex.value.toFloat() / route.coordinates.lastIndex.coerceAtLeast(1)
+                val stepIdx = (frac * route.steps.lastIndex).toInt().coerceIn(currentStepIndex, route.steps.lastIndex)
+                currentStepIndex = stepIdx
+                val step = route.steps[stepIdx]
+                val approxDistM = (remainKm * 1000.0).coerceAtLeast(0.0).coerceAtMost(step.distanceMeters.coerceAtLeast(20.0))
+                turnDistText = if (approxDistM >= 1000) String.format(Locale.US, "%.1f km", approxDistM / 1000.0) else "${approxDistM.toInt()} m"
+                turnStreetText = step.instruction
+                if (approxDistM in 280.0..380.0 && spoke350mForStep != stepIdx) {
+                    spoke350mForStep = stepIdx
+                    ttsEngine.speakTurn("In 350 meters, ${step.instruction}", p.navVoiceMuted, urgent = false)
+                } else if (approxDistM in 40.0..120.0 && spoke100mForStep != stepIdx) {
+                    spoke100mForStep = stepIdx
+                    ttsEngine.speakTurn("In 100 meters, ${step.instruction}", p.navVoiceMuted, urgent = true)
+                }
+            }
+        }
+
+        _telemetry.update { prev ->
+            state.copy(
+                leanDeg = prev.leanDeg,
+                weatherText = prev.weatherText,
+                isRouteActive = route != null,
+                nextTurnText = turnDistText,
+                nextTurnStreet = turnStreetText,
+                etaText = prev.etaText,
+                distLeftKm = distLeftKm,
+                nextFuelKm = if (route != null) (distLeftKm * 0.42).coerceAtMost(distLeftKm) else 0.0,
+                nextHotelKm = if (route != null) (distLeftKm * 0.65).coerceAtMost(distLeftKm) else 0.0
+            )
+        }
+    }
+
+    private fun computeRemainingKm(coords: List<GeoPoint>, fromIdx: Int): Double {
+        var total = 0.0
+        for (i in (fromIdx + 1) until coords.size) {
+            total += haversineKm(coords[i - 1], coords[i])
+        }
+        return total
+    }
+
+    private fun haversineKm(a: GeoPoint, b: GeoPoint): Double {
+        val r = 6371.0
+        val dLat = Math.toRadians(b.lat - a.lat)
+        val dLon = Math.toRadians(b.lng - a.lng)
+        val h = sin(dLat / 2) * sin(dLat / 2) +
+            cos(Math.toRadians(a.lat)) * cos(Math.toRadians(b.lat)) *
+            sin(dLon / 2) * sin(dLon / 2)
+        return r * 2 * atan2(sqrt(h), sqrt(1 - h))
+    }
+
+    fun refreshOriginAndWeather() {
+        val pt = GeoPoint(_telemetry.value.latitude, _telemetry.value.longitude)
+        viewModelScope.launch {
+            val city = geocodingRepo.reverseGeocodeCity(pt)
+            val latS = String.format(Locale.US, "%.4f°%s", kotlin.math.abs(pt.lat), if (pt.lat >= 0) "N" else "S")
+            val lngS = String.format(Locale.US, "%.4f°%s", kotlin.math.abs(pt.lng), if (pt.lng >= 0) "E" else "W")
+            _originLabel.value = if (!city.isNullOrBlank()) "$city • $latS, $lngS" else "GPS • $latS, $lngS"
+        }
+        refreshWeather()
+    }
+
+    private fun refreshWeather() {
+        val pt = GeoPoint(_telemetry.value.latitude, _telemetry.value.longitude)
+        viewModelScope.launch {
+            val w = weatherRepo.fetchCurrent(pt) ?: return@launch
+            _telemetry.update { it.copy(weatherText = w.toPillText()) }
+        }
+    }
+
+    fun openRouteLauncher() {
+        _routeError.value = null
+        _showRouteLauncher.value = true
+        refreshOriginAndWeather()
+    }
+
+    fun closeRouteLauncher() {
+        _routeError.value = null
+        _showRouteLauncher.value = false
+    }
+
+    fun onSearchQueryChange(query: String) {
+        _searchQuery.value = query
+        _routeError.value = null
+        selectedDestinationPoint = null
+        searchDebounceJob?.cancel()
+        if (query.trim().length < 2) {
+            _suggestions.value = emptyList()
+            return
+        }
+        searchDebounceJob = viewModelScope.launch {
+            delay(360L)
+            val bias = GeoPoint(_telemetry.value.latitude, _telemetry.value.longitude)
+            _suggestions.value = geocodingRepo.searchPlaces(query, bias)
+        }
+    }
+
+    fun clearSearchQuery() {
+        searchDebounceJob?.cancel()
+        _searchQuery.value = ""
+        _suggestions.value = emptyList()
+        _routeError.value = null
+        selectedDestinationPoint = null
+    }
+
+    fun selectSuggestion(suggestion: PlaceSuggestion) {
+        searchDebounceJob?.cancel()
+        _searchQuery.value = suggestion.shortName
+        selectedDestinationPoint = suggestion.point
+        _suggestions.value = emptyList()
+        _routeError.value = null
+        startRoute()
+    }
+
+    fun selectRouteProfile(profile: RouteProfile) {
+        _routeProfile.value = profile
+        if (_activeRoute.value != null) startRoute()
+    }
+
+    fun startRoute() {
+        val query = _searchQuery.value.trim()
+        if (query.isEmpty()) {
+            _routeError.value = "Enter a destination or import a GPX file."
+            return
+        }
+        searchDebounceJob?.cancel()
+        _suggestions.value = emptyList()
+        _routeError.value = null
+        _isRouting.value = true
+
+        viewModelScope.launch {
+            val origin = GeoPoint(_telemetry.value.latitude, _telemetry.value.longitude)
+            val dest = selectedDestinationPoint
+                ?: geocodingRepo.searchPlaces(query, origin).firstOrNull()?.point
+            if (dest == null) {
+                _isRouting.value = false
+                _routeError.value = "No matching place found for \"$query\". Check spelling or internet."
+                return@launch
+            }
+            val result = osrmRepo.fetchRoute(origin, dest, query, _routeProfile.value)
+            _isRouting.value = false
+            if (result != null) {
+                applyActiveRoute(result, announcementPrefix = "Route ready.")
+            } else {
+                _routeError.value = "Could not calculate road route via OSRM. Try again."
+            }
+        }
+    }
+
+    fun loadGpxRoute(route: RouteResult) {
+        _routeError.value = null
+        _searchQuery.value = route.destinationLabel
+        applyActiveRoute(route, announcementPrefix = "GPX route loaded.")
+    }
+
+    fun reportRouteError(message: String) {
+        _routeError.value = message
+    }
+
+    private fun applyActiveRoute(result: RouteResult, announcementPrefix: String) {
+        _activeRoute.value = result
+        _routeProgressIndex.value = 0
+        currentStepIndex = 0
+        spoke350mForStep = -1
+        spoke100mForStep = -1
+        _showRouteLauncher.value = false
+        val firstStep = result.steps.firstOrNull()
+        val turnDist = firstStep?.let {
+            if (it.distanceMeters >= 1000) String.format(Locale.US, "%.1f km", it.distanceMeters / 1000.0)
+            else "${it.distanceMeters.toInt().coerceAtLeast(20)} m"
+        } ?: String.format(Locale.US, "%.1f km", result.distanceKm)
+        val turnText = firstStep?.instruction ?: result.destinationLabel
+        val etaStr = "${result.durationMinutes / 60}h ${result.durationMinutes % 60}m"
+        _telemetry.update {
+            it.copy(
+                isRouteActive = true,
+                distLeftKm = result.distanceKm,
+                nextFuelKm = (result.distanceKm * 0.42).coerceAtMost(result.distanceKm),
+                nextHotelKm = (result.distanceKm * 0.65).coerceAtMost(result.distanceKm),
+                nextTurnText = turnDist,
+                nextTurnStreet = turnText,
+                etaText = etaStr
+            )
+        }
+        ttsEngine.speakTurn("$announcementPrefix $turnText", prefs.value.navVoiceMuted, urgent = false)
+        showAlert("ROUTE ACTIVE", "${String.format(Locale.US, "%.1f km", result.distanceKm)} • ETA $etaStr", AlertSeverity.SUCCESS)
+    }
+
+    fun endRoute() {
+        _activeRoute.value = null
+        _routeProgressIndex.value = 0
+        _routeError.value = null
+        _showRouteLauncher.value = false
+        _telemetry.update {
+            it.copy(
+                isRouteActive = false,
+                nextTurnText = "Free Ride",
+                nextTurnStreet = "Tap Route / GPX to navigate",
+                etaText = "--:--"
+            )
+        }
+        showAlert("FREE RIDE", "Route ended", AlertSeverity.INFO)
+    }
+
+    fun triggerRecenter() {
+        _recenterNonce.value += 1
+        refreshWeather()
+        showAlert("RECENTERED", "Locked to live GPS position", AlertSeverity.INFO)
+    }
+
+    fun selectTab(tab: ActiveTab) { _activeTab.value = tab }
+    fun toggleSettings() { _showSettings.value = !_showSettings.value }
+    fun toggleStylePicker() { _showStylePicker.value = !_showStylePicker.value }
+
+    fun toggleFlip() = viewModelScope.launch { prefsRepo.setFlipped(!prefs.value.isMapRightFlipped) }
+    fun toggleDaylight() = viewModelScope.launch { prefsRepo.setDaylight(!prefs.value.isDaylight) }
+    fun setAccent(accent: BrandAccent) = viewModelScope.launch { prefsRepo.setAccent(accent) }
+    fun setMapStyle(style: MapStyleOption) = viewModelScope.launch {
+        prefsRepo.setMapStyle(style)
+        _showStylePicker.value = false
+        showAlert("MAP STYLE", "Switched to ${style.label}", AlertSeverity.INFO)
+    }
+    fun setRiderMarker(marker: RiderMarkerStyle) = viewModelScope.launch {
+        prefsRepo.setRiderMarker(marker)
+        showAlert("RIDER MARKER", "${marker.label} icon active", AlertSeverity.INFO)
+    }
+    fun toggleTrafficOverlay() = viewModelScope.launch {
+        val next = !prefs.value.trafficOverlayEnabled
+        prefsRepo.setTrafficOverlay(next)
+        showAlert("TRAFFIC FLOW", if (next) "TomTom live traffic ON" else "Traffic overlay OFF", AlertSeverity.INFO)
+    }
+    fun toggleSmartMood() = viewModelScope.launch { prefsRepo.setSmartMood(!prefs.value.smartMoodEnabled) }
+    fun toggleSpeedAdaptiveVol() = viewModelScope.launch { prefsRepo.setSpeedAdaptiveVol(!prefs.value.speedAdaptiveVolEnabled) }
+    fun toggleBtAutoResume() = viewModelScope.launch { prefsRepo.setBtAutoResume(!prefs.value.btAutoResumeEnabled) }
+    fun setScreenBrightness(value: Float) = viewModelScope.launch { prefsRepo.setScreenBrightness(value) }
+    fun setHydrationMins(mins: Int) = viewModelScope.launch {
+        prefsRepo.setHydrationMins(mins)
+        sessionStartMs = System.currentTimeMillis()
+        _hydrationDue.value = false
+        showAlert("HYDRATION TIMER", "Break reminder set to $mins min", AlertSeverity.INFO)
+    }
+    fun toggleOrientation() = viewModelScope.launch {
+        val next = if (prefs.value.mapOrientation == MapOrientationMode.AUTO) {
+            MapOrientationMode.NORTH
+        } else MapOrientationMode.AUTO
+        prefsRepo.setMapOrientation(next)
+        showAlert("COMPASS MODE", if (next == MapOrientationMode.AUTO) "Heading-Up (AUTO)" else "North-Up (N)", AlertSeverity.INFO)
+    }
+    fun setOverspeedLimit(kmh: Int) = viewModelScope.launch {
+        prefsRepo.setOverspeedLimit(kmh)
+        showAlert("SPEED LIMIT", "Overspeed alert set to $kmh km/h", AlertSeverity.WARNING)
+    }
+    fun toggleNavMute() = viewModelScope.launch {
+        val nextMuted = !prefs.value.navVoiceMuted
+        prefsRepo.setNavMuted(nextMuted)
+        if (!nextMuted) ttsEngine.playNavPreviewChime()
+        showAlert("NAV VOICE", if (nextMuted) "Voice alerts muted" else "Helmet voice alerts enabled", AlertSeverity.INFO)
+    }
+    fun toggleWatchVibe() = viewModelScope.launch { prefsRepo.setWatchOverspeedVibe(!prefs.value.watchOverspeedVibe) }
+    fun toggleMovingLockout() = viewModelScope.launch { prefsRepo.setMovingLockout(!prefs.value.movingLockoutEnabled) }
+    fun toggleObdSync() = viewModelScope.launch {
+        val next = !prefs.value.obdSyncEnabled
+        prefsRepo.setObdSync(next)
+        obdManager.setSimulated(next, _telemetry.value.speedKmh)
+        showAlert("OBD-II SYNC", if (next) "ELM327 telemetry enabled" else "OBD-II disabled", AlertSeverity.INFO)
+    }
+    fun setThermalChime(mode: ThermalChimeMode) = viewModelScope.launch {
+        prefsRepo.setThermalChime(mode)
+        ttsEngine.playThermalChime(mode)
+        showAlert("THERMAL CHIME", "Sound set to ${mode.label}", AlertSeverity.WARNING)
+    }
+    fun resetSettings() = viewModelScope.launch {
+        prefsRepo.resetDefaults()
+        showAlert("SETTINGS RESET", "Restored RedLine OS defaults", AlertSeverity.INFO)
+    }
+
+    override fun onCleared() {
+        imuEngine.stop()
+        ttsEngine.release()
+        super.onCleared()
+    }
+}

@@ -1,0 +1,115 @@
+package com.redline.os.core.model
+
+import android.graphics.Bitmap
+
+enum class BrandAccent(val hex: Long, val label: String) {
+    REDLINE(0xFFFF2A2A, "RedLine Red"),
+    KTM(0xFFFF6600, "KTM Orange"),
+    KAWA(0xFF22C55E, "Kawa Green"),
+    YAMAHA(0xFF2563EB, "Yamaha Blue")
+}
+
+enum class MapStyleOption(val label: String) {
+    STEALTH("Stealth"),
+    TERRAIN("Terrain"),
+    SATELLITE("Satellite"),
+    DAYLIGHT("Daylight")
+}
+
+enum class MapOrientationMode { AUTO, NORTH }
+enum class RiderMarkerStyle(val label: String) {
+    DELTA("Delta"),
+    SPORTBIKE("Sportbike")
+}
+
+enum class ThermalChimeMode(val label: String) {
+    DUAL("Dual"), SONAR("Sonar"), KLAXON("Klaxon"), OFF("Off")
+}
+
+enum class ActiveTab { NAV, LIBRARY, RIDES }
+
+data class QueueTrack(
+    val id: Long,
+    val title: String,
+    val subtitle: String
+)
+
+data class MediaUiState(
+    val sourceLabel: String = "NO PLAYER",
+    val packageName: String? = null,
+    val title: String = "No Track Playing",
+    val artist: String = "Play Mochy / Spotify / Local",
+    val isPlaying: Boolean = false,
+    val isLocalSource: Boolean = false,
+    val isPodcast: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val shuffleEnabled: Boolean = false,
+    val repeatMode: Int = 0, // 0=off, 1=all, 2=one
+    val artworkUri: String? = null,
+    val artworkBitmap: Bitmap? = null,
+    val queue: List<QueueTrack> = emptyList()
+)
+
+data class BtDeviceBattery(
+    val address: String,
+    val name: String,
+    val batteryPct: Int // -1 if device does not report battery
+)
+
+data class CockpitTelemetryState(
+    val speedKmh: Float = 0f,
+    val bearingDeg: Float = 0f,
+    val altitudeM: Int = 0,
+    val coveredKm: Double = 0.0,
+    val distLeftKm: Double = 0.0,
+    val nextFuelKm: Double = 0.0,
+    val nextHotelKm: Double = 0.0,
+    val leanDeg: Float = 0f,
+    val gpsLocked: Boolean = false,
+    val hasCellular: Boolean = true,
+    val btHelmetConnected: Boolean = false,
+    val batteryPct: Int = 100,
+    val deviceTempC: Float = 0f,
+    val btDevices: List<BtDeviceBattery> = emptyList(),
+    val isRouteActive: Boolean = false,
+    val nextTurnText: String = "Free Ride",
+    val nextTurnStreet: String = "Tap Route / GPX to navigate",
+    val etaText: String = "--:--",
+    val weatherText: String = "--°C",
+    val latitude: Double = 18.5204,
+    val longitude: Double = 73.8567
+)
+
+data class UserPrefs(
+    val isMapRightFlipped: Boolean = false,
+    val isDaylight: Boolean = false,
+    val brandAccent: BrandAccent = BrandAccent.REDLINE,
+    val mapStyle: MapStyleOption = MapStyleOption.STEALTH,
+    val mapOrientation: MapOrientationMode = MapOrientationMode.AUTO,
+    val riderMarker: RiderMarkerStyle = RiderMarkerStyle.DELTA,
+    val overspeedLimitKmh: Int = 80,
+    val watchOverspeedVibe: Boolean = true,
+    val movingLockoutEnabled: Boolean = true,
+    val btAutoResumeEnabled: Boolean = true,
+    val navVoiceMuted: Boolean = false,
+    val obdSyncEnabled: Boolean = false,
+    val thermalChimeMode: ThermalChimeMode = ThermalChimeMode.DUAL,
+    val hydrationMins: Int = 90,
+    val musicBalancePct: Int = 25,
+    val ttsBalancePct: Int = 100,
+    val trafficOverlayEnabled: Boolean = false,
+    val smartMoodEnabled: Boolean = false,
+    val speedAdaptiveVolEnabled: Boolean = false,
+    val activeBikeId: Long = 1L,
+    val screenBrightness: Float = -1f // -1f = system default
+)
+
+enum class AlertSeverity { INFO, SUCCESS, WARNING, DANGER }
+
+data class CockpitAlert(
+    val id: Long = System.currentTimeMillis(),
+    val title: String,
+    val message: String,
+    val severity: AlertSeverity = AlertSeverity.INFO
+)

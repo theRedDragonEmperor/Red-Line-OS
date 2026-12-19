@@ -4,6 +4,10 @@
 
 ---
 
+> **Implementation Status:** Core Android implementation live in `app/src/main/java/com/redline/os/` (incl. `RedLineRepository`, `LibraryScreen`, `GpxParser`, `GpxExporter`, and `WatchCompanionBridge`).
+
+---
+
 ## 1. Module / Package Architecture (Clean + MVI)
 
 ```text

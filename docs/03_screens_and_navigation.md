@@ -1,6 +1,7 @@
 # 03 — Screen Flow, Navigation Graph & Safety Rules
 
-> **Goal:** Predictable, shallow navigation in a locked Landscape OS shell where every primary riding action is at most 1 tap away from the Cockpit HUD.
+> **Goal:** Predictable, shallow navigation in a locked Landscape OS shell where every primary riding action is at most 1 tap away from the Cockpit HUD.  
+> **Implementation Status:** Live in `app/src/main/java/com/redline/os/feature/` (`CockpitScreen.kt`, `PermissionWizardScreen.kt`, `RouteLauncherOverlay.kt`, `MapLibrePanel.kt`, `LibraryScreen.kt`, `GarageScreen.kt`, `OledMinimalHud.kt`, `MotoGpBootOverlay.kt`, `CrashSosOverlay.kt`, and `WatchCompanionBridge.kt`).
 
 ---
 

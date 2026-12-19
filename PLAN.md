@@ -1,6 +1,7 @@
 # RedLine OS — Master Plan
 
-> A distraction-free, glove-friendly **motorcycling cockpit OS** for handlebar-mounted Android phones (Kotlin + Jetpack Compose).
+> A distraction-free, glove-friendly **motorcycling cockpit OS** for handlebar-mounted Android phones (Kotlin + Jetpack Compose).  
+> **Build Status:** **Active Native Android Build** — All 5 phases implemented in `app/` (`compileSdk 35`, `minSdk 26`, `Gradle 8.9`, `JDK 17`) and running on device via Android Studio. Optional keys live strictly in git-ignored `local.properties` (`BuildConfig`).
 
 ## Locked Design & UX Decisions
 
