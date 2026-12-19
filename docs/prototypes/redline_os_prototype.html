@@ -199,14 +199,97 @@
     .anim-watch-boot-surge { animation: watchBootSurge 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
     .anim-watch-face-in { animation: watchFaceFadeIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
     .anim-watch-action-flare { animation: watchActionFlare 0.55s ease-in-out 2; }
+    @keyframes routeEnergyFlow {
+      0%   { stroke-dashoffset: 46; }
+      100% { stroke-dashoffset: 0; }
+    }
+    @keyframes routeHaloBreathe {
+      0%, 100% { opacity: 0.28; }
+      50%      { opacity: 0.58; }
+    }
+    @keyframes routeDrawIn {
+      0%   { stroke-dashoffset: 100; }
+      100% { stroke-dashoffset: 0; }
+    }
+    @keyframes routeTurnPulse {
+      0%, 100% { opacity: 0.22; stroke-width: 11; }
+      50%      { opacity: 0.72; stroke-width: 18; }
+    }
+    #active-route-layer { transition: opacity 420ms ease; }
+    #route-casing { stroke-opacity: 0; transition: stroke-opacity 300ms ease; }
+    .daylight #route-casing { stroke-opacity: 0.85; }
+    #bike-beam { opacity: 0.9; transition: opacity 300ms ease; pointer-events: none; }
+    .daylight #bike-beam { opacity: 0; }
+    #route-glow {
+      filter: drop-shadow(0 0 9px var(--route-glow-col, var(--rl-accent)));
+      animation: routeHaloBreathe 2.1s ease-in-out infinite;
+    }
+    #route-pulse {
+      animation: routeEnergyFlow var(--route-pulse-dur, 2.2s) linear infinite;
+      filter: drop-shadow(0 0 5px var(--route-glow-col, var(--rl-accent)));
+    }
+    #route-turn-glow.turn-active {
+      animation: routeTurnPulse 0.95s ease-in-out infinite;
+      filter: drop-shadow(0 0 10px var(--route-turn-col, #F59E0B));
+    }
+    .anim-route-draw {
+      stroke-dasharray: 100;
+      animation: routeDrawIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
     @media (min-width: 768px) {
       #screen-cockpit.cockpit-flipped #panel-map { order: 2; border-right-width: 0; border-left-width: 1px; }
       #screen-cockpit.cockpit-flipped #panel-media { order: 1; }
     }
+    /* Responsive Device Auto-Scaling */
+    :root { --rl-ui-scale: 1; --watch-scale: 1; }
+    #os-frame {
+      min-height: clamp(320px, calc(100dvh - 110px), 680px);
+      overflow-x: hidden;
+    }
+    #panel-map {
+      min-height: clamp(220px, calc(100dvh - 208px), 560px);
+    }
+    #watch-mirror {
+      transform: scale(var(--watch-scale, 1));
+      transform-origin: bottom right;
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease;
+    }
+    @media (max-width: 960px), (max-height: 520px) {
+      #os-taskbar { padding: 0.35rem 0.5rem; gap: 0.25rem; }
+      #os-taskbar .dock-btn { height: 2rem; padding-left: 0.45rem; padding-right: 0.45rem; font-size: 11px; }
+      #tb-route-stops button { height: 2rem; padding-left: 0.5rem; padding-right: 0.5rem; }
+      #sc-cam, #sc-phone, #sc-torch, #sc-settings { width: 2rem; height: 2rem; }
+      #art-box { width: 58px; height: 58px; }
+      #turn-banner { padding: 0.45rem 0.65rem; gap: 0.55rem; }
+      #hud-turn-dist { font-size: 1rem; }
+      #m-play { padding-top: 0.65rem; padding-bottom: 0.65rem; }
+    }
+    @media (min-width: 1400px) and (min-height: 760px) {
+      #os-frame { font-size: 1.04em; }
+    }
+    /* Always-Landscape Orientation Lock Overlay (Triggered on Portrait Viewports) */
+    @keyframes rotatePhoneHint {
+      0%, 20%   { transform: rotate(0deg); }
+      55%, 80%  { transform: rotate(-90deg); }
+      100%      { transform: rotate(0deg); }
+    }
+    .anim-rotate-hint { animation: rotatePhoneHint 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+    #portrait-lock-overlay { display: none; }
+    @media (orientation: portrait) and (max-width: 767px) {
+      #portrait-lock-overlay { display: flex !important; }
+    }
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-2 sm:p-4 m-0 select-none">
-  <div class="max-w-6xl mx-auto space-y-3">
+  <div id="portrait-lock-overlay" class="fixed inset-0 z-[90] bg-[#050608]/98 backdrop-blur-xl flex-col items-center justify-center text-center p-6 text-white">
+    <div class="w-16 h-16 rounded-2xl accent-bg/15 border-2 accent-border flex items-center justify-center mb-4">
+      <svg class="w-9 h-9 accent-text anim-rotate-hint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+    </div>
+    <div class="text-lg font-black tracking-wider uppercase">Rotate to Landscape</div>
+    <p class="mt-1.5 text-xs text-gray-400 max-w-[280px]">RedLine OS is locked to <strong class="text-white">Always-Landscape</strong> mode (<code class="text-[#FCA5A5]">sensorLandscape</code>) for safe 60/40 handlebar riding.</p>
+  </div>
+
+  <div id="app-shell" class="w-full max-w-[1440px] mx-auto space-y-2.5">
 
     <!-- TEST HARNESS BAR (For Simulating Real-World Riding & Hardware Events) -->
     <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs">
@@ -222,6 +305,9 @@
         <button id="sim-break" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer">💧 Break Alert</button>
         <button id="sim-toll" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer">🚧 Toll 2km</button>
         <button id="sim-tunnel" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer">🚇 Tunnel</button>
+        <button id="sim-hairpin" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer">↩ Hairpin</button>
+        <button id="sim-convoy" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer">👥 Convoy: OFF</button>
+        <button id="sim-tpms" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer">◎ TPMS: OK</button>
         <button id="sim-crash" class="px-2.5 py-1.5 rounded-lg bg-[#991B1B] text-white font-bold cursor-pointer">🚨 Crash SOS</button>
         <button id="btn-watch" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-medium cursor-pointer">⌚ Watch HUD</button>
         <button id="btn-boot" class="px-2.5 py-1.5 rounded-lg bg-[#E50914] text-white font-bold cursor-pointer">▶ Boot MotoGP</button>
@@ -258,34 +344,94 @@
               <!-- Interactive Pan & Zoom Map Canvas -->
               <div id="map-viewport" class="absolute inset-0 cursor-grab active:cursor-grabbing overflow-hidden touch-none">
                 <svg id="map-svg" class="w-full h-full pointer-events-none" viewBox="0 0 600 380" preserveAspectRatio="xMidYMid slice">
-                  <g id="map-camera" style="transform-origin: 300px 190px;">
+                  <g id="map-camera" style="transform-origin: 300px 190px; will-change: transform;">
                     <rect id="map-bg" x="-300" y="-300" width="1200" height="980" fill="#0B0C10" />
-                    <g id="map-topo" opacity="0" stroke="#22C55E" stroke-opacity="0.25" stroke-width="1.5" fill="none">
-                      <ellipse cx="140" cy="110" rx="110" ry="60" />
-                      <ellipse cx="140" cy="110" rx="75" ry="38" />
-                      <ellipse cx="480" cy="270" rx="130" ry="70" />
-                      <ellipse cx="480" cy="270" rx="85" ry="42" />
+                    <g id="map-topo" opacity="0" fill="none" style="transition: opacity 280ms ease;">
+                      <rect x="-300" y="-300" width="1200" height="980" fill="#0C1C14" />
+                      <ellipse cx="145" cy="115" rx="165" ry="96" fill="#132A1E" fill-opacity="0.55" stroke="#22C55E" stroke-opacity="0.45" stroke-width="1.6" />
+                      <ellipse cx="145" cy="115" rx="115" ry="64" fill="#193827" fill-opacity="0.55" stroke="#4ADE80" stroke-opacity="0.55" stroke-width="1.5" />
+                      <ellipse cx="145" cy="115" rx="68" ry="36" fill="#214A34" fill-opacity="0.6" stroke="#86EFAC" stroke-opacity="0.65" stroke-width="1.4" />
+                      <ellipse cx="475" cy="265" rx="175" ry="102" fill="#132A1E" fill-opacity="0.55" stroke="#22C55E" stroke-opacity="0.45" stroke-width="1.6" />
+                      <ellipse cx="475" cy="265" rx="120" ry="66" fill="#1A3B28" fill-opacity="0.55" stroke="#4ADE80" stroke-opacity="0.58" stroke-width="1.5" />
+                      <ellipse cx="475" cy="265" rx="70" ry="38" fill="#235036" fill-opacity="0.6" stroke="#86EFAC" stroke-opacity="0.7" stroke-width="1.4" />
+                      <path d="M-120 340 Q120 260 320 290 T720 140" stroke="#22C55E" stroke-opacity="0.32" stroke-width="1.4" stroke-dasharray="6 5" />
                     </g>
-                    <g id="map-sat" opacity="0">
-                      <rect x="-300" y="-300" width="1200" height="980" fill="#132A1E" fill-opacity="0.55" />
-                      <path d="M-100 190 Q180 140 360 220 T700 180" stroke="#1E3F2B" stroke-width="38" fill="none" />
+                    <g id="map-sat" opacity="0" style="transition: opacity 280ms ease;">
+                      <rect x="-300" y="-300" width="1200" height="980" fill="#12231B" />
+                      <rect x="-60" y="-40" width="190" height="140" rx="8" fill="#1B3626" fill-opacity="0.85" />
+                      <rect x="170" y="20" width="160" height="110" rx="8" fill="#243322" fill-opacity="0.8" />
+                      <rect x="360" y="-30" width="210" height="150" rx="8" fill="#1A3327" fill-opacity="0.85" />
+                      <rect x="-40" y="180" width="220" height="160" rx="8" fill="#203828" fill-opacity="0.82" />
+                      <rect x="340" y="205" width="240" height="155" rx="8" fill="#273623" fill-opacity="0.78" />
+                      <path d="M-120 205 Q170 135 350 225 T720 165" stroke="#1D4E6E" stroke-width="34" fill="none" stroke-linecap="round" />
+                      <path d="M-120 205 Q170 135 350 225 T720 165" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="16" fill="none" stroke-linecap="round" />
                     </g>
+                    <g id="map-day-tint" opacity="0" style="transition: opacity 280ms ease;">
+                      <rect x="365" y="15" width="175" height="105" rx="14" fill="#BBF7D0" fill-opacity="0.72" />
+                      <rect x="-25" y="210" width="155" height="120" rx="16" fill="#BBF7D0" fill-opacity="0.65" />
+                      <path d="M-120 205 Q170 135 350 225 T720 165" stroke="#93C5FD" stroke-opacity="0.55" stroke-width="26" fill="none" stroke-linecap="round" />
+                    </g>
+                    <!-- Live Open-Source Keyless Map Tiles (OSM/CARTO • OpenTopoMap • Esri Satellite; SVG layers above act as offline fallback) -->
+                    <g id="map-live-tiles" opacity="0.9"></g>
                     <path id="map-roads-minor" d="M-200 90 L800 135 M-200 250 L800 205 M140 -200 L95 580 M420 -200 L465 580 M220 -100 L570 430 M40 30 L560 350" stroke="#1C1E26" stroke-width="4" fill="none" />
                     <path id="map-roads-major" d="M-100 390 L285 175 L680 30" stroke="#282B36" stroke-width="7" fill="none" />
-                    <!-- Route Line -->
-                    <g id="active-route-layer">
-                      <path id="route-glow" d="M275 420 L290 215 L425 125 L620 45" stroke="#FF2A2A" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.32" />
-                      <path id="route-core" d="M275 420 L290 215 L425 125 L620 45" stroke="#FF2A2A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-                    <!-- Fuel POI Pin + Voice Memo Pins -->
-                      <g transform="translate(425, 125)">
+                    <!-- Route Line: Traveled Behind (No Glow) + Active Path Ahead (Animated Glow & Pulse) -->
+                    <g id="active-route-layer" style="opacity: 1;">
+                      <circle id="route-start-pin" cx="275" cy="420" r="5" fill="#38BDF8" stroke="#FFFFFF" stroke-width="1.8" />
+                      <path id="route-traveled" d="M275 420 L285.6 275" stroke="#4B5563" stroke-width="4.5" stroke-opacity="0.58" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+                      <path id="route-casing" d="M285.6 275 L290 215 L425 125 L620 45" stroke="#090B10" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+                      <path id="route-turn-glow" d="M286 245 L290 215 L350 175" stroke="#F59E0B" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0" />
+                      <path id="route-glow" pathLength="100" d="M285.6 275 L290 215 L425 125 L620 45" stroke="#FF2A2A" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.38" />
+                      <path id="route-core" pathLength="100" d="M285.6 275 L290 215 L425 125 L620 45" stroke="#FF2A2A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+                      <path id="route-pulse" d="M285.6 275 L290 215 L425 125 L620 45" stroke="#FFFFFF" stroke-width="2.6" stroke-dasharray="18 28" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.92" />
+                    <!-- Fuel POI Pin + Destination Pin -->
+                      <g id="route-fuel-pin" transform="translate(425, 125)">
                         <circle r="11" fill="#121217" stroke="#22C55E" stroke-width="2" />
                         <path d="M-4 4.5V-4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1v8.5M-2.5-1.8h2.5M1.5-1l2.2 1.8v3.2a.8.8 0 0 1-1.6 0" stroke="#22C55E" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
                       </g>
+                      <g id="route-dest-pin" transform="translate(620, 45)">
+                        <circle r="9" fill="#090B10" stroke="#FFFFFF" stroke-width="2.5" />
+                        <circle r="3.5" fill="#22C55E" />
+                      </g>
                     </g>
                     <g id="voice-memo-pins"></g>
-                    <!-- Rider Arrow -->
+                    <!-- Live Convoy Buddy Pins (Hidden until Convoy Mode ON) -->
+                    <g id="convoy-pins" class="hidden">
+                      <g transform="translate(362, 168)">
+                        <circle r="10" fill="#0F172A" stroke="#38BDF8" stroke-width="2.2" />
+                        <text x="0" y="3.5" text-anchor="middle" fill="#38BDF8" font-size="8.5" font-weight="900">A</text>
+                        <rect x="13" y="-8" width="58" height="16" rx="5" fill="#090B10" fill-opacity="0.88" stroke="#38BDF8" stroke-opacity="0.5" stroke-width="1" />
+                        <text x="42" y="3" text-anchor="middle" fill="#FFFFFF" font-size="8" font-weight="800">Arjun 0.6k</text>
+                      </g>
+                      <g id="convoy-buddy-2" transform="translate(230, 315)">
+                        <circle id="convoy-b2-ring" r="10" fill="#0F172A" stroke="#22C55E" stroke-width="2.2" />
+                        <text id="convoy-b2-txt" x="0" y="3.5" text-anchor="middle" fill="#22C55E" font-size="8.5" font-weight="900">K</text>
+                        <rect id="convoy-b2-bg" x="13" y="-8" width="60" height="16" rx="5" fill="#090B10" fill-opacity="0.88" stroke="#22C55E" stroke-opacity="0.5" stroke-width="1" />
+                        <text id="convoy-b2-lbl" x="43" y="3" text-anchor="middle" fill="#FFFFFF" font-size="8" font-weight="800">Kabir 1.1k</text>
+                      </g>
+                    </g>
+                    <!-- Rider Marker (Delta Arrow or Top-Down Sportbike + Night Headlight Beam) -->
                     <g id="bike-marker" transform="translate(285, 275) rotate(8)">
-                      <polygon points="0,-16 12,12 0,6 -12,12" fill="#FFFFFF" stroke="#FF2A2A" stroke-width="2.5" />
+                      <defs>
+                        <linearGradient id="bike-beam-grad" x1="0" y1="1" x2="0" y2="0">
+                          <stop id="bike-beam-stop" offset="0%" stop-color="#FF2A2A" stop-opacity="0.42" />
+                          <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0.14" />
+                          <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+                        </linearGradient>
+                      </defs>
+                      <path id="bike-beam" d="M0,-10 L-26,-68 Q0,-78 26,-68 Z" fill="url(#bike-beam-grad)" />
+                      <g id="marker-delta">
+                        <polygon points="0,-16 12,12 0,6 -12,12" fill="#FFFFFF" stroke="#FF2A2A" stroke-width="2.5" />
+                      </g>
+                      <g id="marker-sportbike" class="hidden">
+                        <rect x="-2.4" y="-17" width="4.8" height="9" rx="2.2" fill="#0F172A" stroke="#E2E8F0" stroke-width="0.9" />
+                        <rect x="-3" y="8" width="6" height="10" rx="2.4" fill="#0F172A" stroke="#E2E8F0" stroke-width="0.9" />
+                        <path d="M-9,-7 L9,-7" stroke="#E2E8F0" stroke-width="2.2" stroke-linecap="round" />
+                        <path class="bike-accent-fill" d="M0,-14 C5,-11 7,-4 6,4 L4,11 L-4,11 L-6,4 C-7,-4 -5,-11 0,-14 Z" fill="#FF2A2A" stroke="#FFFFFF" stroke-width="1.2" />
+                        <path d="M-3.5,-9 Q0,-12.5 3.5,-9 L2.5,-5 L-2.5,-5 Z" fill="#090B10" opacity="0.88" />
+                        <circle cx="0" cy="-0.5" r="3.4" fill="#FFFFFF" stroke="#090B10" stroke-width="1.1" />
+                        <rect x="-2.5" y="10.5" width="5" height="2" rx="1" fill="#FCA5A5" />
+                      </g>
                     </g>
                   </g>
                 </svg>
@@ -302,17 +448,23 @@
                 <span id="brightness-pct" class="text-[9px] font-extrabold tnum rl-muted leading-none">100%</span>
               </div>
 
-              <!-- Top Row: Next Turn + Speed Limit + Route Trigger -->
+              <!-- Top Row: Next Turn + Corner Preview Badge + Speed Limit + Route Trigger -->
               <div class="relative z-10 flex items-start justify-between gap-2 pl-2 pointer-events-none">
-                <div id="turn-banner" class="pointer-events-auto flex items-center gap-3 px-3.5 py-2.5 rounded-xl rl-card border backdrop-blur-sm shadow-sm">
-                  <div class="w-11 h-11 rounded-xl accent-bg flex items-center justify-center shrink-0">
-                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.75" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-                    </svg>
+                <div class="flex flex-col items-start gap-1.5">
+                  <div id="turn-banner" class="pointer-events-auto flex items-center gap-3 px-3.5 py-2.5 rounded-xl rl-card border backdrop-blur-sm shadow-sm">
+                    <div class="w-11 h-11 rounded-xl accent-bg flex items-center justify-center shrink-0">
+                      <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.75" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div id="hud-turn-dist" class="text-xl font-bold tnum leading-tight">350 m</div>
+                      <div id="hud-turn-street" class="text-xs rl-muted font-medium">Right onto NH-48 • Ghats</div>
+                    </div>
                   </div>
-                  <div>
-                    <div id="hud-turn-dist" class="text-xl font-bold tnum leading-tight">350 m</div>
-                    <div id="hud-turn-street" class="text-xs rl-muted font-medium">Right onto NH-48 • Ghats</div>
+                  <div id="corner-badge" class="hidden pointer-events-auto px-2.5 py-1 rounded-lg bg-[#090B10]/92 border border-[#F59E0B]/70 text-[#FBBF24] text-[10px] font-black tracking-wide tnum shadow-lg inline-flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V9a3 3 0 0 1 6 0v3"/><polyline points="12 9 15 12 18 9"/></svg>
+                    <span id="corner-badge-txt">R3 HAIRPIN • 30 km/h</span>
                   </div>
                 </div>
 
@@ -324,6 +476,10 @@
                   <div id="map-speed-sign" class="w-11 h-11 rounded-full bg-white text-black border-[3.5px] accent-border flex items-center justify-center font-black text-sm tnum shadow transition-all">
                     80
                   </div>
+                  <button id="north-up-badge" class="pointer-events-auto w-10 h-10 rounded-full rl-card border accent-border backdrop-blur-md shadow flex flex-col items-center justify-center leading-none select-none shrink-0 cursor-pointer hover:opacity-90 active:scale-95 transition" title="Tap to toggle AUTO (Heading-Up) / North-Up" aria-label="Map Orientation">
+                    <svg id="north-needle" class="w-2.5 h-2.5 accent-text -mb-0.5 transition-transform duration-700 ease-linear" style="will-change: transform;" viewBox="0 0 12 12" fill="currentColor"><polygon points="6,0 10.5,10.5 6,8 1.5,10.5"/></svg>
+                    <span id="north-badge-lbl" class="text-[7px] font-black tracking-tight accent-text">AUTO</span>
+                  </button>
                 </div>
               </div>
 
@@ -347,43 +503,68 @@
                   </div>
                 </div>
 
-                <!-- Bottom Map Strip: Tank + Sunset + Voice Memo + Zoom + Style + TTS + Recenter -->
-                <div class="flex flex-wrap items-center justify-between gap-1.5">
-                  <div class="pointer-events-auto flex items-center gap-1">
-                    <div class="px-2 py-1.5 rounded-xl rl-card border text-xs tnum shadow-sm inline-flex items-center gap-1" title="Estimated Tank Range">
-                      <svg class="w-3.5 h-3.5 text-[#16A34A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M14 10h2a2 2 0 0 1 2 2v5a2 2 0 0 0 4 0v-7l-3-3"/><path d="M6 10h5"/></svg>
-                      <span id="fuel-left" class="text-[#16A34A] font-bold">210 km</span>
+                <!-- Bottom Map Strip: 2 Unified Single-Row Glass Capsules (Zero Clip / Zero Overlap) -->
+                <div id="map-bottom-bar" class="flex items-center justify-between gap-1.5 min-w-0">
+                  <!-- Left Capsule: Telemetry + Quick Pins + Zoom -->
+                  <div id="map-cap-left" class="pointer-events-auto h-8 px-1 rounded-xl rl-card border backdrop-blur-md shadow-md inline-flex items-center gap-0.5 text-[11px] tnum shrink-0 whitespace-nowrap">
+                    <div class="h-6 px-1.5 rounded-lg inline-flex items-center gap-1" title="Estimated Tank Range">
+                      <svg class="w-3.5 h-3.5 text-[#16A34A] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M14 10h2a2 2 0 0 1 2 2v5a2 2 0 0 0 4 0v-7l-3-3"/><path d="M6 10h5"/></svg>
+                      <span id="fuel-left" class="text-[#16A34A] font-extrabold">210 km</span>
                     </div>
-                    <button id="btn-sunset" class="px-2 py-1.5 rounded-xl rl-card border text-xs tnum shadow-sm inline-flex items-center gap-1 font-semibold cursor-pointer" title="Offline Solar Daylight Countdown">
-                      <svg class="w-3.5 h-3.5 text-[#F59E0B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10V2m-7.07 8.93 1.41 1.41M2 18h20M19.07 10.93l-1.41 1.41M8 18a4 4 0 0 1 8 0"/></svg>
-                      <span class="text-[#F59E0B] font-bold">42m</span>
+                    <span class="h-4 w-px rl-border border-l"></span>
+                    <button id="btn-sunset" class="h-6 px-1.5 rounded-lg hover:bg-white/10 inline-flex items-center gap-1 font-bold cursor-pointer transition" title="Offline Solar Daylight Countdown">
+                      <svg class="w-3.5 h-3.5 text-[#F59E0B] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10V2m-7.07 8.93 1.41 1.41M2 18h20M19.07 10.93l-1.41 1.41M8 18a4 4 0 0 1 8 0"/></svg>
+                      <span class="text-[#F59E0B]">42m</span>
                     </button>
-                    <button id="btn-voice-memo" class="px-2 py-1.5 rounded-xl rl-card border text-xs shadow-sm font-bold cursor-pointer hover:opacity-85 inline-flex items-center gap-1" title="Drop Voice Memo Pin at GPS spot">
-                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
-                      <span>Pin</span>
+                    <span class="h-4 w-px rl-border border-l"></span>
+                    <button id="btn-voice-memo" class="h-6 w-6 rounded-lg hover:bg-white/10 font-bold cursor-pointer inline-flex items-center justify-center transition" title="Drop Voice Memo Pin at GPS spot">
+                      <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
                     </button>
-                    <button id="btn-hazard-pin" class="px-2 py-1.5 rounded-xl rl-card border text-xs shadow-sm font-bold cursor-pointer hover:opacity-85 text-[#EF4444] inline-flex items-center gap-1" title="Flag Pothole / Checkpost / Hazard on Map">
-                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
-                      <span>Hazard</span>
+                    <button id="btn-hazard-pin" class="h-6 w-6 rounded-lg hover:bg-[#EF4444]/15 font-bold cursor-pointer text-[#EF4444] inline-flex items-center justify-center transition" title="Flag Pothole / Checkpost / Hazard on Map">
+                      <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
                     </button>
-                    <div class="flex items-center rounded-xl rl-card border overflow-hidden shadow-sm">
-                      <button id="btn-zoom-in" class="px-2 py-1.5 text-xs font-bold hover:opacity-75 cursor-pointer border-r rl-border">+</button>
-                      <button id="btn-zoom-out" class="px-2 py-1.5 text-xs font-bold hover:opacity-75 cursor-pointer">−</button>
-                    </div>
+                    <span class="h-4 w-px rl-border border-l"></span>
+                    <button id="btn-zoom-in" class="w-6 h-6 rounded-lg hover:bg-white/10 font-black cursor-pointer inline-flex items-center justify-center transition" title="Zoom In">+</button>
+                    <button id="btn-zoom-out" class="w-6 h-6 rounded-lg hover:bg-white/10 font-black cursor-pointer inline-flex items-center justify-center transition" title="Zoom Out">−</button>
                   </div>
-                  <div class="pointer-events-auto flex items-center gap-1">
-                    <button id="btn-map-style" class="px-2.5 py-1.5 rounded-xl rl-card border text-xs font-semibold hover:opacity-85 cursor-pointer shadow-sm inline-flex items-center gap-1.5">
-                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>
-                      <span>Stealth</span>
+
+                  <!-- Right Capsule: Style + TTS + Recenter -->
+                  <div class="relative pointer-events-auto shrink-0">
+                    <!-- Mini Live Map Style Picker Popup -->
+                    <div id="map-style-popover" class="hidden absolute bottom-10 right-0 z-30 p-2 rounded-2xl rl-card border backdrop-blur-xl shadow-2xl grid grid-cols-2 gap-1.5 w-[184px]">
+                      <button data-ms="0" class="ms-pop-btn p-1.5 rounded-xl border border-white/15 bg-[#0B0C10] text-left cursor-pointer hover:opacity-95 transition flex flex-col gap-1 ring-2 accent-border">
+                        <span class="h-4 w-full rounded-md bg-gradient-to-br from-[#090B10] via-[#1F2430] to-[#333A4C] border border-white/10"></span>
+                        <span class="text-[10px] font-bold text-white leading-none">Stealth</span>
+                      </button>
+                      <button data-ms="1" class="ms-pop-btn p-1.5 rounded-xl border border-white/10 bg-[#0C1C14] text-left cursor-pointer hover:opacity-95 transition flex flex-col gap-1">
+                        <span class="h-4 w-full rounded-md bg-gradient-to-br from-[#0C1C14] via-[#193827] to-[#22C55E]/50 border border-[#22C55E]/30"></span>
+                        <span class="text-[10px] font-bold text-[#86EFAC] leading-none">Terrain</span>
+                      </button>
+                      <button data-ms="2" class="ms-pop-btn p-1.5 rounded-xl border border-white/10 bg-[#12231B] text-left cursor-pointer hover:opacity-95 transition flex flex-col gap-1">
+                        <span class="h-4 w-full rounded-md bg-gradient-to-br from-[#1B3626] via-[#1D4E6E] to-[#38BDF8]/50 border border-[#38BDF8]/30"></span>
+                        <span class="text-[10px] font-bold text-[#7DD3FC] leading-none">Satellite</span>
+                      </button>
+                      <button data-ms="3" class="ms-pop-btn p-1.5 rounded-xl border border-white/10 bg-[#EEF1F5] text-left cursor-pointer hover:opacity-95 transition flex flex-col gap-1">
+                        <span class="h-4 w-full rounded-md bg-gradient-to-br from-[#EEF1F5] via-[#BBF7D0] to-[#93C5FD] border border-slate-300"></span>
+                        <span class="text-[10px] font-bold text-slate-900 leading-none">Daylight</span>
+                      </button>
+                    </div>
+                  <div id="map-cap-right" class="h-8 px-1 rounded-xl rl-card border backdrop-blur-md shadow-md inline-flex items-center gap-0.5 text-[11px] shrink-0 whitespace-nowrap">
+                    <button id="btn-map-style" class="h-6 px-1.5 rounded-lg font-bold hover:bg-white/10 cursor-pointer inline-flex items-center gap-1 transition" title="Open Map Style Picker">
+                      <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>
+                      <span class="hidden lg:inline">Stealth</span>
                     </button>
-                    <button id="btn-tts-test" class="px-2.5 py-1.5 rounded-xl rl-card border text-xs font-semibold hover:opacity-85 cursor-pointer shadow-sm inline-flex items-center gap-1.5">
-                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-                      <span>TTS</span>
+                    <span class="h-4 w-px rl-border border-l"></span>
+                    <button id="btn-tts-test" class="h-6 px-1.5 rounded-lg font-bold hover:bg-white/10 cursor-pointer inline-flex items-center gap-1 transition" title="Test Helmet TTS Prompt">
+                      <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                      <span class="hidden lg:inline">TTS</span>
                     </button>
-                    <button id="btn-recenter" class="px-2.5 py-1.5 rounded-xl rl-card border text-xs font-semibold hover:opacity-85 cursor-pointer shadow-sm transition-all inline-flex items-center gap-1.5">
-                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+                    <span class="h-4 w-px rl-border border-l"></span>
+                    <button id="btn-recenter" class="h-6 px-2 rounded-lg font-bold hover:bg-white/10 cursor-pointer transition-all inline-flex items-center gap-1" title="Recenter Map &amp; Reset 1.0x Zoom">
+                      <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
                       <span>Recenter</span>
                     </button>
+                  </div>
                   </div>
                 </div>
               </div>
@@ -398,6 +579,7 @@
                   <span id="auto-src-label">AUTO • MOCHY</span>
                 </button>
                 <div class="flex items-center gap-1.5">
+                  <span id="mood-badge" class="px-1.5 py-0.5 rounded bg-white/10 text-white/75 font-bold text-[10px] tracking-wide">CITY</span>
                   <span id="wind-vol-badge" class="hidden px-1.5 py-0.5 rounded bg-[#F59E0B]/20 text-[#F59E0B] font-bold text-[10px]">+15% WIND</span>
                   <span id="stop-dip-badge" class="hidden px-1.5 py-0.5 rounded bg-[#38BDF8]/20 text-[#38BDF8] font-bold text-[10px]">-30% STOP DIP</span>
                   <span id="bt-status-label" class="text-[#16A34A] font-semibold inline-flex items-center gap-1">
@@ -526,7 +708,10 @@
                 <button id="tog-stop-dip" class="auto-tog w-full px-2.5 py-2 rounded-xl rl-elevated border flex justify-between font-semibold cursor-pointer">
                   <span>Traffic-Stop Dip (&lt;5 km/h)</span><span class="st text-[#16A34A]">ON</span>
                 </button>
-                <button class="auto-tog w-full px-2.5 py-2 rounded-xl rl-elevated border flex justify-between font-semibold cursor-pointer">
+                <button id="tog-smart-mood" class="auto-tog w-full px-2.5 py-1.5 rounded-xl rl-elevated border flex justify-between font-semibold cursor-pointer">
+                  <span>Smart Mood (&gt;70 km/h)</span><span class="st text-[#16A34A]">ON</span>
+                </button>
+                <button class="auto-tog w-full px-2.5 py-1.5 rounded-xl rl-elevated border flex justify-between font-semibold cursor-pointer">
                   <span>Riding Auto-Reply SMS</span><span class="st text-[#16A34A]">ON</span>
                 </button>
               </div>
@@ -549,37 +734,71 @@
                   <span id="bal-tts-val" class="w-8 text-right font-bold">100%</span>
                 </div>
               </div>
-              <div class="p-2 rounded-lg rl-elevated border rl-muted text-[11px] inline-flex items-center gap-1.5">
-                <strong class="text-[var(--rl-text)]">BT Shortcuts:</strong> 2× Next = Mute • Hold = Voice Pin
+              <!-- Handlebar Bluetooth Remote Button Mapping -->
+              <div id="bt-map-bar" class="p-2 rounded-lg rl-elevated border text-[10px] space-y-1">
+                <div class="font-bold uppercase tracking-wider rl-muted">Handlebar BT Remote Map</div>
+                <div class="grid grid-cols-3 gap-1">
+                  <button data-slot="single" class="bt-map-btn px-1.5 py-1 rounded rl-card border font-bold cursor-pointer truncate" title="Tap to remap single click">1× <span class="bt-act accent-text">Play/Pause</span></button>
+                  <button data-slot="double" class="bt-map-btn px-1.5 py-1 rounded rl-card border font-bold cursor-pointer truncate" title="Tap to remap double click">2× <span class="bt-act accent-text">Mute Nav</span></button>
+                  <button data-slot="hold" class="bt-map-btn px-1.5 py-1 rounded rl-card border font-bold cursor-pointer truncate" title="Tap to remap long hold">Hold <span class="bt-act accent-text">Hazard</span></button>
+                </div>
               </div>
             </div>
           </div>
 
           <!-- SCREEN 3: RIDES & GARAGE -->
-          <div id="screen-garage" class="hidden flex-1 p-4 grid grid-cols-1 md:grid-cols-10 gap-4 text-xs">
-            <div class="md:col-span-6 space-y-3">
-              <div class="flex items-center justify-between">
-                <h2 class="text-sm font-bold uppercase tracking-wider rl-muted">Ride Logs & Personal Stats</h2>
+          <div id="screen-garage" class="hidden flex-1 p-4 grid grid-cols-1 md:grid-cols-10 gap-3 text-xs">
+            <div class="md:col-span-6 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <div class="flex items-center gap-1 p-0.5 rounded-xl rl-elevated border" id="bike-switcher">
+                    <button data-bike="0" class="bike-tab px-2.5 py-1 rounded-lg accent-bg text-white font-bold cursor-pointer transition">Duke 390</button>
+                    <button data-bike="1" class="bike-tab px-2.5 py-1 rounded-lg rl-muted font-bold hover:opacity-80 cursor-pointer transition">Himalayan 450</button>
+                  </div>
+                  <div class="flex items-center gap-0.5 p-0.5 rounded-xl rl-elevated border text-[10px]">
+                    <button data-marker="delta" class="gar-marker-btn px-2 py-1 rounded-lg accent-bg text-white font-bold cursor-pointer transition" title="Tactical Delta Arrow">Arrow</button>
+                    <button data-marker="sportbike" class="gar-marker-btn px-2 py-1 rounded-lg rl-muted font-bold hover:opacity-80 cursor-pointer transition" title="Top-Down Sportbike Silhouette">Bike</button>
+                  </div>
+                </div>
                 <button id="btn-cal-lean" class="px-3 py-1.5 rounded-lg rl-elevated border accent-border accent-text font-bold cursor-pointer inline-flex items-center gap-1.5">
                   <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
                   <span>Calibrate Lean 0°</span>
                 </button>
               </div>
               <div class="grid grid-cols-3 gap-2 tnum">
-                <div class="p-3 rounded-xl rl-card border">
-                  <div class="rl-muted">THIS MONTH</div>
-                  <div id="stat-month-km" class="text-lg font-black mt-0.5">642.0 km</div>
+                <div class="p-2.5 rounded-xl rl-card border">
+                  <div class="rl-muted text-[10px]">THIS MONTH</div>
+                  <div id="stat-month-km" class="text-base font-black mt-0.5">642.0 km</div>
                 </div>
-                <div class="p-3 rounded-xl rl-card border">
-                  <div class="rl-muted">MAX LEAN</div>
-                  <div class="text-lg font-black accent-text mt-0.5">34° L</div>
+                <div class="p-2.5 rounded-xl rl-card border">
+                  <div class="rl-muted text-[10px]">MAX LEAN</div>
+                  <div id="stat-max-lean" class="text-base font-black accent-text mt-0.5">34° L</div>
                 </div>
-                <div class="p-3 rounded-xl rl-card border">
-                  <div class="rl-muted">BEST 0–60</div>
-                  <div class="text-lg font-black text-[#16A34A] mt-0.5">3.4 s</div>
+                <div class="p-2.5 rounded-xl rl-card border">
+                  <div class="rl-muted text-[10px]">BEST 0–60</div>
+                  <div id="stat-best-060" class="text-base font-black text-[#16A34A] mt-0.5">3.4 s</div>
                 </div>
               </div>
-              <div class="space-y-2">
+              <!-- Rider Badges & Personal Touring Milestones -->
+              <div id="rider-badges" class="grid grid-cols-4 gap-1.5 text-[10px] font-bold">
+                <div class="px-2 py-1.5 rounded-xl rl-card border flex items-center gap-1.5" title="Reached >30° lean on mountain passes">
+                  <svg class="w-3.5 h-3.5 text-[#F59E0B] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>
+                  <span class="truncate">Ghat Master</span>
+                </div>
+                <div class="px-2 py-1.5 rounded-xl rl-card border flex items-center gap-1.5" title="Logged 600+ km in a single month">
+                  <svg class="w-3.5 h-3.5 text-[#22C55E] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
+                  <span class="truncate">600km Club</span>
+                </div>
+                <div class="px-2 py-1.5 rounded-xl rl-card border flex items-center gap-1.5" title="Completed 90m hydration rides">
+                  <svg class="w-3.5 h-3.5 text-[#38BDF8] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+                  <span class="truncate">Iron 90m</span>
+                </div>
+                <div class="px-2 py-1.5 rounded-xl rl-card border flex items-center gap-1.5" title="Offline BRouter touring ride">
+                  <svg class="w-3.5 h-3.5 accent-text shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                  <span class="truncate">Zero-Net Pro</span>
+                </div>
+              </div>
+              <div class="space-y-1.5">
                 <div class="p-3 rounded-xl rl-card border flex items-center justify-between gap-2">
                   <div>
                     <div class="font-bold text-sm">Lavasa Ghats Morning Run</div>
@@ -663,86 +882,102 @@
             </div>
           </div>
 
-          <!-- BOTTOM: REDLINE OS 2-LAYER TASKBAR (Full-Width, Zero Scroll/Waste) -->
-          <div id="os-taskbar" class="px-3.5 py-2 rl-card border-t flex flex-col gap-2 text-xs tnum z-20">
-            <!-- Layer 1: Telemetry + System Status Strip -->
-            <div class="flex items-center justify-between gap-2 pb-1.5 border-b rl-border">
-              <div class="flex items-center gap-2.5 sm:gap-3">
-                <div class="flex items-baseline gap-1 px-1.5 py-0.5 rounded-lg transition-all cursor-pointer" id="speed-sim" title="Click to step speed (0 / 64 / 92 / 108 km/h)">
-                  <span id="tb-speed" class="text-lg font-black leading-none">0</span>
-                  <span class="text-[11px] font-bold accent-text">km/h</span>
-                  <span id="overspeed-tag" class="hidden ml-1 px-1 py-0.5 rounded bg-[#FF2A2A] text-white text-[9px] font-black animate-pulse">LIMIT</span>
+          <!-- BOTTOM: REDLINE OS 2-LAYER TASKBAR (Uniform Chips • 3-Zone Balanced Dock) -->
+          <div id="os-taskbar" class="px-3 py-2 rl-card border-t flex flex-col gap-1.5 text-xs tnum z-20">
+            <!-- Layer 1: Unified Telemetry Pill Strip -->
+            <div class="flex items-center justify-between gap-2 pb-1.5 border-b rl-border min-w-0">
+              <div class="flex items-center gap-1.5 overflow-x-auto min-w-0 flex-1">
+                <div class="h-7 px-2.5 rounded-lg rl-elevated border inline-flex items-baseline gap-1 transition-all cursor-pointer shrink-0 whitespace-nowrap" id="speed-sim" title="Click to step speed (0 / 64 / 92 / 108 km/h)">
+                  <span id="tb-speed" class="text-[15px] font-black leading-none self-center">0</span>
+                  <span class="text-[10px] font-extrabold accent-text self-center">km/h</span>
+                  <span id="overspeed-tag" class="hidden self-center ml-0.5 px-1 py-0.5 rounded bg-[#FF2A2A] text-white text-[9px] font-black leading-none animate-pulse">LIMIT</span>
                 </div>
-                <div class="h-3.5 w-px rl-border border-l"></div>
-                <div id="tb-dynamic-slot" class="cursor-pointer" title="Active Route shows ETA • Free Ride shows LEAN°">
-                  <span class="rl-muted">ETA</span> <strong class="ml-0.5 text-[#16A34A]">21:50</strong>
+                <div id="tb-dynamic-slot" class="h-7 px-2.5 rounded-lg rl-elevated border inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap" title="Active Route shows ETA • Free Ride shows LEAN°">
+                  <span class="text-[9px] font-bold tracking-wider uppercase rl-muted">ETA</span>
+                  <strong class="text-xs font-extrabold text-[#16A34A]">21:50</strong>
                 </div>
-                <div id="tb-left-wrap" class="flex items-center gap-2.5 sm:gap-3">
-                  <div class="h-3.5 w-px rl-border border-l"></div>
-                  <div><span class="rl-muted">LEFT</span> <strong id="tb-left" class="ml-0.5">18.4 km</strong></div>
+                <div id="tb-left-wrap" class="h-7 px-2.5 rounded-lg rl-elevated border inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+                  <span class="text-[9px] font-bold tracking-wider uppercase rl-muted">LEFT</span>
+                  <strong id="tb-left" class="text-xs font-extrabold">18.4 km</strong>
                 </div>
-                <div class="h-3.5 w-px rl-border border-l"></div>
-                <div><span class="rl-muted">COV</span> <strong id="tb-trip" class="ml-0.5">42.6 km</strong></div>
-                <div class="h-3.5 w-px rl-border border-l hidden md:block"></div>
-                <div class="hidden md:block"><span class="rl-muted">ALT</span> <strong class="ml-0.5">640 m</strong></div>
+                <div class="h-7 px-2.5 rounded-lg rl-elevated border inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+                  <span class="text-[9px] font-bold tracking-wider uppercase rl-muted">COV</span>
+                  <strong id="tb-trip" class="text-xs font-extrabold">42.6 km</strong>
+                </div>
+                <div class="h-7 px-2.5 rounded-lg rl-elevated border hidden md:inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+                  <span class="text-[9px] font-bold tracking-wider uppercase rl-muted">ALT</span>
+                  <strong class="text-xs font-extrabold">640 m</strong>
+                </div>
+                <button id="tb-tpms" class="h-7 px-2.5 rounded-lg rl-elevated border hidden lg:inline-flex items-center gap-1 font-bold text-[11px] text-[#16A34A] cursor-pointer shrink-0 whitespace-nowrap hover:opacity-85 transition" title="Optional BLE TPMS Sensor — click to test low PSI alert">
+                  <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+                  <span id="tb-tpms-txt">32/36 PSI</span>
+                </button>
+                <div id="tb-obd-wrap" class="hidden h-7 px-2.5 rounded-lg rl-elevated border items-center gap-1.5 font-extrabold text-[11px] shrink-0 whitespace-nowrap tnum" title="Optional OBD-II ELM327/BLE Bike Telemetry (Gear • RPM • Coolant)">
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#38BDF8] animate-pulse"></span>
+                  <span id="tb-obd-txt" class="text-[#38BDF8]">N • 1.2k • 84°C</span>
+                </div>
               </div>
-              <div class="flex items-center gap-2.5">
-                <span id="tb-signal-badge" class="text-[#16A34A] font-semibold hidden sm:inline-flex items-center gap-1">
+              <div class="h-7 px-2.5 rounded-lg rl-elevated border inline-flex items-center gap-2 shrink-0 whitespace-nowrap">
+                <span id="tb-signal-badge" class="text-[#16A34A] font-bold text-[11px] hidden sm:inline-flex items-center gap-1">
                   <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20v-12M22 20V4"/></svg>
                   <span>5G</span>
                 </span>
-                <span class="text-[#16A34A] font-semibold hidden sm:inline-flex items-center gap-1">
-                  <span class="w-2 h-2 rounded-full bg-[#16A34A]"></span><span>GPS</span>
+                <span class="text-[#16A34A] font-bold text-[11px] hidden sm:inline-flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#16A34A]"></span><span>GPS</span>
                 </span>
-                <span class="rl-muted font-semibold inline-flex items-center gap-1">
-                  <span>21:28</span><span>•</span>
+                <span class="h-3 w-px rl-border border-l hidden sm:block"></span>
+                <span class="rl-muted font-bold text-[11px] inline-flex items-center gap-1">
+                  <span>21:28</span>
                   <svg class="w-3.5 h-3.5 text-[#22C55E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2"/><rect x="4" y="9" width="10" height="6" rx="1" fill="currentColor" stroke="none"/></svg>
                   <span>84%</span>
                 </span>
               </div>
             </div>
 
-            <!-- Layer 2: Glove-Friendly OS Dock + Next Route Stops + Quick Shortcuts (Fits All Widths) -->
-            <div class="flex flex-wrap items-center justify-between gap-1.5">
-              <div class="grid grid-cols-3 gap-1.5 flex-1 min-w-[200px] max-w-[280px]">
-                <button data-tab="cockpit" class="dock-btn py-1.5 px-2 rounded-xl accent-bg text-white font-bold cursor-pointer inline-flex items-center justify-center gap-1.5">
+            <!-- Layer 2: Crisp 3-Zone Balanced Action Dock (Uniform h-9 Height) -->
+            <div class="flex items-center justify-between gap-1.5 min-w-0">
+              <div class="grid grid-cols-3 gap-1.5 flex-1 min-w-[180px] max-w-[270px]">
+                <button data-tab="cockpit" class="dock-btn h-9 px-2.5 rounded-xl accent-bg text-white font-bold cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition">
                   <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
                   <span>Nav</span>
                 </button>
-                <button data-tab="library" class="dock-btn py-1.5 px-2 rounded-xl rl-elevated border font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5">
+                <button data-tab="library" class="dock-btn h-9 px-2.5 rounded-xl rl-elevated border font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap hover:opacity-85 transition">
                   <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
                   <span>Library</span>
                 </button>
-                <button data-tab="garage" class="dock-btn py-1.5 px-2 rounded-xl rl-elevated border font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5">
+                <button data-tab="garage" class="dock-btn h-9 px-2.5 rounded-xl rl-elevated border font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap hover:opacity-85 transition">
                   <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
                   <span>Rides</span>
                 </button>
               </div>
 
-              <!-- Along-Route Next Fuel & Hotel Distances (Active Route Only) -->
-              <div id="tb-route-stops" class="flex items-center gap-1 shrink-0">
-                <button id="btn-next-fuel" class="px-2 py-1.5 rounded-xl rl-elevated border inline-flex items-center gap-1 font-semibold cursor-pointer hover:opacity-85" title="Next Petrol Pump along active route — tap to add stop">
-                  <svg class="w-3.5 h-3.5 text-[#22C55E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M14 10h2a2 2 0 0 1 2 2v5a2 2 0 0 0 4 0v-7l-3-3"/><path d="M6 10h5"/></svg>
-                  <strong id="tb-fuel-dist">4.2 km</strong>
+              <!-- Center: Along-Route Next Fuel & Hotel Pills -->
+              <div id="tb-route-stops" class="flex items-center justify-center gap-1.5 shrink-0">
+                <button id="btn-next-fuel" class="h-9 px-3 rounded-xl rl-elevated border inline-flex items-center gap-1.5 font-semibold cursor-pointer hover:opacity-85 whitespace-nowrap transition" title="Next Petrol Pump along active route — tap to add stop">
+                  <svg class="w-3.5 h-3.5 text-[#22C55E] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M14 10h2a2 2 0 0 1 2 2v5a2 2 0 0 0 4 0v-7l-3-3"/><path d="M6 10h5"/></svg>
+                  <span class="text-[9px] font-bold tracking-wider uppercase rl-muted hidden sm:inline">FUEL</span>
+                  <strong id="tb-fuel-dist" class="text-xs font-extrabold">4.2 km</strong>
                 </button>
-                <button id="btn-next-hotel" class="px-2 py-1.5 rounded-xl rl-elevated border inline-flex items-center gap-1 font-semibold cursor-pointer hover:opacity-85" title="Next Hotel / Dhaba along active route — tap to add stop">
-                  <svg class="w-3.5 h-3.5 text-[#F59E0B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
-                  <strong id="tb-hotel-dist">7.8 km</strong>
+                <button id="btn-next-hotel" class="h-9 px-3 rounded-xl rl-elevated border inline-flex items-center gap-1.5 font-semibold cursor-pointer hover:opacity-85 whitespace-nowrap transition" title="Next Hotel / Dhaba along active route — tap to add stop">
+                  <svg class="w-3.5 h-3.5 text-[#F59E0B] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+                  <span class="text-[9px] font-bold tracking-wider uppercase rl-muted hidden sm:inline">FOOD</span>
+                  <strong id="tb-hotel-dist" class="text-xs font-extrabold">7.8 km</strong>
                 </button>
               </div>
 
-              <div class="flex items-center gap-1 shrink-0">
-                <button id="sc-cam" class="p-2 rounded-xl rl-elevated border hover:opacity-80 cursor-pointer inline-flex items-center justify-center" title="Quick Camera">
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+              <!-- Right: Uniform Quick Shortcuts -->
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button id="sc-cam" class="w-9 h-9 rounded-xl rl-elevated border hover:opacity-80 cursor-pointer inline-flex items-center justify-center transition" title="Quick Camera">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
                 </button>
-                <button id="sc-phone" class="p-2 rounded-xl rl-elevated border hover:opacity-80 cursor-pointer inline-flex items-center justify-center" title="Quick Dialer">
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                <button id="sc-phone" class="w-9 h-9 rounded-xl rl-elevated border hover:opacity-80 cursor-pointer inline-flex items-center justify-center transition" title="Quick Dialer">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
                 </button>
-                <button id="sc-torch" class="p-2 rounded-xl rl-elevated border hover:opacity-80 cursor-pointer inline-flex items-center justify-center" title="Flashlight Toggle">
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                <button id="sc-torch" class="w-9 h-9 rounded-xl rl-elevated border hover:opacity-80 cursor-pointer inline-flex items-center justify-center transition" title="Flashlight Toggle">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                 </button>
-                <button id="sc-settings" class="p-2 rounded-xl rl-elevated border hover:opacity-80 cursor-pointer inline-flex items-center justify-center transition" title="RedLine OS Settings">
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                <button id="sc-settings" class="w-9 h-9 rounded-xl rl-elevated border hover:opacity-80 cursor-pointer inline-flex items-center justify-center transition" title="RedLine OS Settings">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                 </button>
               </div>
             </div>
@@ -761,6 +996,19 @@
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
             <div class="space-y-2.5">
+              <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl rl-elevated border">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#38BDF8] ring-2 ring-white/40 shrink-0"></span>
+                  <div class="min-w-0">
+                    <div class="text-[9px] font-bold tracking-wider uppercase rl-muted leading-none">START (FROM)</div>
+                    <div id="route-origin-label" class="font-bold truncate mt-0.5 tnum">Current GPS • 18.52°N, 73.86°E</div>
+                  </div>
+                </div>
+                <button id="btn-fetch-gps" class="px-2.5 py-1.5 rounded-lg accent-bg text-white text-[11px] font-black cursor-pointer inline-flex items-center gap-1 shrink-0 hover:opacity-90 active:scale-95 transition" title="Fetch Live Device GPS Location">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+                  <span id="btn-fetch-gps-txt">Fetch GPS</span>
+                </button>
+              </div>
               <div class="flex items-center gap-2 px-3 py-2.5 rounded-xl rl-card border">
                 <svg class="w-4 h-4 rl-muted shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                 <input id="route-search-input" type="text" value="Lavasa Ghats -> Tamhini" class="bg-transparent w-full outline-none font-semibold" />
@@ -831,6 +1079,7 @@
               <svg class="w-4 h-4 accent-text shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
               <span class="font-bold text-sm uppercase tracking-wider">RedLine OS Settings</span>
               <span class="px-2 py-0.5 rounded bg-white/10 text-[10px] font-bold accent-text hidden sm:inline">LIVE CONFIG</span>
+              <span id="set-scale-readout" class="px-2 py-0.5 rounded rl-elevated border text-[10px] font-bold tnum rl-muted hidden sm:inline">AUTO 100%</span>
             </div>
             <div class="flex items-center gap-1.5">
               <button id="btn-reset-settings" class="px-2.5 py-1 rounded-lg rl-elevated border text-xs font-semibold hover:opacity-85 cursor-pointer">Reset</button>
@@ -877,6 +1126,14 @@
                   <button data-lim="120" class="set-lim-btn px-2 py-1 rounded-lg rl-elevated border font-bold cursor-pointer">120</button>
                 </div>
               </div>
+
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold">Rider Marker</span>
+                <div class="flex items-center gap-1">
+                  <button data-marker="delta" class="set-marker-btn px-2 py-1 rounded-lg accent-bg text-white font-bold cursor-pointer">Delta Arrow</button>
+                  <button data-marker="sportbike" class="set-marker-btn px-2 py-1 rounded-lg rl-elevated border font-bold cursor-pointer">Sportbike</button>
+                </div>
+              </div>
             </div>
 
             <!-- Right Card: Watch Haptics, Map & Ride Timers -->
@@ -904,6 +1161,14 @@
                 <span class="sw-track w-9 h-5 rounded-full p-0.5 transition-colors flex items-center accent-bg"><span class="sw-thumb w-4 h-4 rounded-full bg-white shadow transition-transform translate-x-4"></span></span>
               </button>
 
+              <button id="set-tog-obd" role="switch" aria-checked="false" class="w-full px-2.5 py-1.5 rounded-xl rl-elevated border flex items-center justify-between cursor-pointer">
+                <span class="font-semibold inline-flex items-center gap-1.5">
+                  <span>OBD-II Bike Sync</span>
+                  <span id="set-obd-status" class="px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-bold rl-muted">OFF</span>
+                </span>
+                <span class="sw-track w-9 h-5 rounded-full p-0.5 transition-colors flex items-center bg-gray-600/60"><span class="sw-thumb w-4 h-4 rounded-full bg-white shadow transition-transform translate-x-0"></span></span>
+              </button>
+
               <div class="flex items-center justify-between gap-2 tnum">
                 <span class="font-semibold">Break Timer</span>
                 <div class="flex items-center gap-1">
@@ -920,6 +1185,16 @@
                   <button data-ms="1" class="set-ms-btn px-2 py-1 rounded-lg rl-elevated border font-bold cursor-pointer">Terrain</button>
                   <button data-ms="2" class="set-ms-btn px-2 py-1 rounded-lg rl-elevated border font-bold cursor-pointer">Sat</button>
                   <button data-ms="3" class="set-ms-btn px-2 py-1 rounded-lg rl-elevated border font-bold cursor-pointer">Day</button>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold">Thermal Chime</span>
+                <div class="flex items-center gap-1">
+                  <button data-tchime="dual" class="set-tchime-btn px-2 py-1 rounded-lg accent-bg text-white font-bold cursor-pointer">Dual</button>
+                  <button data-tchime="sonar" class="set-tchime-btn px-2 py-1 rounded-lg rl-elevated border font-bold cursor-pointer">Sonar</button>
+                  <button data-tchime="klaxon" class="set-tchime-btn px-2 py-1 rounded-lg rl-elevated border font-bold cursor-pointer">Klaxon</button>
+                  <button data-tchime="off" class="set-tchime-btn px-2 py-1 rounded-lg rl-elevated border font-bold cursor-pointer">Off</button>
                 </div>
               </div>
             </div>
@@ -948,6 +1223,7 @@
           <div class="text-right tnum">
             <div id="oled-speed" class="text-6xl font-black text-white leading-none">0</div>
             <div id="oled-badge" class="text-xs font-bold accent-text mt-1">km/h • OLED SAVER</div>
+            <div id="oled-obd" class="hidden text-xs font-extrabold text-[#38BDF8] mt-1">N • 1.2k RPM • 84°C</div>
           </div>
         </div>
 
@@ -1170,7 +1446,7 @@
                 </div>
                 <div class="p-1.5 rounded-lg bg-white/5 border border-white/10 flex justify-between">
                   <span class="text-gray-400">BIKE PLATE</span>
-                  <strong class="tnum">MH-12-RL-2026</strong>
+                  <strong id="sos-bike-plate" class="tnum">MH-12-RL-2026</strong>
                 </div>
               </div>
             </div>
@@ -1385,6 +1661,7 @@
     let hydrationMins = 90;
     let wasOverSpeed = false;
     let lastOverVibeAt = 0;
+    let lastOverChimeAt = 0;
     let watchUserClosed = false;
     let watchType = "wearos";
     let inTunnel = false;
@@ -1401,7 +1678,7 @@
     let audioCtx = null;
 
     // Map Pan/Zoom State
-    let mapPanX = 0, mapPanY = 0, mapScale = 1, isDragging = false, dragStartX = 0, dragStartY = 0, isFreeLook = false;
+    let mapPanX = 0, mapPanY = 0, mapScale = 1, followCamX = 0, followCamY = 0, bikeHeadingDeg = 0, mapOrientationMode = "auto", isDragging = false, dragStartX = 0, dragStartY = 0, isFreeLook = false;
     let freeLookTimeout = null;
 
     function classifyAlert(msg, explicitTone) {
@@ -1571,6 +1848,61 @@
       } catch (e) {}
     }
 
+    let helmetChimeMode = "pit"; // "pit" | "motogp"
+    let thermalChimeMode = "dual"; // "dual" | "sonar" | "klaxon" | "off"
+
+    function playHelmetChime(mode = helmetChimeMode) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === "suspended") {
+          const p = audioCtx.resume();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        }
+        const t0 = audioCtx.currentTime;
+        const scheduleTone = (freq, offset, dur, peakGain, type) => {
+          const o = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          o.type = type;
+          o.frequency.setValueAtTime(freq, t0 + offset);
+          g.gain.setValueAtTime(0.0008, t0 + offset);
+          g.gain.linearRampToValueAtTime(peakGain, t0 + offset + 0.007);
+          g.gain.exponentialRampToValueAtTime(0.0008, t0 + offset + dur);
+          o.connect(g).connect(audioCtx.destination);
+          o.start(t0 + offset);
+          o.stop(t0 + offset + dur + 0.01);
+        };
+        if (mode === "therm-dual") {
+          // Cockpit Thermal Warning Double Pulse (warm low-mid dual beep, ~220ms)
+          scheduleTone(523.25, 0.000, 0.095, 0.080, "triangle");
+          scheduleTone(440.00, 0.125, 0.095, 0.075, "triangle");
+        } else if (mode === "therm-sonar") {
+          // Subtle Cooling Sonar Ping (~190ms)
+          scheduleTone(698.46, 0.000, 0.185, 0.068, "sine");
+        } else if (mode === "therm-klaxon") {
+          // Urgent Heat Klaxon alternating two-tone (~225ms)
+          scheduleTone(880.00, 0.000, 0.065, 0.065, "sawtooth");
+          scheduleTone(659.25, 0.078, 0.065, 0.065, "sawtooth");
+          scheduleTone(880.00, 0.156, 0.065, 0.065, "sawtooth");
+        } else if (mode === "shift") {
+          // Racing Shift-Light Triple Ping (~164ms total, fast high-pitch overspeed alert)
+          scheduleTone(2093.0, 0.000, 0.042, 0.068, "triangle");
+          scheduleTone(2349.3, 0.056, 0.042, 0.068, "triangle");
+          scheduleTone(2637.0, 0.112, 0.052, 0.072, "triangle");
+        } else if (mode === "motogp") {
+          // MotoGP Race Comms Triple Chirp (~188ms total, subtle 0.065 peak)
+          scheduleTone(1244.5, 0.000, 0.052, 0.065, "triangle");
+          scheduleTone(1568.0, 0.068, 0.052, 0.065, "triangle");
+          scheduleTone(1975.5, 0.136, 0.052, 0.065, "triangle");
+        } else {
+          // Motorsport Pit-Radio Double Beep (~170ms total, subtle 0.075 peak)
+          scheduleTone(1046.5, 0.000, 0.065, 0.075, "triangle");
+          scheduleTone(1318.5, 0.095, 0.075, 0.075, "triangle");
+        }
+      } catch (e) {}
+    }
+
     function playTtsPrompt(text) {
       const toast = document.getElementById("hud-toast");
       let displayMsg;
@@ -1584,18 +1916,8 @@
       } else {
         displayMsg = "Helmet TTS (Music Ducked): " + text;
         tone = "accent";
-        try {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          if (AC) {
-            if (!audioCtx) audioCtx = new AC();
-            if (audioCtx.state === "suspended") audioCtx.resume();
-            const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-            o.type = "sine"; o.frequency.setValueAtTime(660, audioCtx.currentTime);
-            o.frequency.setValueAtTime(880, audioCtx.currentTime + 0.09);
-            g.gain.setValueAtTime(0.1, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
-            o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.28);
-          }
-        } catch (e) {}
+        const isUrgent = /hazard|hairpin|psi|sos|limit|overheat|low\b|crash|alert/i.test(text);
+        playHelmetChime(isUrgent ? "motogp" : helmetChimeMode);
       }
       triggerAlertPill(toast, displayMsg, 2500, tone);
     }
@@ -1651,11 +1973,16 @@
           btnWatch.className = "px-2.5 py-1.5 rounded-lg bg-[#991B1B] text-white border border-[#EF4444] font-bold animate-pulse cursor-pointer";
         }
         const nowMs = Date.now();
+        const splashActiveNow = !document.getElementById("splash-layer").classList.contains("hidden");
+        // Overspeed Racing Shift-Light Triple Ping with 4.5s cooldown gate (no spam)
+        if (!sosActive && !watchBooting && !splashActiveNow && (!wasOverSpeed || (nowMs - lastOverChimeAt >= 4500))) {
+          lastOverChimeAt = nowMs;
+          playHelmetChime("shift");
+        }
         if (!sosActive && !watchBooting && watchOverspeedVibe && (!wasOverSpeed || (nowMs - lastOverVibeAt > 3500)) && btConnected && typeof triggerWatchHaptic === "function") {
           lastOverVibeAt = nowMs;
           const wm = document.getElementById("watch-mirror");
-          const splashActive = !document.getElementById("splash-layer").classList.contains("hidden");
-          if (wm.classList.contains("hidden") && !watchUserClosed && !splashActive) {
+          if (wm.classList.contains("hidden") && !watchUserClosed && !splashActiveNow) {
             syncWatchMedia();
             wm.classList.remove("hidden", "anim-watch-in");
             void wm.offsetWidth;
@@ -1685,7 +2012,7 @@
         leftWrap.classList.remove("hidden");
         stopsWrap.classList.remove("hidden");
         const etaStr = computeEtaString();
-        dyn.innerHTML = `<span class="rl-muted">ETA</span> <strong class="ml-0.5 text-[#16A34A]">${etaStr}</strong>`;
+        dyn.innerHTML = `<span class="text-[9px] font-bold tracking-wider uppercase rl-muted">ETA</span> <strong class="text-xs font-extrabold text-[#16A34A]">${etaStr}</strong>`;
         if (!isOver && !sosActive) {
           document.getElementById("watch-footer").textContent = "ETA " + etaStr;
           document.getElementById("watch-footer").className = "text-[9px] font-bold text-[#22C55E] tnum mt-0.5";
@@ -1698,7 +2025,7 @@
         const dir = leanDeg === 0 ? "" : (leanDeg > 0 ? " R" : " L");
         const suffix = leanCalibrated && leanDeg === 0 ? " ✓" : dir;
         const leanStr = `${Math.abs(leanDeg).toFixed(0)}°${suffix}`;
-        dyn.innerHTML = `<span class="rl-muted">LEAN</span> <strong class="ml-0.5">${leanStr}</strong>`;
+        dyn.innerHTML = `<span class="text-[9px] font-bold tracking-wider uppercase rl-muted">LEAN</span> <strong class="text-xs font-extrabold">${leanStr}</strong>`;
         if (!isOver && !sosActive) {
           document.getElementById("watch-footer").textContent = "LEAN " + leanStr;
           document.getElementById("watch-footer").className = "text-[9px] font-bold text-[#38BDF8] tnum mt-0.5";
@@ -1713,11 +2040,39 @@
       document.getElementById("wind-vol-badge").classList.toggle("hidden", !(speedVolOn && speedKmh > 80));
       document.getElementById("stop-dip-badge").classList.toggle("hidden", !(stopDipOn && speedKmh < 5));
 
+      // Dynamic Route Glow Reactivity (Speed Pulse, Overspeed Red, Hairpin Amber)
+      if (typeof updateRouteGlowState === "function") updateRouteGlowState(spd, isOver);
+
+      // Optional OBD-II Bike Telemetry Sync (Gear • RPM • Coolant °C)
+      if (typeof updateObdUi === "function") updateObdUi(spd);
+
       // Moving Safety Lockout (>10 km/h)
       const locked = movingLockoutEnabled && speedKmh > 10;
       const inp = document.getElementById("route-search-input");
       inp.disabled = locked;
       document.getElementById("lockout-warn").classList.toggle("hidden", !locked);
+
+      // Smart Playlist Mood Switch (City <55 km/h vs Highway >70 km/h)
+      const moodBtn = document.getElementById("tog-smart-mood");
+      const moodOn = moodBtn && moodBtn.querySelector(".st").textContent === "ON";
+      const moodBadge = document.getElementById("mood-badge");
+      if (moodBadge) {
+        if (moodOn && speedKmh > 70 && currentMood !== "hwy") {
+          currentMood = "hwy";
+          moodBadge.textContent = "HWY >70";
+          moodBadge.className = "px-1.5 py-0.5 rounded bg-[#F59E0B]/20 text-[#F59E0B] font-bold text-[10px] tracking-wide";
+          if (typeof catalog !== "undefined") { idx = 2; updateMedia(); }
+          showToast("Smart Mood: Highway Mix (>70 km/h) active!", 1800, "warning");
+        } else if (moodOn && speedKmh < 55 && currentMood !== "city") {
+          currentMood = "city";
+          moodBadge.textContent = "CITY";
+          moodBadge.className = "px-1.5 py-0.5 rounded bg-white/10 text-white/75 font-bold text-[10px] tracking-wide";
+          if (typeof catalog !== "undefined") { idx = 0; updateMedia(); }
+        } else if (!moodOn) {
+          moodBadge.textContent = "MANUAL";
+          moodBadge.className = "px-1.5 py-0.5 rounded bg-white/5 text-white/45 font-bold text-[10px] tracking-wide";
+        }
+      }
     }
 
     // ---------- MAP PAN, ZOOM & RECENTER ----------
@@ -1725,15 +2080,40 @@
     const mapCamera = document.getElementById("map-camera");
     const recenterBtn = document.getElementById("btn-recenter");
 
-    function updateMapTransform(smooth = false) {
+    function updateMapTransform(smooth = false, followOnly = false) {
       isFreeLook = (mapPanX !== 0 || mapPanY !== 0 || Math.abs(mapScale - 1) > 0.01);
-      mapCamera.style.transition = smooth ? "transform 320ms cubic-bezier(0.22, 1, 0.36, 1)" : "none";
-      mapCamera.style.transform = `translate(${mapPanX}px, ${mapPanY}px) scale(${mapScale})`;
+      const tx = isFreeLook ? mapPanX : followCamX;
+      const ty = isFreeLook ? mapPanY : followCamY;
+      const camRot = (mapOrientationMode === "auto" && !isFreeLook) ? +(-bikeHeadingDeg).toFixed(1) : 0;
+      mapCamera.style.transition = followOnly
+        ? "transform 720ms linear"
+        : (smooth ? "transform 420ms cubic-bezier(0.22, 1, 0.36, 1)" : "none");
+      mapCamera.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${mapScale}) rotate(${camRot}deg)`;
+      const needle = document.getElementById("north-needle");
+      if (needle) needle.style.transform = `rotate(${camRot}deg)`;
       if (isFreeLook) {
         recenterBtn.classList.add("accent-bg", "text-white");
       } else {
         recenterBtn.classList.remove("accent-bg", "text-white");
       }
+    }
+
+    const northUpBadge = document.getElementById("north-up-badge");
+    if (northUpBadge) {
+      northUpBadge.addEventListener("click", () => {
+        mapOrientationMode = mapOrientationMode === "auto" ? "north" : "auto";
+        const isAuto = mapOrientationMode === "auto";
+        const lbl = document.getElementById("north-badge-lbl");
+        if (lbl) {
+          lbl.textContent = isAuto ? "AUTO" : "N";
+          lbl.className = isAuto
+            ? "text-[7px] font-black tracking-tight accent-text"
+            : "text-[9px] font-black tracking-tight";
+        }
+        northUpBadge.classList.toggle("accent-border", isAuto);
+        updateMapTransform(true, false);
+        showToast(isAuto ? "Compass AUTO: Heading-Up Active" : "Compass Locked: North-Up (0°)", 1600, "accent");
+      });
     }
 
     function scheduleAutoRecenter() {
@@ -1748,7 +2128,9 @@
     }
 
     mapViewport.addEventListener("pointerdown", (e) => {
-      isDragging = true; dragStartX = e.clientX - mapPanX; dragStartY = e.clientY - mapPanY;
+      const startPanX = isFreeLook ? mapPanX : followCamX;
+      const startPanY = isFreeLook ? mapPanY : followCamY;
+      isDragging = true; dragStartX = e.clientX - startPanX; dragStartY = e.clientY - startPanY;
       mapViewport.setPointerCapture(e.pointerId);
     });
     mapViewport.addEventListener("pointermove", (e) => {
@@ -1811,6 +2193,122 @@
     bEdge.addEventListener("pointerup", endBrightnessDrag);
     bEdge.addEventListener("pointercancel", endBrightnessDrag);
 
+    // ---------- LIVE MOVING RIDER ARROW + DESTINATION-AWARE DYNAMIC ROUTE SPLIT ----------
+    const routeCatalog = {
+      home: {
+        dist: 8.4, fuel: 3.1, hotel: 5.2,
+        pts: [{ x: 275, y: 420 }, { x: 265, y: 260 }, { x: 185, y: 165 }, { x: 105, y: 92 }]
+      },
+      work: {
+        dist: 16.8, fuel: 5.4, hotel: 8.6,
+        pts: [{ x: 275, y: 420 }, { x: 315, y: 275 }, { x: 430, y: 175 }, { x: 565, y: 88 }]
+      },
+      garage: {
+        dist: 5.6, fuel: 2.2, hotel: 3.8,
+        pts: [{ x: 275, y: 420 }, { x: 235, y: 295 }, { x: 325, y: 205 }, { x: 260, y: 102 }]
+      },
+      ghats: {
+        dist: 18.4, fuel: 4.2, hotel: 7.8,
+        pts: [{ x: 275, y: 420 }, { x: 290, y: 215 }, { x: 425, y: 125 }, { x: 585, y: 65 }]
+      }
+    };
+    let routePts = routeCatalog.ghats.pts.map(p => ({ ...p }));
+    let routeTotalKm = routeCatalog.ghats.dist;
+    let activeDestKey = "ghats";
+    let routeProgress = 0.25;
+
+    function selectRouteByDestination(destLabel) {
+      const s = String(destLabel || "").toLowerCase();
+      const key = s.includes("home") ? "home" : (s.includes("work") ? "work" : (s.includes("garage") ? "garage" : "ghats"));
+      activeDestKey = key;
+      const cfg = routeCatalog[key];
+      routePts = cfg.pts.map(p => ({ ...p }));
+      routePts[0] = { x: userOriginPt.x, y: userOriginPt.y };
+      const startPin = document.getElementById("route-start-pin");
+      if (startPin) { startPin.setAttribute("cx", routePts[0].x); startPin.setAttribute("cy", routePts[0].y); }
+      routeTotalKm = cfg.dist;
+      distLeftKm = cfg.dist;
+      nextFuelKm = cfg.fuel;
+      nextHotelKm = cfg.hotel;
+
+      // Move Fuel Pin to midpoint bend & Dest Pin to final destination
+      const fuelPin = document.getElementById("route-fuel-pin");
+      if (fuelPin) fuelPin.setAttribute("transform", `translate(${routePts[2].x}, ${routePts[2].y})`);
+      const destPin = document.getElementById("route-dest-pin");
+      const endPt = routePts[routePts.length - 1];
+      if (destPin) destPin.setAttribute("transform", `translate(${endPt.x}, ${endPt.y})`);
+
+      // Sync turn highlight segment around pts[1]
+      const tg = document.getElementById("route-turn-glow");
+      if (tg) {
+        const p0 = routePts[0], p1 = routePts[1], p2 = routePts[2];
+        const ax = +(p1.x + (p0.x - p1.x) * 0.18).toFixed(1);
+        const ay = +(p1.y + (p0.y - p1.y) * 0.18).toFixed(1);
+        const bx = +(p1.x + (p2.x - p1.x) * 0.35).toFixed(1);
+        const by = +(p1.y + (p2.y - p1.y) * 0.35).toFixed(1);
+        tg.setAttribute("d", `M${ax} ${ay} L${p1.x} ${p1.y} L${bx} ${by}`);
+      }
+      routeProgress = 0.04;
+      updateRouteProgress(routeProgress);
+    }
+    function updateRouteProgress(p = routeProgress) {
+      routeProgress = Math.max(0.02, Math.min(0.98, p));
+      const segs = [];
+      let totalLen = 0;
+      for (let i = 0; i < routePts.length - 1; i++) {
+        const dx = routePts[i + 1].x - routePts[i].x;
+        const dy = routePts[i + 1].y - routePts[i].y;
+        const len = Math.hypot(dx, dy);
+        segs.push({ a: routePts[i], b: routePts[i + 1], dx, dy, len });
+        totalLen += len;
+      }
+      let targetDist = routeProgress * totalLen;
+      let segIdx = 0, localT = 0;
+      for (let i = 0; i < segs.length; i++) {
+        if (targetDist <= segs[i].len || i === segs.length - 1) {
+          segIdx = i;
+          localT = Math.max(0, Math.min(1, targetDist / segs[i].len));
+          break;
+        }
+        targetDist -= segs[i].len;
+      }
+      const s = segs[segIdx];
+      const bx = +(s.a.x + s.dx * localT).toFixed(1);
+      const by = +(s.a.y + s.dy * localT).toFixed(1);
+      const headingDeg = +(Math.atan2(s.dy, s.dx) * (180 / Math.PI) + 90).toFixed(1);
+      bikeHeadingDeg = headingDeg;
+
+      const bike = document.getElementById("bike-marker");
+      if (bike) {
+        bike.style.willChange = "transform";
+        bike.style.transition = "transform 720ms linear";
+        bike.setAttribute("transform", `translate(${bx}, ${by}) rotate(${headingDeg})`);
+      }
+
+      // Smoothly pan the map camera along with the moving arrow (sub-pixel linear glide synced to 700ms ticks)
+      followCamX = +Math.max(-105, Math.min(105, (300 - bx) * 0.65)).toFixed(2);
+      followCamY = +Math.max(-75, Math.min(75, (190 - by) * 0.65)).toFixed(2);
+      if (!isFreeLook && !isDragging && typeof updateMapTransform === "function") {
+        updateMapTransform(true, true);
+      }
+
+      // Build traveled path (start -> bike) with NO glow
+      const travPts = routePts.slice(0, segIdx + 1).map(pt => `${pt.x} ${pt.y}`);
+      travPts.push(`${bx} ${by}`);
+      const dTraveled = "M" + travPts.join(" L");
+
+      // Build remaining active path (bike -> destination) with FULL neon glow & pulse
+      const aheadPts = [`${bx} ${by}`].concat(routePts.slice(segIdx + 1).map(pt => `${pt.x} ${pt.y}`));
+      const dAhead = "M" + aheadPts.join(" L");
+
+      const travEl = document.getElementById("route-traveled");
+      if (travEl) travEl.setAttribute("d", dTraveled);
+      ["route-casing", "route-glow", "route-core", "route-pulse"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.setAttribute("d", dAhead);
+      });
+    }
+
     // ---------- RIDE SIMULATOR ----------
     document.getElementById("sim-ride").addEventListener("click", (e) => {
       isSimRiding = !isSimRiding;
@@ -1827,6 +2325,9 @@
           const stepKm = (speedKmh / 3600) * 3; // sped up slightly for visible live testing
           tripKm += stepKm;
           monthKm += stepKm;
+          if (typeof bikeProfiles !== "undefined" && bikeProfiles[activeBikeIdx]) {
+            bikeProfiles[activeBikeIdx].monthKm = monthKm;
+          }
           leanDeg = Math.round(Math.sin(Date.now() / 1200) * 24);
           if (routeActive) {
             distLeftKm = Math.max(0, distLeftKm - stepKm);
@@ -1848,6 +2349,15 @@
             document.getElementById("hud-turn-dist").textContent = turnMeters + " m";
             document.getElementById("oled-turn").textContent = turnMeters + " m";
             document.getElementById("watch-turn").textContent = turnMeters + "m";
+            const frac = 1 - Math.max(0, Math.min(1, distLeftKm / Math.max(0.1, routeTotalKm)));
+            routeProgress = Math.max(routeProgress + 0.014, 0.08 + frac * 0.88);
+            if (routeProgress >= 0.96) routeProgress = 0.08;
+            updateRouteProgress(routeProgress);
+          } else {
+            // Free Ride: gentle forward drift along demo road
+            routeProgress += 0.015;
+            if (routeProgress >= 0.96) routeProgress = 0.06;
+            updateRouteProgress(routeProgress);
           }
           renderTelemetry();
         }, 700);
@@ -1926,6 +2436,7 @@
       if (isOverheated) {
         e.target.textContent = "❄ Cool Down";
         e.target.className = "px-2.5 py-1.5 rounded-lg bg-[#F59E0B] text-black font-bold cursor-pointer";
+        if (thermalChimeMode !== "off") playHelmetChime("therm-" + thermalChimeMode);
         showToast("🌡 Phone Overheating! Smoothly fading into OLED Thermal Saver...");
         thermalTimer = setTimeout(() => { if (isOverheated && !sosActive) setOledMode(true, true); }, 550);
       } else {
@@ -2115,7 +2626,12 @@
       document.documentElement.style.setProperty("--rl-accent", c);
       document.getElementById("route-glow").setAttribute("stroke", c);
       document.getElementById("route-core").setAttribute("stroke", c);
-      document.querySelector("#bike-marker polygon").setAttribute("stroke", c);
+      if (typeof updateRouteGlowState === "function") updateRouteGlowState();
+      const deltaPoly = document.querySelector("#marker-delta polygon");
+      if (deltaPoly) deltaPoly.setAttribute("stroke", c);
+      document.querySelectorAll("#marker-sportbike .bike-accent-fill").forEach(el => el.setAttribute("fill", c));
+      const beamStop = document.getElementById("bike-beam-stop");
+      if (beamStop) beamStop.setAttribute("stop-color", c);
       document.getElementById("brand-select").value = c;
       document.querySelectorAll(".set-swatch").forEach(s => {
         const active = s.dataset.accent === c;
@@ -2133,9 +2649,16 @@
       document.getElementById("btn-daynight").textContent = isDay ? "☀ Daylight: ON" : "☀ Daylight: OFF";
       document.getElementById("os-frame").classList.toggle("daylight", isDay);
       const st = mapStyles[mapStyleIdx];
-      document.getElementById("map-bg").setAttribute("fill", isDay ? "#E5E7EB" : st.bg);
+      document.getElementById("map-bg").setAttribute("fill", isDay ? "#EEF1F5" : st.bg);
       document.getElementById("map-roads-minor").setAttribute("stroke", isDay ? "#CBD5E1" : st.minor);
-      document.getElementById("map-roads-major").setAttribute("stroke", isDay ? "#94A3B8" : st.major);
+      document.getElementById("map-roads-major").setAttribute("stroke", isDay ? "#64748B" : st.major);
+      const dayTint = document.getElementById("map-day-tint");
+      if (dayTint) dayTint.setAttribute("opacity", isDay ? "1" : (st.day || "0"));
+      document.getElementById("map-topo").setAttribute("opacity", isDay ? "0" : st.topo);
+      document.getElementById("map-sat").setAttribute("opacity", isDay ? "0" : st.sat);
+      const casing = document.getElementById("route-casing");
+      if (casing) casing.setAttribute("stroke", isDay ? "#0F172A" : (st.casing || "#090B10"));
+      if (typeof loadLiveMapTiles === "function") loadLiveMapTiles(isDay ? 3 : mapStyleIdx);
       setSwitchVisual(document.getElementById("set-tog-daylight"), isDay);
     }
 
@@ -2149,17 +2672,27 @@
     function applyMapStyle(idxVal) {
       mapStyleIdx = idxVal % mapStyles.length;
       const s = mapStyles[mapStyleIdx];
-      document.getElementById("btn-map-style").innerHTML = `${s.ico}<span>${s.label}</span>`;
+      document.getElementById("btn-map-style").innerHTML = `${s.ico}<span class="hidden lg:inline">${s.label}</span>`;
       document.getElementById("map-bg").setAttribute("fill", s.bg);
       document.getElementById("map-roads-minor").setAttribute("stroke", s.minor);
       document.getElementById("map-roads-major").setAttribute("stroke", s.major);
       document.getElementById("map-topo").setAttribute("opacity", s.topo);
       document.getElementById("map-sat").setAttribute("opacity", s.sat);
+      const dayTint = document.getElementById("map-day-tint");
+      if (dayTint) dayTint.setAttribute("opacity", s.day || "0");
+      const casing = document.getElementById("route-casing");
+      if (casing) casing.setAttribute("stroke", s.casing || "#090B10");
+      if (typeof loadLiveMapTiles === "function") loadLiveMapTiles(mapStyleIdx);
       document.querySelectorAll(".set-ms-btn").forEach(b => {
         const active = parseInt(b.dataset.ms, 10) === mapStyleIdx;
         b.className = active
           ? "set-ms-btn px-2 py-1 rounded-lg accent-bg text-white font-bold cursor-pointer"
           : "set-ms-btn px-2 py-1 rounded-lg rl-elevated border font-bold cursor-pointer";
+      });
+      document.querySelectorAll(".ms-pop-btn").forEach(b => {
+        const active = parseInt(b.dataset.ms, 10) === mapStyleIdx;
+        b.classList.toggle("ring-2", active);
+        b.classList.toggle("accent-border", active);
       });
     }
 
@@ -2169,13 +2702,31 @@
 
     // ---------- MAP STYLE SWITCHER (Crisp SVG Icons) ----------
     const mapStyles = [
-      { label: "Stealth", bg: "#0B0C10", minor: "#1C1E26", major: "#282B36", topo: "0", sat: "0", ico: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>` },
-      { label: "Terrain", bg: "#0E1411", minor: "#1F2E26", major: "#2E4539", topo: "1", sat: "0", ico: `<svg class="w-3.5 h-3.5 text-[#22C55E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>` },
-      { label: "Satellite", bg: "#091510", minor: "#334155", major: "#CBD5E1", topo: "0", sat: "1", ico: `<svg class="w-3.5 h-3.5 text-[#38BDF8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>` },
-      { label: "Daylight", bg: "#E5E7EB", minor: "#CBD5E1", major: "#94A3B8", topo: "0", sat: "0", ico: `<svg class="w-3.5 h-3.5 text-[#F59E0B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2"/></svg>` }
+      { label: "Stealth", bg: "#090B10", minor: "#1F2430", major: "#333A4C", topo: "0", sat: "0", day: "0", casing: "#090B10", ico: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>` },
+      { label: "Terrain", bg: "#0C1C14", minor: "#264736", major: "#3F7356", topo: "1", sat: "0", day: "0", casing: "#07140E", ico: `<svg class="w-3.5 h-3.5 text-[#22C55E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>` },
+      { label: "Satellite", bg: "#12231B", minor: "#64748B", major: "#F1F5F9", topo: "0", sat: "1", day: "0", casing: "#0B1720", ico: `<svg class="w-3.5 h-3.5 text-[#38BDF8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>` },
+      { label: "Daylight", bg: "#EEF1F5", minor: "#CBD5E1", major: "#64748B", topo: "0", sat: "0", day: "1", casing: "#0F172A", ico: `<svg class="w-3.5 h-3.5 text-[#F59E0B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2"/></svg>` }
     ];
     let mapStyleIdx = 0;
-    document.getElementById("btn-map-style").addEventListener("click", () => applyMapStyle(mapStyleIdx + 1));
+    const mapStylePop = document.getElementById("map-style-popover");
+    const btnMapStyle = document.getElementById("btn-map-style");
+    btnMapStyle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (mapStylePop) mapStylePop.classList.toggle("hidden");
+    });
+    document.querySelectorAll(".ms-pop-btn").forEach(b => {
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        applyMapStyle(parseInt(b.dataset.ms, 10));
+        if (mapStylePop) mapStylePop.classList.add("hidden");
+        showToast(`Map Style: ${mapStyles[mapStyleIdx].label}`, 1300, "accent");
+      });
+    });
+    document.addEventListener("click", (e) => {
+      if (mapStylePop && !mapStylePop.classList.contains("hidden") && !mapStylePop.contains(e.target) && !btnMapStyle.contains(e.target)) {
+        mapStylePop.classList.add("hidden");
+      }
+    });
 
     // ---------- AUTO-DETECT MEDIA DECK, SEEK, SHUFFLE/REPEAT & QUEUE ----------
     const catalog = [
@@ -2403,8 +2954,8 @@
         closeSubOverlays();
         Object.values(screens).forEach(s => s.classList.add("hidden"));
         screens[btn.dataset.tab].classList.remove("hidden");
-        document.querySelectorAll(".dock-btn").forEach(b => b.className = "dock-btn py-1.5 px-2 rounded-xl rl-elevated border font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5");
-        btn.className = "dock-btn py-1.5 px-2 rounded-xl accent-bg text-white font-bold cursor-pointer inline-flex items-center justify-center gap-1.5";
+        document.querySelectorAll(".dock-btn").forEach(b => b.className = "dock-btn h-9 px-2.5 rounded-xl rl-elevated border font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap hover:opacity-85 transition");
+        btn.className = "dock-btn h-9 px-2.5 rounded-xl accent-bg text-white font-bold cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition";
       });
     });
 
@@ -2479,6 +3030,26 @@
         showToast(`Hydration Reminder: Every ${hydrationMins}m`, 1500, "cyan");
       });
     });
+    function applyThermalChime(mode, preview = false) {
+      thermalChimeMode = ["dual", "sonar", "klaxon", "off"].includes(mode) ? mode : "dual";
+      document.querySelectorAll(".set-tchime-btn").forEach(b => {
+        const active = b.dataset.tchime === thermalChimeMode;
+        b.className = active
+          ? "set-tchime-btn px-2 py-1 rounded-lg accent-bg text-white font-bold cursor-pointer"
+          : "set-tchime-btn px-2 py-1 rounded-lg rl-elevated border font-bold cursor-pointer";
+      });
+      if (preview && thermalChimeMode !== "off") {
+        playHelmetChime("therm-" + thermalChimeMode);
+      }
+    }
+    document.querySelectorAll(".set-tchime-btn").forEach(b => {
+      b.addEventListener("click", () => {
+        applyThermalChime(b.dataset.tchime, true);
+        const labels = { dual: "Dual Pulse", sonar: "Cooling Sonar", klaxon: "Heat Klaxon", off: "Off (Visual Only)" };
+        showToast(`Thermal Chime: ${labels[thermalChimeMode]}`, 1500, thermalChimeMode === "off" ? "warning" : "accent");
+      });
+    });
+
     document.querySelectorAll(".set-ms-btn").forEach(b => {
       b.addEventListener("click", () => applyMapStyle(parseInt(b.dataset.ms, 10)));
     });
@@ -2494,6 +3065,9 @@
       btAutoResumeEnabled = true; setSwitchVisual(document.getElementById("set-tog-autoresume"), true);
       setWatchPlatform("wearos");
       setNavVoiceState(false);
+      if (typeof setObdEnabled === "function") setObdEnabled(false, true);
+      if (typeof applyRiderMarker === "function") applyRiderMarker("delta", true);
+      if (typeof applyThermalChime === "function") applyThermalChime("dual", false);
       showToast("RedLine OS Settings reset to defaults!", 1800, "success");
     });
     document.getElementById("set-btn-boot").addEventListener("click", () => { setSettingsOpen(false); triggerBoot(true); });
@@ -2514,21 +3088,66 @@
       });
     });
 
+    let routeFadeTimer = null;
+    function updateRouteGlowState(spd = speedKmh, isOver = spd > overspeedLimitKmh) {
+      const layer = document.getElementById("active-route-layer");
+      const glow = document.getElementById("route-glow");
+      const core = document.getElementById("route-core");
+      const turnGlow = document.getElementById("route-turn-glow");
+      if (!layer || !glow || !core) return;
+      const accent = getComputedStyle(document.documentElement).getPropertyValue("--rl-accent").trim() || "#FF2A2A";
+      const hasCorner = (typeof cornerIdx !== "undefined" && cornerIdx > 0) || (routeActive && turnMeters < 180);
+      const activeCol = isOver ? "#EF4444" : (hasCorner ? "#F59E0B" : accent);
+      const dur = isOver ? "0.55s" : (spd > 70 ? "0.78s" : (spd > 20 ? "1.35s" : "2.4s"));
+
+      document.documentElement.style.setProperty("--route-glow-col", activeCol);
+      document.documentElement.style.setProperty("--route-pulse-dur", dur);
+      glow.setAttribute("stroke", activeCol);
+      core.setAttribute("stroke", activeCol);
+      if (turnGlow) {
+        const turnCol = isOver ? "#EF4444" : "#F59E0B";
+        document.documentElement.style.setProperty("--route-turn-col", turnCol);
+        turnGlow.setAttribute("stroke", turnCol);
+        turnGlow.classList.toggle("turn-active", Boolean(routeActive && hasCorner));
+      }
+    }
+
+    function playRouteDrawIn() {
+      const core = document.getElementById("route-core");
+      const glow = document.getElementById("route-glow");
+      const layer = document.getElementById("active-route-layer");
+      clearTimeout(routeFadeTimer);
+      layer.classList.remove("hidden");
+      void layer.offsetWidth;
+      layer.style.opacity = "1";
+      [core, glow].forEach(p => {
+        if (!p) return;
+        p.classList.remove("anim-route-draw");
+        void p.offsetWidth;
+        p.classList.add("anim-route-draw");
+      });
+    }
+
     document.getElementById("btn-start-ride").addEventListener("click", () => {
       routeActive = true;
-      if (distLeftKm <= 0.1) { distLeftKm = 18.4; nextFuelKm = 4.2; nextHotelKm = 7.8; }
-      document.getElementById("active-route-layer").classList.remove("hidden");
-      document.getElementById("turn-banner").classList.remove("opacity-40");
       const dest = document.getElementById("route-search-input").value.trim() || "Tamhini Ghat Loop";
+      selectRouteByDestination(dest);
+      playRouteDrawIn();
+      document.getElementById("turn-banner").classList.remove("opacity-40");
       document.getElementById("hud-turn-street").textContent = dest;
       document.getElementById("modal-route").classList.add("hidden");
       renderTelemetry();
-      showToast("🗺 Route Active — Taskbar switched to ETA");
+      showToast(`🗺 Started from ${userOriginName} → ${dest}`);
     });
 
     document.getElementById("btn-clear-route").addEventListener("click", () => {
       routeActive = false;
-      document.getElementById("active-route-layer").classList.add("hidden");
+      cornerIdx = 0;
+      document.getElementById("corner-badge").classList.add("hidden");
+      const layer = document.getElementById("active-route-layer");
+      layer.style.opacity = "0";
+      clearTimeout(routeFadeTimer);
+      routeFadeTimer = setTimeout(() => { if (!routeActive) layer.classList.add("hidden"); }, 420);
       document.getElementById("hud-turn-dist").textContent = "Free Ride";
       document.getElementById("hud-turn-street").textContent = "Recording GPS + Lean°";
       document.getElementById("modal-route").classList.add("hidden");
@@ -2566,10 +3185,14 @@
       showToast("⌖ IMU Calibrated to 0.0° Upright!");
     });
     document.getElementById("btn-log-chain").addEventListener("click", () => {
+      if (typeof bikeProfiles !== "undefined" && bikeProfiles[activeBikeIdx]) {
+        bikeProfiles[activeBikeIdx].chainDone = 0;
+      }
       document.getElementById("chain-label").textContent = "0 / 500 km ✓";
       document.getElementById("chain-label").className = "text-[#16A34A] font-bold";
       document.getElementById("chain-bar").style.width = "0%";
-      showToast("⛓ Chain Lube logged at 14,280 km!");
+      const bName = typeof bikeProfiles !== "undefined" ? bikeProfiles[activeBikeIdx].name : "Bike";
+      showToast(`⛓ Chain Lube logged for ${bName}!`);
     });
     document.querySelectorAll(".gpx-export").forEach(b => b.addEventListener("click", () => showToast("📤 Exported .GPX to /gpx/recorded/")));
     document.getElementById("btn-backup").addEventListener("click", () => showToast("☁ Created RedLine_Backup.zip!"));
@@ -2667,6 +3290,10 @@
     document.getElementById("btn-log-fuel").addEventListener("click", () => {
       avgKml = +(avgKml + (Math.random() * 1.4 - 0.5)).toFixed(1);
       tankRangeKm = Math.round(avgKml * 8.5);
+      if (typeof bikeProfiles !== "undefined" && bikeProfiles[activeBikeIdx]) {
+        bikeProfiles[activeBikeIdx].kml = avgKml;
+        bikeProfiles[activeBikeIdx].range = tankRangeKm;
+      }
       document.getElementById("garage-kml").textContent = avgKml + " km/L";
       document.getElementById("garage-range").textContent = tankRangeKm + " km";
       document.getElementById("fuel-left").textContent = tankRangeKm + " km";
@@ -3364,6 +3991,319 @@
     document.getElementById("btn-do-share").addEventListener("click", () => {
       document.getElementById("overlay-share").classList.add("hidden");
       showToast("📤 Ride Summary Card ready to share!");
+    });
+
+    // 9. New Touring, Hardware & Garage Features (Corner Preview, Convoy, TPMS, BT Map, Smart Mood, Multi-Bike)
+    let currentMood = "city";
+    const bikeProfiles = [
+      { name: "Duke 390", plate: "MH-12-RL-2026", monthKm: 642.0, maxLean: "34° L", best060: "3.4 s", kml: 31.4, range: 210, chainDone: 420, chainMax: 500, tpmsF: 32, tpmsR: 36 },
+      { name: "Himalayan 450", plate: "MH-12-HM-4500", monthKm: 1180.4, maxLean: "28° R", best060: "4.9 s", kml: 28.5, range: 385, chainDone: 190, chainMax: 500, tpmsF: 32, tpmsR: 32 }
+    ];
+    let activeBikeIdx = 0;
+    let tpmsLow = false;
+
+    function updateTpmsUi() {
+      const b = bikeProfiles[activeBikeIdx];
+      const f = b.tpmsF;
+      const r = tpmsLow ? 24 : b.tpmsR;
+      const pill = document.getElementById("tb-tpms");
+      const txt = document.getElementById("tb-tpms-txt");
+      const simBtn = document.getElementById("sim-tpms");
+      txt.textContent = tpmsLow ? `${f}/${r} LOW!` : `${f}/${r} PSI`;
+      pill.className = tpmsLow
+        ? "h-7 px-2.5 rounded-lg bg-[#EF4444]/15 border border-[#EF4444]/60 hidden lg:inline-flex items-center gap-1 font-black text-[11px] text-[#EF4444] animate-pulse cursor-pointer shrink-0 whitespace-nowrap hover:opacity-85 transition"
+        : "h-7 px-2.5 rounded-lg rl-elevated border hidden lg:inline-flex items-center gap-1 font-bold text-[11px] text-[#16A34A] cursor-pointer shrink-0 whitespace-nowrap hover:opacity-85 transition";
+      simBtn.textContent = tpmsLow ? "◎ TPMS: LOW!" : "◎ TPMS: OK";
+    }
+
+    function applyBikeProfile(i) {
+      activeBikeIdx = i % bikeProfiles.length;
+      const b = bikeProfiles[activeBikeIdx];
+      monthKm = b.monthKm;
+      avgKml = b.kml;
+      tankRangeKm = b.range;
+      document.getElementById("stat-month-km").textContent = b.monthKm.toFixed(1) + " km";
+      document.getElementById("stat-max-lean").textContent = b.maxLean;
+      document.getElementById("stat-best-060").textContent = b.best060;
+      document.getElementById("garage-kml").textContent = b.kml.toFixed(1) + " km/L";
+      document.getElementById("garage-range").textContent = b.range + " km";
+      document.getElementById("fuel-left").textContent = b.range + " km";
+      document.getElementById("chain-label").textContent = `${b.chainDone} / ${b.chainMax} km`;
+      document.getElementById("chain-label").className = b.chainDone / b.chainMax > 0.75 ? "text-[#D97706] font-bold" : "text-[#16A34A] font-bold";
+      document.getElementById("chain-bar").style.width = Math.round((b.chainDone / b.chainMax) * 100) + "%";
+      document.getElementById("sos-bike-plate").textContent = b.plate;
+      document.querySelectorAll(".bike-tab").forEach(btn => {
+        const active = parseInt(btn.dataset.bike, 10) === activeBikeIdx;
+        btn.className = active
+          ? "bike-tab px-2.5 py-1 rounded-lg accent-bg text-white font-bold cursor-pointer transition"
+          : "bike-tab px-2.5 py-1 rounded-lg rl-muted font-bold hover:opacity-80 cursor-pointer transition";
+      });
+      updateTpmsUi();
+      if (typeof syncWatchMedia === "function") syncWatchMedia();
+    }
+    document.querySelectorAll(".bike-tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        applyBikeProfile(parseInt(btn.dataset.bike, 10));
+        showToast(`Switched Garage Profile: ${bikeProfiles[activeBikeIdx].name}`, 1800, "success");
+      });
+    });
+
+    function toggleTpmsAlert() {
+      tpmsLow = !tpmsLow;
+      updateTpmsUi();
+      showToast(tpmsLow ? "TPMS Alert: Rear Tire Pressure LOW (24 PSI)!" : "TPMS Restored: Tire Pressure Normal!", 2400, tpmsLow ? "danger" : "success");
+    }
+    document.getElementById("sim-tpms").addEventListener("click", toggleTpmsAlert);
+    document.getElementById("tb-tpms").addEventListener("click", toggleTpmsAlert);
+
+    // Corner Difficulty / Hairpin Preview Cycler
+    const cornerPresets = [
+      null,
+      { txt: "R3 HAIRPIN • 30 km/h", cls: "border-[#EF4444]/80 text-[#FCA5A5]" },
+      { txt: "L2 SWEEPER • 55 km/h", cls: "border-[#F59E0B]/80 text-[#FBBF24]" },
+      { txt: "S-CHICANE • 45 km/h", cls: "border-[#38BDF8]/80 text-[#7DD3FC]" }
+    ];
+    let cornerIdx = 0;
+    document.getElementById("sim-hairpin").addEventListener("click", () => {
+      cornerIdx = (cornerIdx + 1) % cornerPresets.length;
+      const badge = document.getElementById("corner-badge");
+      const preset = cornerPresets[cornerIdx];
+      if (!preset) {
+        badge.classList.add("hidden");
+        showToast("Corner preview cleared", 1200, "accent");
+      } else {
+        badge.className = `pointer-events-auto px-2.5 py-1 rounded-lg bg-[#090B10]/92 border text-[10px] font-black tracking-wide tnum shadow-lg inline-flex items-center gap-1.5 ${preset.cls}`;
+        document.getElementById("corner-badge-txt").textContent = preset.txt;
+        showToast(`Sharp Bend Ahead: ${preset.txt}`, 2100, cornerIdx === 1 ? "danger" : "warning");
+      }
+      if (typeof updateRouteGlowState === "function") updateRouteGlowState();
+    });
+
+    // Convoy Buddy Distance & Regroup Alert (>2 km behind)
+    let convoyState = 0; // 0=off, 1=in range, 2=regroup alert
+    document.getElementById("sim-convoy").addEventListener("click", (e) => {
+      convoyState = (convoyState + 1) % 3;
+      const pins = document.getElementById("convoy-pins");
+      const b2Ring = document.getElementById("convoy-b2-ring");
+      const b2Txt = document.getElementById("convoy-b2-txt");
+      const b2Bg = document.getElementById("convoy-b2-bg");
+      const b2Lbl = document.getElementById("convoy-b2-lbl");
+      if (convoyState === 0) {
+        pins.classList.add("hidden");
+        e.target.textContent = "👥 Convoy: OFF";
+      } else if (convoyState === 1) {
+        pins.classList.remove("hidden");
+        b2Ring.setAttribute("stroke", "#22C55E");
+        b2Txt.setAttribute("fill", "#22C55E");
+        b2Bg.setAttribute("stroke", "#22C55E");
+        b2Lbl.textContent = "Kabir 1.1k";
+        e.target.textContent = "👥 Convoy: LIVE";
+        showToast("Convoy Active: Arjun 0.6 km • Kabir 1.1 km", 2000, "success");
+      } else {
+        pins.classList.remove("hidden");
+        b2Ring.setAttribute("stroke", "#F59E0B");
+        b2Txt.setAttribute("fill", "#F59E0B");
+        b2Bg.setAttribute("stroke", "#F59E0B");
+        b2Lbl.textContent = "Kabir 2.6k!";
+        e.target.textContent = "👥 Regroup!";
+        showToast("Convoy Regroup: Kabir is 2.6 km behind!", 2600, "warning");
+      }
+    });
+
+    // Handlebar Bluetooth Remote Button Mapping
+    const btActions = ["Play/Pause", "Mute Nav", "Hazard", "Recenter", "Voice Pin", "Next Track"];
+    document.querySelectorAll(".bt-map-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const sp = btn.querySelector(".bt-act");
+        const next = btActions[(btActions.indexOf(sp.textContent.trim()) + 1) % btActions.length];
+        sp.textContent = next;
+        showToast(`BT Remote (${btn.dataset.slot}) mapped → ${next}`, 1500, "cyan");
+      });
+    });
+
+    // 10. Auto-Scale Engine (Adapts UI & Watch Mirror proportionally to any screen size)
+    function updateAutoScale() {
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 800;
+      const sW = vw / 1120;
+      const sH = vh / 640;
+      const uiScale = +Math.max(0.76, Math.min(1.08, Math.min(sW, sH))).toFixed(2);
+      const watchScale = +Math.max(0.70, Math.min(1.05, Math.min(vw / 980, vh / 560))).toFixed(2);
+      document.documentElement.style.setProperty("--rl-ui-scale", uiScale);
+      document.documentElement.style.setProperty("--watch-scale", watchScale);
+      const readout = document.getElementById("set-scale-readout");
+      if (readout) readout.textContent = `AUTO ${Math.round(uiScale * 100)}% • ${vw}×${vh} • LANDSCAPE`;
+    }
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock("landscape").catch(() => {});
+      }
+    } catch (e) {}
+    let scaleRaf = null;
+    window.addEventListener("resize", () => {
+      if (scaleRaf) cancelAnimationFrame(scaleRaf);
+      scaleRaf = requestAnimationFrame(updateAutoScale);
+    });
+    updateAutoScale();
+    updateRouteProgress(0.25);
+
+    // 11. Optional OBD-II Bluetooth Dongle Telemetry Sync (ELM327 / BLE)
+    let obdEnabled = false;
+    function updateObdUi(spd = speedKmh) {
+      const tbWrap = document.getElementById("tb-obd-wrap");
+      const tbTxt = document.getElementById("tb-obd-txt");
+      const oledObd = document.getElementById("oled-obd");
+      if (!tbWrap || !tbTxt || !oledObd) return;
+      tbWrap.classList.toggle("hidden", !obdEnabled);
+      tbWrap.classList.toggle("inline-flex", obdEnabled);
+      oledObd.classList.toggle("hidden", !obdEnabled);
+      if (!obdEnabled) return;
+      const gear = spd < 3 ? "N" : (spd < 24 ? "G1" : (spd < 44 ? "G2" : (spd < 66 ? "G3" : (spd < 88 ? "G4" : (spd < 108 ? "G5" : "G6")))));
+      const rpm = spd < 3 ? 1.2 : Math.min(11.5, +(2.4 + (spd / 14) + ((spd % 22) * 0.14)).toFixed(1));
+      const tempC = Math.round(84 + Math.min(16, spd * 0.14));
+      const label = `${gear} • ${rpm.toFixed(1)}k • ${tempC}°C`;
+      tbTxt.textContent = label;
+      tbTxt.className = tempC >= 98 ? "text-[#EF4444] animate-pulse" : (tempC >= 94 ? "text-[#F59E0B]" : "text-[#38BDF8]");
+      oledObd.textContent = `${gear} • ${rpm.toFixed(1)}k RPM • ${tempC}°C`;
+    }
+    function setObdEnabled(on, silent = false) {
+      obdEnabled = Boolean(on);
+      setSwitchVisual(document.getElementById("set-tog-obd"), obdEnabled);
+      const st = document.getElementById("set-obd-status");
+      if (st) {
+        st.textContent = obdEnabled ? "ELM327 LIVE" : "OFF";
+        st.className = obdEnabled
+          ? "px-1.5 py-0.5 rounded bg-[#38BDF8]/20 text-[#38BDF8] text-[9px] font-black"
+          : "px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-bold rl-muted";
+      }
+      updateObdUi(speedKmh);
+      if (!silent) {
+        showToast(obdEnabled ? "OBD-II Connected — Syncing Gear, RPM & Coolant °C!" : "OBD-II Sync Disabled", 1800, obdEnabled ? "cyan" : "warning");
+      }
+    }
+    document.getElementById("set-tog-obd").addEventListener("click", () => setObdEnabled(!obdEnabled));
+
+    // 12. Selectable Rider Marker Style (Delta Arrow vs Top-Down Sportbike + Accent & Night Beam)
+    let riderMarkerStyle = "delta";
+    function applyRiderMarker(style, silent = false) {
+      riderMarkerStyle = style === "sportbike" ? "sportbike" : "delta";
+      const isBike = riderMarkerStyle === "sportbike";
+      document.getElementById("marker-delta").classList.toggle("hidden", isBike);
+      document.getElementById("marker-sportbike").classList.toggle("hidden", !isBike);
+      document.querySelectorAll(".set-marker-btn").forEach(b => {
+        const active = b.dataset.marker === riderMarkerStyle;
+        b.className = active
+          ? "set-marker-btn px-2 py-1 rounded-lg accent-bg text-white font-bold cursor-pointer"
+          : "set-marker-btn px-2 py-1 rounded-lg rl-elevated border font-bold cursor-pointer";
+      });
+      document.querySelectorAll(".gar-marker-btn").forEach(b => {
+        const active = b.dataset.marker === riderMarkerStyle;
+        b.className = active
+          ? "gar-marker-btn px-2 py-1 rounded-lg accent-bg text-white font-bold cursor-pointer transition"
+          : "gar-marker-btn px-2 py-1 rounded-lg rl-muted font-bold hover:opacity-80 cursor-pointer transition";
+      });
+      if (!silent) {
+        showToast(isBike ? "Rider Marker: Sportbike Silhouette!" : "Rider Marker: Tactical Delta Arrow!", 1500, "accent");
+      }
+    }
+    document.querySelectorAll(".set-marker-btn, .gar-marker-btn").forEach(btn => {
+      btn.addEventListener("click", () => applyRiderMarker(btn.dataset.marker));
+    });
+
+    // 13. Fetch User Current Location (Live Geolocation API + Safe Demo Fallback)
+    let userOriginPt = { x: 275, y: 420 };
+    let userOriginName = "Current GPS";
+    let currentMapLat = 18.5204;
+    let currentMapLng = 73.8567;
+    const OPEN_TILE_PROVIDERS = [
+      (z, x, y) => `https://a.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png`,                 // 0: Stealth (OSM / CARTO Dark Matter — keyless)
+      (z, x, y) => `https://a.tile.opentopomap.org/${z}/${x}/${y}.png`,                          // 1: Terrain (OpenTopoMap — keyless)
+      (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`, // 2: Satellite (Esri — keyless)
+      (z, x, y) => `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`      // 3: Daylight (OSM / CARTO Voyager — keyless)
+    ];
+    function latLngToTileXY(lat, lng, z) {
+      const n = Math.pow(2, z);
+      const x = Math.floor(((lng + 180) / 360) * n);
+      const rad = lat * Math.PI / 180;
+      const y = Math.floor(((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n);
+      return { x, y };
+    }
+    function loadLiveMapTiles(styleIdx = 0, lat = currentMapLat, lng = currentMapLng, z = 13) {
+      const grp = document.getElementById("map-live-tiles");
+      if (!grp) return;
+      const urlFn = OPEN_TILE_PROVIDERS[styleIdx % OPEN_TILE_PROVIDERS.length];
+      const { x: cx, y: cy } = latLngToTileXY(lat, lng, z);
+      const tileSize = 256;
+      const startX = 300 - tileSize * 1.5;
+      const startY = 190 - tileSize * 1.5;
+      const svgNS = "http://www.w3.org/2000/svg";
+      let loadedCount = 0;
+      const minorRoads = document.getElementById("map-roads-minor");
+      const majorRoads = document.getElementById("map-roads-major");
+      grp.innerHTML = "";
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const img = document.createElementNS(svgNS, "image");
+          img.setAttribute("x", startX + (dx + 1) * tileSize);
+          img.setAttribute("y", startY + (dy + 1) * tileSize);
+          img.setAttribute("width", tileSize + 1);
+          img.setAttribute("height", tileSize + 1);
+          img.setAttribute("preserveAspectRatio", "xMidYMid slice");
+          img.setAttribute("opacity", "0");
+          img.style.transition = "opacity 280ms ease";
+          img.addEventListener("load", () => {
+            img.setAttribute("opacity", "0.94");
+            loadedCount++;
+            if (loadedCount === 1) {
+              if (minorRoads) minorRoads.setAttribute("opacity", "0.18");
+              if (majorRoads) majorRoads.setAttribute("opacity", "0.24");
+            }
+          });
+          img.addEventListener("error", () => {
+            img.remove();
+            if (loadedCount === 0) {
+              if (minorRoads) minorRoads.setAttribute("opacity", "1");
+              if (majorRoads) majorRoads.setAttribute("opacity", "1");
+            }
+          });
+          img.setAttribute("href", urlFn(z, cx + dx, cy + dy));
+          grp.appendChild(img);
+        }
+      }
+    }
+    loadLiveMapTiles(0, currentMapLat, currentMapLng, 13);
+
+    function applyFetchedOrigin(lat, lng, live) {
+      currentMapLat = lat;
+      currentMapLng = lng;
+      loadLiveMapTiles(isDay ? 3 : mapStyleIdx, lat, lng, 13);
+      const latStr = Math.abs(lat).toFixed(4) + (lat >= 0 ? "°N" : "°S");
+      const lngStr = Math.abs(lng).toFixed(4) + (lng >= 0 ? "°E" : "°W");
+      userOriginName = live ? `Live GPS (${lat.toFixed(2)}°)` : "Current GPS (Pune)";
+      userOriginPt = live
+        ? { x: Math.round(255 + ((Math.abs(lng * 100) % 40))), y: Math.round(395 + ((Math.abs(lat * 100) % 25))) }
+        : { x: 275, y: 420 };
+      const lbl = document.getElementById("route-origin-label");
+      if (lbl) lbl.textContent = `${live ? "LIVE GPS" : "SIM GPS"} • ${latStr}, ${lngStr}`;
+      const btnTxt = document.getElementById("btn-fetch-gps-txt");
+      if (btnTxt) btnTxt.textContent = "GPS Locked ✓";
+      selectRouteByDestination(document.getElementById("route-search-input").value || "Tamhini Ghat Loop");
+      showToast(live ? `GPS Locked: ${latStr}, ${lngStr}` : `Using simulated GPS: ${latStr}, ${lngStr}`, 2000, "success");
+    }
+    document.getElementById("btn-fetch-gps").addEventListener("click", () => {
+      const btnTxt = document.getElementById("btn-fetch-gps-txt");
+      if (btnTxt) btnTxt.textContent = "Locating...";
+      if (navigator.geolocation) {
+        try {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => applyFetchedOrigin(pos.coords.latitude, pos.coords.longitude, true),
+            () => applyFetchedOrigin(18.5204, 73.8567, false),
+            { enableHighAccuracy: true, timeout: 3000, maximumAge: 10000 }
+          );
+          return;
+        } catch (e) {}
+      }
+      applyFetchedOrigin(18.5204, 73.8567, false);
     });
 
     renderTelemetry();

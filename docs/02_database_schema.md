@@ -88,6 +88,25 @@
 | `sizeBytes` | `Long` | |
 | `status` | `String` | `READY`, `DOWNLOADING`, `UPDATE_AVAILABLE` |
 
+### `bike_profiles` (`BikeProfileEntity`)
+| Column | Type | Notes |
+| :--- | :--- | :--- |
+| `id` | `Long` (PK, Auto) | Active bike selected in `DataStore` |
+| `name` | `String` | e.g., `"Duke 390"`, `"Himalayan 450"` |
+| `plate` | `String` | Synced to Medical ICE Card during Crash SOS |
+| `odometerKm` | `Double` | Separate per-bike odometer |
+| `avgKml` | `Float` | Rolling mileage from `fuel_logs` |
+| `tankCapacityL` | `Float` | Used to compute estimated range |
+| `tpmsFrontPsi` | `Float?` | Optional BLE TPMS target/last front reading |
+| `tpmsRearPsi` | `Float?` | Optional BLE TPMS target/last rear reading |
+
+### `rider_badges` (`RiderBadgeEntity`)
+| Column | Type | Notes |
+| :--- | :--- | :--- |
+| `badgeId` | `String` (PK) | e.g., `"ghat_master"`, `"600km_club"`, `"iron_90m"`, `"zero_net_pro"` |
+| `title` | `String` | Display label |
+| `unlockedAt` | `Long?` | Epoch ms (`null` if locked) |
+
 ### `fuel_logs` (`FuelLogEntity`)
 | Column | Type | Notes |
 | :--- | :--- | :--- |
@@ -124,9 +143,9 @@
 ## 2. Jetpack `DataStore` (`UserPreferences`)
 
 Lightweight key-value preferences persisted across restarts:
-- **Layout & Theme:** `isMapRightFlipped: Boolean`, `themeMode: DARK | DAYLIGHT | AUTO`, `tunnelAutoNightEnabled: Boolean`, `brandAccent: REDLINE | KTM | KAWA | YAMAHA`, `preferredMapStyle: STEALTH | TERRAIN | SATELLITE | DAYLIGHT`.
-- **Calibration, Alerts & Bike:** `leanZeroOffsetDeg: Float`, `overspeedLimitKmh: Int`, `hydrationIntervalMins: Int`, `bikeOdometerKm: Double`, `tankRangeKm: Int`, `lastRefuelOdoKm: Double`, `lastParkedLat: Double?`, `lastParkedLng: Double?`, `lastParkedAt: Long?`.
-- **Audio & BT:** `autoPlayOnBtConnect: Boolean`, `autoLaunchOnBtConnect: Boolean`, `pairedHelmetAddress: String?`, `speedVolumeEnabled: Boolean`, `trafficStopVolumeDipEnabled: Boolean`, `musicBalancePct: Int`, `ttsBalancePct: Int`, `navVoiceMuted: Boolean`.
+- **Layout & Theme:** `isMapRightFlipped: Boolean`, `themeMode: DARK | DAYLIGHT | AUTO`, `tunnelAutoNightEnabled: Boolean`, `brandAccent: REDLINE | KTM | KAWA | YAMAHA`, `preferredMapStyle: STEALTH | TERRAIN | SATELLITE | DAYLIGHT`, `mapOrientationMode: AUTO | NORTH`, `riderMarkerStyle: DELTA | SPORTBIKE`.
+- **Calibration, Alerts & Bike:** `leanZeroOffsetDeg: Float`, `overspeedLimitKmh: Int`, `hydrationIntervalMins: Int`, `obdSyncEnabled: Boolean`, `bikeOdometerKm: Double`, `tankRangeKm: Int`, `lastRefuelOdoKm: Double`, `lastParkedLat: Double?`, `lastParkedLng: Double?`, `lastParkedAt: Long?`.
+- **Audio & BT:** `autoPlayOnBtConnect: Boolean`, `autoLaunchOnBtConnect: Boolean`, `pairedHelmetAddress: String?`, `speedVolumeEnabled: Boolean`, `trafficStopVolumeDipEnabled: Boolean`, `smartMoodEnabled: Boolean`, `musicBalancePct: Int`, `ttsBalancePct: Int`, `navVoiceMuted: Boolean`, `thermalChimeMode: DUAL | SONAR | KLAXON | OFF`.
 - **Safety, Auto-Reply & ICE Card:** `crashDetectionEnabled: Boolean`, `emergencyContactPhone: String?`, `autoReplySmsEnabled: Boolean`, `autoReplySmsText: String`, `iceBloodGroup: String?`, `iceAllergies: String?`, `iceBikePlate: String?`.
 
 ---

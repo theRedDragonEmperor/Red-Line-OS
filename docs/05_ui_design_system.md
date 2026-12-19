@@ -43,12 +43,14 @@
 
 ---
 
-## 2. MapLibre 4-Style Spec
+## 2. MapLibre 4-Style Spec (+ Keyless Prototype Tile Preview)
 
-1. **Stealth Dark:** `#0B0C10` background, `#1C1E26` minor roads, `#282B36` highways, glowing `AccentPrimary` route line.
-2. **Terrain Topo:** Dark forest `#0E1411`, elevation contour lines & hillshading for mountain/ghat rides.
-3. **Satellite Hybrid:** Aerial imagery tiles with high-contrast road/label overlay.
-4. **Daylight:** `#E5E7EB` light map canvas, `#94A3B8` major roads, dark street labels.
+1. **Stealth Dark:** `#090B10` background, `#1F2430` minor roads, `#333A4C` highways, glowing `AccentPrimary` route line (*Prototype live tile:* `CARTO Dark Matter`).
+2. **Terrain Topo:** Dark forest `#0C1C14`, multi-ring elevation contour bands & dashed ridge lines for mountain/ghat rides (*Prototype live tile:* `OpenTopoMap`).
+3. **Satellite Hybrid:** Aerial imagery tiles with river/terrain contrast and bright `#F1F5F9` road overlay (*Prototype live tile:* `Esri World Imagery`).
+4. **Daylight:** `#EEF1F5` light map canvas, soft park/river tints, `#64748B` major roads, dark `#0F172A` route casing (*Prototype live tile:* `CARTO Voyager`).
+
+> All prototype tile endpoints are **100% open-source / keyless** with automatic fallback to built-in SVG vector layers when offline.
 
 ---
 
@@ -77,7 +79,9 @@
   - **Minimum Spacing:** `8dp–12dp` gap between touch targets.
 - **Motion:**
   - **Boot -> Cockpit:** `~2.5s` Landscape **MotoGP Check** intro (diagonal checkered apex grid + dual IMU/GPS calibration waveforms + 8-LED shift strobe + 5 red gantry pods -> laser/glitch lock + "Lights Out" blackout launch) -> `450ms` `Crossfade` + `scaleIn(0.95f -> 1.0f)` into pre-warmed Cockpit.
+  - **Map Camera Follow & Active Route Glow:** GPU-composited (`translate3d`, `will-change: transform`, `720ms linear`) sub-pixel camera follow + `AUTO` Heading-Up compass rotation synced to Ride Sim ticks; active path ahead renders animated flowing glow (`speed`-reactive pulse + amber/red turn glow), traveled path behind renders flat muted grey.
   - **Normal <-> OLED Minimal HUD (Manual & Thermal Guard):** Smooth two-way `450ms–500ms` `Crossfade` + subtle `Scale (0.97f <-> 1.0f, CubicBezierEasing(0.22f, 1f, 0.36f, 1f))` both when entering OLED on overheat and when restoring Cockpit after cooling down.
+  - **Responsive Auto-Scaling & Orientation:** Fluid UI scaling across landscape screens (`--rl-ui-scale` `0.76–1.08`, `--watch-scale` `0.70–1.05`) with hard `sensorLandscape` lock (portrait overlay fallback on web).
   - **In-Ride UI:** Snappy `150ms–200ms` transitions; zero heavy/bouncy animations while `speedKmh > 10f`.
 - **Alert & Toast Placement:**
   - All transient alerts (`No Signal`, `Sunset Countdown`, `TTS Ducking`, `Break Reminder`) anchor in the **bottom-right of the Map beside/above `⌖ Recenter`** (never overlapping the top `Next Turn`, `Route / GPX`, or `Speed Limit` indicators).

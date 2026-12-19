@@ -13,7 +13,7 @@
 | `POST_NOTIFICATIONS` (Android 13+) | Required to show persistent Cockpit notification & service expiry alerts | Runtime prompt |
 | `BIND_NOTIFICATION_LISTENER_SERVICE` | Auto-detect **Mochy**, Spotify, YT Music via `MediaSessionManager` + extract live Album Art | Deep-link to System *Notification Access* settings |
 | `<queries>` (`<intent>` `ACTION_MAIN` / `MediaBrowserService`) | Android 11+ package visibility required for `PackageManager.getLaunchIntentForPackage()` (`Open Mochy` / `Spotify`) | Declared in `AndroidManifest.xml` |
-| `BLUETOOTH_CONNECT` + `BLUETOOTH_ADVERTISE` (Android 12+) | Detect Helmet BT auto-launch/play & run BLE GATT Peripheral service for Apple Watch / companion haptics | Runtime prompt |
+| `BLUETOOTH_CONNECT` + `BLUETOOTH_SCAN` + `BLUETOOTH_ADVERTISE` (Android 12+) | Detect Helmet BT auto-launch/play, scan/connect optional **OBD-II ELM327/BLE** & TPMS sensors, and run BLE GATT Peripheral service for Apple Watch / companion haptics | Runtime prompt |
 | `READ_MEDIA_AUDIO` (Android 13+) / `READ_EXTERNAL_STORAGE` | Scan local `/Music` FLAC/MP3 files | Runtime prompt |
 | `RECORD_AUDIO` | Voice destination search via helmet mic | Runtime prompt |
 | `SEND_SMS` + `READ_PHONE_STATE` (Optional) | Crash Detection SOS live GPS pin & opt-in **Riding Auto-Reply SMS** on missed calls while moving | Runtime prompt + explicit opt-in |
@@ -40,3 +40,4 @@
 | **Phone in Tankbag / Pocket (WearOS + Apple Watch v2)** | Apple Watch can't use `MessageClient` or Android `WatchConnectivity` directly without an iPhone | **WearOS** uses `MessageClient`; **Apple Watch** connects directly via a tiny **`watchOS CoreBluetooth` companion app** talking to RedLine OS's Android **`BluetoothGattServer` BLE service** (advertising turn, speed & `overspeedLimitKmh` triggers to `WKInterfaceDevice` Taptic Engine — zero cellular/iPhone needed mid-ride) |
 | **Aggressive OEM Background Kills (Xiaomi / OnePlus / Samsung)** | OS kills `CockpitForegroundService` after 20 min of screen lock | **Onboarding Wizard** detects `Build.MANUFACTURER` and opens exact OEM Autostart / Unrestricted Battery settings (`dontkillmyapp` deep-link intent) |
 | **Entering Unlit Tunnel in Sun Daylight Mode** | Bright white Daylight UI blinds rider inside dark tunnel | **Tunnel Auto-Night Mode** detects OSM `tunnel=yes` lookahead or sudden `Sensor.TYPE_LIGHT` drop -> smoothly dims/switches to Dark Cockpit, then restores Daylight on exit |
+| **Accidental Portrait Rotation Mid-Ride** | Phone vibrates/tilts on handlebar and collapses 60/40 HUD | Lock `MainActivity` to **`android:screenOrientation="sensorLandscape"`** (allows both left & right landscape mounts while blocking portrait rotation); web prototype enforces `@media (orientation: portrait)` lock overlay |

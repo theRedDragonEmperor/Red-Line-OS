@@ -75,4 +75,17 @@ RedLine OS automatically detects whichever music app is currently active via `Me
 ```
 
 - **Independent Music vs Nav TTS Volume Balance:** `AudioFocusManager` + `TtsEngine` maintain independent `musicDuckLevelPct` (e.g., `25%`) and `ttsVoiceBoostPct` (via `TextToSpeech` `KEY_PARAM_VOLUME` / `AudioTrack` gain) so helmet turn prompts stay clear without deafening or muting the rider's mix.
+- **Motorsport Pre-Prompt & Alert Chimes (`<240ms`, low gain):**
+  - *Nav Turn (`pit` default):* Pit-Radio Double Beep (`1046.5 → 1318.5 Hz`, `~170ms`, `0.075` peak gain).
+  - *Urgent / Hazard (`motogp`):* Race Comms Triple Chirp (`1244.5 → 1568 → 1975.5 Hz`, `~188ms`, `0.065` peak gain).
+  - *Overspeed Limit (`shift`):* Racing Shift-Light Triple Ping (`2093 → 2349.3 → 2637 Hz`, `~164ms`) with a **`4.5s` cooldown gate** (resets immediately below limit).
+  - *Overheat / Thermal (`Settings` customizable):* `Dual Pulse` (`523.25 → 440 Hz`, default), `Sonar` (`698.46 Hz`), `Klaxon` (`880/659/880 Hz`), or `Off`.
 - **Speed-Adaptive Volume & Traffic-Stop Dip:** `SpeedVolumeController` reads smoothed GPS speed (`km/h`). Above `80 km/h`, it applies a user-configured `+10%` to `+20%` `STREAM_MUSIC` gain offset (`75 km/h` down-threshold). When stopped in traffic (`< 5 km/h` for `> 3s`), it gently dips music volume by **`-30%`** so surrounding traffic/voices are audible, smoothly restoring once rolling `> 10 km/h`.
+
+---
+
+## 5. Optional OBD-II Bluetooth Telemetry (`ELM327 / BLE`)
+
+- **Discovery:** BLE `BluetoothLeScanner` (known service UUIDs `FFF0`/`FFE0` or names `OBDII`/`ELM327`/`V-LINK`/`Veepeak`) or Classic BT SPP RFCOMM (`00001101-0000-1000-8000-00805F9B34FB`) via `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`. BS6/Euro5 bikes typically require a 6-pin to 16-pin adapter cable.
+- **Handshake:** `ATZ` (reset) → `ATE0` (echo off) → `ATL0` (linefeeds off) → `ATSP0` (auto-detect ECU protocol, e.g. ISO 15765-4 CAN). Confirmed `ELM327` / `OK` marks status `ELM327 LIVE`.
+- **Polling PIDs:** `010C` (RPM: `((A*256)+B)/4`), `0105` (Coolant °C: `A-40`), `010D` (ECU Speed: `A`), plus speed/RPM ratio gear estimate. Disconnect hides only the OBD pill while GPS/Nav/Music run uninterrupted.
