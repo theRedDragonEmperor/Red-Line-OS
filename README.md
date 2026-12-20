@@ -9,6 +9,7 @@
 <br/>
 
 [![Status](https://img.shields.io/badge/Status-Active_Android_Build_(All_5_Phases)-22C55E?style=for-the-badge&logo=android&logoColor=white)](PLAN.md)
+[![Latest APK](https://img.shields.io/badge/Download-Latest_APK-FF2A2A?style=for-the-badge&logo=github&logoColor=white)](https://github.com/theRedDragonEmperor/Red-Line-OS/releases/tag/latest)
 [![Platform](https://img.shields.io/badge/Android-Kotlin_%2B_Compose-22C55E?style=for-the-badge&logo=android&logoColor=white)](docs/01_architecture_services.md)
 [![Maps](https://img.shields.io/badge/Maps-MapLibre_%2B_BRouter-38BDF8?style=for-the-badge&logo=openstreetmap&logoColor=white)](docs/03_screens_and_navigation.md)
 [![Media](https://img.shields.io/badge/Media-Mochy_%2B_Media3-F59E0B?style=for-the-badge&logo=musicbrainz&logoColor=white)](docs/01_architecture_services.md)
@@ -22,7 +23,7 @@
 
 </div>
 
----
+<img src="docs/assets/shift_divider.svg" alt="Shift Light Divider" width="100%"/>
 
 ## Live Cockpit Layout Preview
 
@@ -67,7 +68,7 @@ flowchart LR
     SVC <--> DB
 ```
 
----
+<img src="docs/assets/shift_divider.svg" alt="Shift Light Divider" width="100%"/>
 
 ## Tech Stack & Engineering Choices
 
