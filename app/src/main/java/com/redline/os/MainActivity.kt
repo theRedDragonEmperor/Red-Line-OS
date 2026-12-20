@@ -103,6 +103,8 @@ class MainActivity : ComponentActivity() {
             val parkingPin by viewModel.parkingPin.collectAsState()
             val iceCard by viewModel.iceCard.collectAsState()
             val activeRideId by viewModel.activeRideId.collectAsState()
+            val lyrics by viewModel.lyricsState.collectAsState()
+            val incomingCall by viewModel.incomingCall.collectAsState()
 
             var hasLocation by remember { mutableStateOf(checkLocationGranted()) }
             var wizardDismissed by remember { mutableStateOf(hasLocation && viewModel.mediaBridge.hasNotificationAccess()) }
@@ -167,8 +169,10 @@ class MainActivity : ComponentActivity() {
                             badges = badges,
                             documents = documents,
                             hazards = hazards,
-                            memoCount = memos.size,
+                            memos = memos,
                             parkingPin = parkingPin,
+                            lyrics = lyrics,
+                            incomingCall = incomingCall,
                             iceCard = iceCard,
                             isRideRecording = activeRideId != null,
                             onSelectTab = viewModel::selectTab,
@@ -188,6 +192,10 @@ class MainActivity : ComponentActivity() {
                             onRecenter = viewModel::triggerRecenter,
                             onDropHazardPin = viewModel::dropHazardPin,
                             onDropVoiceMemoPin = viewModel::dropVoiceMemoPin,
+                            onDeleteHazardPin = viewModel::deleteHazardPin,
+                            onDeleteVoiceMemoPin = viewModel::deleteVoiceMemoPin,
+                            onClearParkingPin = viewModel::clearParkingPin,
+                            onClearAllPins = viewModel::clearAllPins,
                             onToggleTrafficOverlay = viewModel::toggleTrafficOverlay,
                             onDismissHydration = viewModel::dismissHydrationReminder,
                             onCalibrateLeanZero = viewModel::calibrateLeanZero,
@@ -212,6 +220,9 @@ class MainActivity : ComponentActivity() {
                             onDismissAlert = viewModel::dismissAlert,
                             onTestNavChime = viewModel::testNavChime,
                             onTestOverspeedAlert = viewModel::testOverspeedAlert,
+                            onTestCall = viewModel::triggerTestCall,
+                            onAnswerCall = viewModel::answerIncomingCall,
+                            onDeclineCall = viewModel::declineIncomingCall,
                             onOpenOledHud = viewModel::openOledHud,
                             onCloseOledHud = viewModel::closeOledHud,
                             onTriggerTestSos = { viewModel.triggerCrashSos(4.8f) },
@@ -232,6 +243,7 @@ class MainActivity : ComponentActivity() {
                             onMediaToggleShuffle = viewModel.mediaBridge::toggleShuffle,
                             onMediaCycleRepeat = viewModel.mediaBridge::cycleRepeatMode,
                             onMediaSkipQueueItem = viewModel.mediaBridge::skipToQueueItem,
+                            onRequestLyrics = viewModel::requestLyricsForCurrentTrack,
                             onOpenActiveMediaApp = { viewModel.mediaBridge.openActiveApp() },
                             onSelectLibraryFolder = { folder ->
                                 viewModel.showAlert("MEDIA3 FOLDER", "Queued local folder: $folder", AlertSeverity.INFO)
@@ -240,11 +252,12 @@ class MainActivity : ComponentActivity() {
                     }
 
                     if (showBootOverlay) {
+                        val finishBoot = remember { { showBootOverlay = false } }
                         MotoGpBootOverlay(
                             accentColor = Color(prefs.brandAccent.hex),
                             onGantryLight = viewModel::playBootGantryBeep,
                             onLightsOut = viewModel::playLightsOutChime,
-                            onFinished = { showBootOverlay = false }
+                            onFinished = finishBoot
                         )
                     }
                 }
@@ -260,6 +273,7 @@ class MainActivity : ComponentActivity() {
         add(Manifest.permission.ACCESS_FINE_LOCATION)
         add(Manifest.permission.ACCESS_COARSE_LOCATION)
         add(Manifest.permission.RECORD_AUDIO)
+        add(Manifest.permission.ANSWER_PHONE_CALLS)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             add(Manifest.permission.BLUETOOTH_CONNECT)
             add(Manifest.permission.BLUETOOTH_SCAN)

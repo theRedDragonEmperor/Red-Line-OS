@@ -1,7 +1,7 @@
 <resources>
     <style name="Theme.RedLineOS" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#FF070709</item>
-        <item name="android:statusBarColor">#FF070709</item>
-        <item name="android:navigationBarColor">#FF070709</item>
+        <item name="android:windowBackground">#FF040406</item>
+        <item name="android:statusBarColor">#FF040406</item>
+        <item name="android:navigationBarColor">#FF040406</item>
     </style>
 </resources>

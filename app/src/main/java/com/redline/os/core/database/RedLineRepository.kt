@@ -122,12 +122,30 @@ class RedLineRepository @Inject constructor(
         safetyDao.insertHazard(HazardPinEntity(label = label, lat = lat, lng = lng, createdAt = System.currentTimeMillis()))
     }
 
+    suspend fun deleteHazardPin(id: Long) = withContext(Dispatchers.IO) {
+        safetyDao.deleteHazardById(id)
+    }
+
     suspend fun saveVoiceMemo(note: String, lat: Double, lng: Double) = withContext(Dispatchers.IO) {
         safetyDao.insertMemo(VoiceMemoEntity(note = note, lat = lat, lng = lng, createdAt = System.currentTimeMillis()))
     }
 
+    suspend fun deleteVoiceMemo(id: Long) = withContext(Dispatchers.IO) {
+        safetyDao.deleteMemoById(id)
+    }
+
     suspend fun saveParkingPin(lat: Double, lng: Double, label: String) = withContext(Dispatchers.IO) {
         safetyDao.upsertParkingPin(ParkingPinEntity(id = 1, lat = lat, lng = lng, label = label, savedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun clearParkingPin() = withContext(Dispatchers.IO) {
+        safetyDao.clearParkingPin()
+    }
+
+    suspend fun clearAllPins() = withContext(Dispatchers.IO) {
+        safetyDao.clearHazards()
+        safetyDao.clearMemos()
+        safetyDao.clearParkingPin()
     }
 
     suspend fun saveIceCard(card: IceCardEntity) = withContext(Dispatchers.IO) {

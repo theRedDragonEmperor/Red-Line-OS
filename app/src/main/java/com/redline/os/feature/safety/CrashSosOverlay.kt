@@ -2,7 +2,14 @@ package com.redline.os.feature.safety
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -37,7 +45,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 /**
- * Phase 5 Radial 15s Crash SOS Takeover + High-Contrast Medical ICE Card.
+ * Smooth 60-120fps Radial 15s Crash SOS Takeover + Sonar Radar Wave + Medical ICE Card.
  */
 @Composable
 fun CrashSosOverlay(
@@ -66,8 +74,24 @@ fun CrashSosOverlay(
         onDispatched()
     }
 
-    val ringColor = if (sent) Color(0xFF22C55E) else Color(0xFFEF4444)
-    val sweepAngle = if (sent) 360f else (secsLeft / 15f) * 360f
+    val ringColor by animateColorAsState(
+        targetValue = if (sent) Color(0xFF22C55E) else Color(0xFFEF4444),
+        animationSpec = tween(350),
+        label = "sosRingColor"
+    )
+    // Smooth continuous radial sweep instead of jerky 1s jumps
+    val sweepAngleState = animateFloatAsState(
+        targetValue = if (sent) 360f else (secsLeft / 15f) * 360f,
+        animationSpec = tween(durationMillis = if (sent) 350 else 950, easing = LinearEasing),
+        label = "sosSweep"
+    )
+    val sonar = rememberInfiniteTransition(label = "sosSonar")
+    val sonarProgress = sonar.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1150, easing = LinearEasing), RepeatMode.Restart),
+        label = "sonarWave"
+    )
 
     Column(
         modifier = Modifier
@@ -76,7 +100,11 @@ fun CrashSosOverlay(
             .padding(22.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 if (sent) "SOS DISPATCHED • GPS SENT" else "IMPACT DETECTED (>${String.format("%.1f", impactG)}G)",
                 color = ringColor,
@@ -92,24 +120,38 @@ fun CrashSosOverlay(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Radial 15s Countdown Arc
-            Box(modifier = Modifier.size(168.dp), contentAlignment = Alignment.Center) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawArc(
-                        color = Color.White.copy(alpha = 0.14f),
-                        startAngle = -90f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        style = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                    drawArc(
-                        color = ringColor,
-                        startAngle = -90f,
-                        sweepAngle = sweepAngle,
-                        useCenter = false,
-                        style = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                }
+            // Smooth Radial 15s Countdown Arc + Expanding Sonar Ring (drawBehind skips extra node)
+            Box(
+                modifier = Modifier
+                    .size(182.dp)
+                    .drawBehind {
+                        val baseR = size.minDimension * 0.42f
+                        if (!sent) {
+                            val sp = sonarProgress.value
+                            drawCircle(
+                                color = ringColor.copy(alpha = (1f - sp) * 0.45f),
+                                radius = baseR + sp * 46.dp.toPx(),
+                                style = Stroke(width = 3.dp.toPx())
+                            )
+                        }
+                        val strokeW = 14.dp.toPx()
+                        drawArc(
+                            color = Color.White.copy(alpha = 0.14f),
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = ringColor,
+                            startAngle = -90f,
+                            sweepAngle = sweepAngleState.value,
+                            useCenter = false,
+                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         if (sent) "SENT" else "${secsLeft}s",

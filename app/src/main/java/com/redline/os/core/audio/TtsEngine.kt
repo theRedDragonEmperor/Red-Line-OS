@@ -18,17 +18,20 @@ import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.PI
+import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.tanh
 
 /**
- * Helmet Voice TTS with AudioFocus ducking + synthesized motorsport sound effects:
- * - boot gantry beeps & lights-out launch chime
- * - pit radio double beep (nav turn)
- * - motogp urgent triple chirp
- * - overspeed shift-light triple ping (4.5s cooldown gate)
- * - thermal saver chimes (Dual / Sonar / Klaxon / Off)
- * - crash SOS sonar alarm pulse
+ * Helmet Voice TTS with AudioFocus ducking + studio-grade synthesized motorsport SFX:
+ * - Climbing harmonic MotoGP gantry start beeps (1..5)
+ * - Punchy inline-4/V4 superbike rev, quickshift blip & overrun crackle (~1.35s)
+ * - Warm harmonic pit-radio double chime (nav turn) + urgent MotoGP triple chirp
+ * - F1 shift-light triple pip (4.5s cooldown gate)
+ * - Thermal saver chimes (Dual / Sonar / Klaxon / Off)
+ * - Emergency crash SOS dual-tone beacon pulse
+ * - Tactile radar pin-drop & descending pin-clear chimes
  */
 @Singleton
 class TtsEngine @Inject constructor(
@@ -83,10 +86,24 @@ class TtsEngine @Inject constructor(
         }
     }
 
+    /** Crisp climbing dual-harmonic race-start gantry beep (1..5). */
     fun playBootGantryBeep(step: Int) {
         scope.launch {
-            val freq = 660.0 + (step.coerceIn(1, 5) - 1) * 75.0
-            playToneSequence(listOf(ToneSpec(freq, 95, 0.58)), duckMusic = false)
+            val baseFreq = 587.33 + (step.coerceIn(1, 5) - 1) * 78.0 // D5 climbing cleanly
+            playRichSequence(
+                listOf(
+                    RichTone(
+                        freqHz = baseFreq,
+                        durationMs = 110,
+                        gain = 0.62,
+                        harmonic2 = 0.32,
+                        harmonic3 = 0.12,
+                        decayRate = 9.0,
+                        transientClick = true
+                    )
+                ),
+                duckMusic = false
+            )
         }
     }
 
@@ -96,126 +113,139 @@ class TtsEngine @Inject constructor(
         }
     }
 
-    /**
-     * Synthesizes a deep superbike rev & exhaust blip (~1.25s) using multi-harmonic
-     * engine firing orders, soft-clipping saturation, and a crisp lift-off exhaust pop.
-     */
-    private suspend fun playSuperbikeRevAndBlip() {
-        val sampleRate = 22050
-        val durationMs = 1250
-        val totalSamples = (sampleRate * durationMs) / 1000
-        val pcm = ShortArray(totalSamples)
-        var phase = 0.0
-        var rng = 0x1337BEEFL
-
-        for (i in 0 until totalSamples) {
-            val u = i.toDouble() / totalSamples.toDouble() // 0..1 progress
-            // RPM curve: low rumble -> snappy rev blip -> upshift crack -> tail decay
-            val baseFreq = when {
-                u < 0.14 -> 78.0 + (u / 0.14) * 42.0                   // idle growl -> build
-                u < 0.42 -> 120.0 + ((u - 0.14) / 0.28) * 195.0        // hard rev climb to ~315 Hz
-                u < 0.50 -> 315.0 - ((u - 0.42) / 0.08) * 95.0         // quickshift drop
-                u < 0.72 -> 220.0 + ((u - 0.50) / 0.22) * 110.0        // second launch pull
-                else -> 330.0 - ((u - 0.72) / 0.28) * 185.0            // exhaust overrun decay
-            }
-
-            phase += (2.0 * PI * baseFreq) / sampleRate
-            // Multi-harmonic exhaust tone (inline-4 / twin bark)
-            val rawTone =
-                0.55 * sin(phase) +
-                0.35 * sin(phase * 2.0 + 0.4) +
-                0.22 * sin(phase * 3.0 + 1.1) +
-                0.14 * sin(phase * 4.0 + 0.2) +
-                0.08 * sin(phase * 0.5) // sub-octave thump
-
-            // Subtle exhaust crackle/pop at quickshift & overrun
-            rng = rng * 6364136223846793005L + 1442695040888963407L
-            val white = ((rng ushr 33).toDouble() / Int.MAX_VALUE.toDouble()) - 1.0
-            val crackleEnv = when {
-                u in 0.43..0.50 -> 0.28 * (1.0 - (u - 0.43) / 0.07)
-                u in 0.74..0.88 -> 0.22 * (1.0 - (u - 0.74) / 0.14)
-                else -> 0.04
-            }
-
-            // Soft-clip distortion for gritty exhaust saturation
-            val driven = (rawTone + white * crackleEnv) * 1.65
-            val saturated = kotlin.math.tanh(driven)
-
-            // Smooth amplitude envelope
-            val env = when {
-                u < 0.05 -> u / 0.05
-                u < 0.78 -> 0.92
-                else -> (1.0 - (u - 0.78) / 0.22).coerceAtLeast(0.0)
-            }
-
-            val sample = (saturated * env * 0.82)
-            pcm[i] = (sample * Short.MAX_VALUE)
-                .toInt()
-                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                .toShort()
-        }
-
-        val focused = audioFocusManager.requestDuckFocus()
-        var track: AudioTrack? = null
-        try {
-            track = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setSampleRate(sampleRate)
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build()
-                )
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .setBufferSizeInBytes(pcm.size * 2)
-                .build()
-
-            if (track.state == AudioTrack.STATE_UNINITIALIZED) {
-                Log.w(TAG, "Rev AudioTrack uninitialized")
-                return
-            }
-            val written = track.write(pcm, 0, pcm.size)
-            if (written <= 0 || track.state != AudioTrack.STATE_INITIALIZED) {
-                Log.w(TAG, "Rev AudioTrack write failed (written=$written, state=${track.state})")
-                return
-            }
-            track.play()
-            delay(durationMs + 160L)
-        } catch (t: Throwable) {
-            Log.w(TAG, "Failed to play superbike rev: ${t.message}")
-        } finally {
-            runCatching { track?.stop() }
-            runCatching { track?.release() }
-            if (focused) audioFocusManager.abandonDuckFocus()
+    /** Crisp tactile radar blip when dropping a Hazard or Voice Memo pin. */
+    fun playPinDropChime() {
+        scope.launch {
+            playRichSequence(
+                listOf(
+                    RichTone(698.46, 55, 0.56, harmonic2 = 0.25, decayRate = 12.0, transientClick = true),
+                    RichTone(0.0, 18, 0.0),
+                    RichTone(1046.50, 130, 0.62, harmonic2 = 0.30, harmonic3 = 0.10, decayRate = 6.5)
+                ),
+                duckMusic = false
+            )
         }
     }
 
-    fun playOverspeedShiftChime(force: Boolean = false) {
-        val now = System.currentTimeMillis()
-        if (!force && now - lastOverspeedChimeMs < 4_500L) return
-        lastOverspeedChimeMs = now
+    /** Subtle descending swoosh tone when deleting/clearing map pins. */
+    fun playPinClearChime() {
         scope.launch {
-            playToneSequence(
+            playRichSequence(
                 listOf(
-                    ToneSpec(1760.0, 65, 0.72),
-                    ToneSpec(0.0, 25, 0.0),
-                    ToneSpec(2093.0, 65, 0.74),
-                    ToneSpec(0.0, 25, 0.0),
-                    ToneSpec(2637.0, 95, 0.78)
+                    RichTone(880.0, 65, 0.50, harmonic2 = 0.20, decayRate = 10.0),
+                    RichTone(0.0, 15, 0.0),
+                    RichTone(523.25, 110, 0.48, harmonic2 = 0.18, decayRate = 8.0)
+                ),
+                duckMusic = false
+            )
+        }
+    }
+
+    /** Crisp dual-ring cockpit chime for incoming SIM/VoIP calls. */
+    fun playIncomingCallChime() {
+        scope.launch {
+            playRichSequence(
+                listOf(
+                    RichTone(880.00, 90, 0.65, harmonic2 = 0.30, decayRate = 8.0, transientClick = true),
+                    RichTone(0.0, 35, 0.0),
+                    RichTone(1174.66, 120, 0.70, harmonic2 = 0.32, decayRate = 7.0),
+                    RichTone(0.0, 90, 0.0),
+                    RichTone(880.00, 90, 0.65, harmonic2 = 0.30, decayRate = 8.0, transientClick = true),
+                    RichTone(0.0, 35, 0.0),
+                    RichTone(1174.66, 130, 0.72, harmonic2 = 0.32, decayRate = 6.5)
                 ),
                 duckMusic = true
             )
         }
     }
 
+    /**
+     * Synthesizes a deep superbike rev, quickshift upshift & exhaust crackle (~1.35s)
+     * using multi-harmonic firing orders, airbox intake hiss, sub-bass punch, and tanh saturation.
+     */
+    private suspend fun playSuperbikeRevAndBlip() {
+        val sampleRate = SAMPLE_RATE
+        val durationMs = 1350
+        val totalSamples = (sampleRate * durationMs) / 1000
+        val pcm = ShortArray(totalSamples)
+        var phase = 0.0
+        var subPhase = 0.0
+        var rng = 0x1337BEEFL
+
+        for (i in 0 until totalSamples) {
+            val u = i.toDouble() / totalSamples.toDouble()
+            // Aggressive MotoGP launch RPM contour
+            val baseFreq = when {
+                u < 0.12 -> 72.0 + (u / 0.12) * 52.0                     // deep idle -> rev spool
+                u < 0.40 -> 124.0 + ((u - 0.12) / 0.28) * 216.0          // screaming climb -> 340 Hz
+                u < 0.47 -> 340.0 - ((u - 0.40) / 0.07) * 112.0          // razor quickshift cut
+                u < 0.70 -> 228.0 + ((u - 0.47) / 0.23) * 138.0          // launch pull -> 366 Hz
+                else -> 366.0 - ((u - 0.70) / 0.30) * 210.0              // overrun burble decay
+            }
+
+            phase += (2.0 * PI * baseFreq) / sampleRate
+            subPhase += (2.0 * PI * (baseFreq * 0.5)) / sampleRate
+
+            val rawTone =
+                0.52 * sin(phase) +
+                0.38 * sin(phase * 2.0 + 0.35) +
+                0.24 * sin(phase * 3.0 + 1.05) +
+                0.15 * sin(phase * 4.0 + 0.22) +
+                0.09 * sin(phase * 5.0 + 0.75) +
+                0.18 * sin(subPhase)
+
+            // Filtered exhaust bark & quickshift crackle pops
+            rng = rng * 6364136223846793005L + 1442695040888963407L
+            val white = ((rng ushr 33).toDouble() / Int.MAX_VALUE.toDouble()) - 1.0
+            val crackleEnv = when {
+                u in 0.40..0.48 -> 0.38 * (1.0 - (u - 0.40) / 0.08)
+                u in 0.71..0.90 -> 0.28 * exp(-(u - 0.71) * 10.0)
+                else -> 0.055
+            }
+
+            // Soft tube-style saturation for warm meaty exhaust presence
+            val driven = (rawTone + white * crackleEnv) * 1.85
+            val saturated = tanh(driven)
+
+            // Brief ignition cut gap on quickshift for unmistakable realism
+            val shiftDip = if (u in 0.40..0.425) 0.42 else 1.0
+            val env = when {
+                u < 0.04 -> u / 0.04
+                u < 0.76 -> 0.94
+                else -> (1.0 - (u - 0.76) / 0.24).coerceAtLeast(0.0)
+            } * shiftDip
+
+            val sample = saturated * env * 0.84
+            pcm[i] = (sample * Short.MAX_VALUE)
+                .toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+        }
+
+        playPcmBuffer(pcm, durationMs.toLong(), duckMusic = true, tag = "superbike rev")
+    }
+
     fun resetOverspeedCooldown() {
         lastOverspeedChimeMs = 0L
+    }
+
+    /** Crisp F1-style shift-light triple pip (4.5s cooldown unless forced). */
+    fun playOverspeedShiftChime(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastOverspeedChimeMs < 4_500L) return
+        lastOverspeedChimeMs = now
+        scope.launch {
+            playRichSequence(
+                listOf(
+                    RichTone(1567.98, 58, 0.74, harmonic2 = 0.28, decayRate = 11.0, transientClick = true),
+                    RichTone(0.0, 26, 0.0),
+                    RichTone(1760.00, 58, 0.76, harmonic2 = 0.30, decayRate = 11.0, transientClick = true),
+                    RichTone(0.0, 26, 0.0),
+                    RichTone(2093.00, 95, 0.80, harmonic2 = 0.34, harmonic3 = 0.12, decayRate = 7.5, transientClick = true)
+                ),
+                duckMusic = true
+            )
+        }
     }
 
     fun playThermalChime(mode: ThermalChimeMode) {
@@ -223,80 +253,102 @@ class TtsEngine @Inject constructor(
         scope.launch {
             val seq = when (mode) {
                 ThermalChimeMode.DUAL -> listOf(
-                    ToneSpec(587.33, 120, 0.72),
-                    ToneSpec(0.0, 40, 0.0),
-                    ToneSpec(440.0, 140, 0.68)
+                    RichTone(659.25, 115, 0.72, harmonic2 = 0.26, decayRate = 7.0),
+                    RichTone(0.0, 38, 0.0),
+                    RichTone(493.88, 155, 0.70, harmonic2 = 0.24, decayRate = 6.0)
                 )
                 ThermalChimeMode.SONAR -> listOf(
-                    ToneSpec(783.99, 240, 0.72)
+                    RichTone(783.99, 280, 0.74, harmonic2 = 0.18, decayRate = 4.2)
                 )
                 ThermalChimeMode.KLAXON -> listOf(
-                    ToneSpec(880.0, 85, 0.75),
-                    ToneSpec(0.0, 22, 0.0),
-                    ToneSpec(659.25, 85, 0.72),
-                    ToneSpec(0.0, 22, 0.0),
-                    ToneSpec(880.0, 95, 0.75)
+                    RichTone(932.33, 82, 0.76, harmonic2 = 0.35, harmonic3 = 0.14, decayRate = 6.0, transientClick = true),
+                    RichTone(0.0, 22, 0.0),
+                    RichTone(698.46, 82, 0.72, harmonic2 = 0.32, decayRate = 6.0),
+                    RichTone(0.0, 22, 0.0),
+                    RichTone(932.33, 105, 0.78, harmonic2 = 0.36, harmonic3 = 0.16, decayRate = 5.5, transientClick = true)
                 )
                 ThermalChimeMode.OFF -> emptyList()
             }
-            if (seq.isNotEmpty()) playToneSequence(seq, duckMusic = true)
+            if (seq.isNotEmpty()) playRichSequence(seq, duckMusic = true)
         }
     }
 
     fun playSosBeep() {
         scope.launch {
-            playToneSequence(
+            playRichSequence(
                 listOf(
-                    ToneSpec(1480.0, 120, 0.80),
-                    ToneSpec(0.0, 45, 0.0),
-                    ToneSpec(1046.5, 120, 0.76)
+                    RichTone(1480.0, 125, 0.80, harmonic2 = 0.30, harmonic3 = 0.12, decayRate = 5.0, transientClick = true),
+                    RichTone(0.0, 40, 0.0),
+                    RichTone(1046.5, 135, 0.76, harmonic2 = 0.26, decayRate = 5.5)
                 ),
                 duckMusic = true
             )
         }
     }
 
-    private suspend fun playPitRadioDoubleBeep() = playToneSequence(
+    /** Warm melodic pit-radio double chime (C6 -> E6 glass/marimba rise). */
+    private suspend fun playPitRadioDoubleBeep() = playRichSequence(
         listOf(
-            ToneSpec(1046.5, 85, 0.68),
-            ToneSpec(0.0, 35, 0.0),
-            ToneSpec(1318.5, 105, 0.72)
+            RichTone(1046.50, 95, 0.68, harmonic2 = 0.28, harmonic3 = 0.08, decayRate = 9.5, transientClick = true),
+            RichTone(0.0, 28, 0.0),
+            RichTone(1318.51, 145, 0.72, harmonic2 = 0.32, harmonic3 = 0.10, decayRate = 6.5)
         ),
         duckMusic = false
     )
 
-    private suspend fun playMotoGpTripleChirp() = playToneSequence(
+    /** Urgent MotoGP race-control ascending triad (D#6 -> G6 -> B6). */
+    private suspend fun playMotoGpTripleChirp() = playRichSequence(
         listOf(
-            ToneSpec(1244.5, 70, 0.70),
-            ToneSpec(0.0, 22, 0.0),
-            ToneSpec(1568.0, 70, 0.72),
-            ToneSpec(0.0, 22, 0.0),
-            ToneSpec(1975.5, 90, 0.75)
+            RichTone(1244.51, 68, 0.70, harmonic2 = 0.26, decayRate = 11.0, transientClick = true),
+            RichTone(0.0, 20, 0.0),
+            RichTone(1567.98, 68, 0.73, harmonic2 = 0.28, decayRate = 11.0, transientClick = true),
+            RichTone(0.0, 20, 0.0),
+            RichTone(1975.53, 120, 0.77, harmonic2 = 0.32, harmonic3 = 0.12, decayRate = 7.0, transientClick = true)
         ),
         duckMusic = false
     )
 
-    private data class ToneSpec(val freqHz: Double, val durationMs: Int, val gain: Double)
+    private data class RichTone(
+        val freqHz: Double,
+        val durationMs: Int,
+        val gain: Double,
+        val harmonic2: Double = 0.0,
+        val harmonic3: Double = 0.0,
+        val decayRate: Double = 6.0,
+        val transientClick: Boolean = false
+    )
 
-    private suspend fun playToneSequence(notes: List<ToneSpec>, duckMusic: Boolean) {
-        val sampleRate = 22050
+    private suspend fun playRichSequence(notes: List<RichTone>, duckMusic: Boolean) {
+        val sampleRate = SAMPLE_RATE
         val totalSamples = notes.sumOf { (sampleRate * it.durationMs) / 1000 }
         if (totalSamples <= 0) return
 
         val pcm = ShortArray(totalSamples)
         var cursor = 0
-        val attackSamples = (sampleRate * 0.008).toInt().coerceAtLeast(1)
-        val releaseSamples = (sampleRate * 0.025).toInt().coerceAtLeast(1)
+        val attackSamples = (sampleRate * 0.005).toInt().coerceAtLeast(1)
+        val releaseSamples = (sampleRate * 0.022).toInt().coerceAtLeast(1)
+        val clickSamples = (sampleRate * 0.004).toInt().coerceAtLeast(1)
 
         for (note in notes) {
             val count = (sampleRate * note.durationMs) / 1000
             for (i in 0 until count) {
                 if (note.freqHz > 0.0) {
                     val t = i.toDouble() / sampleRate
+                    val u = i.toDouble() / count.toDouble()
                     val attack = min(1.0, i.toDouble() / attackSamples)
                     val release = min(1.0, (count - i).toDouble() / releaseSamples)
-                    val env = attack * release
-                    val sample = sin(2.0 * PI * note.freqHz * t) * env * note.gain
+                    val decay = exp(-u * note.decayRate * 0.32)
+                    val env = attack * release * decay
+
+                    // Fundamental + warm 2nd/3rd harmonics + subtle transient click
+                    val w = 2.0 * PI * note.freqHz * t
+                    var tone = sin(w) + note.harmonic2 * sin(w * 2.0) + note.harmonic3 * sin(w * 3.0)
+                    if (note.transientClick && i < clickSamples) {
+                        tone += 0.35 * sin(w * 4.5) * (1.0 - i.toDouble() / clickSamples)
+                    }
+                    // Gentle limiter via tanh so layered harmonics never clip harshly
+                    val norm = 1.0 + note.harmonic2 + note.harmonic3
+                    val sample = tanh((tone / norm) * 1.15) * env * note.gain
                     pcm[cursor] = (sample * Short.MAX_VALUE)
                         .toInt()
                         .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
@@ -306,6 +358,11 @@ class TtsEngine @Inject constructor(
             }
         }
 
+        val totalMs = notes.sumOf { it.durationMs }.toLong()
+        playPcmBuffer(pcm, totalMs, duckMusic, tag = "chime")
+    }
+
+    private suspend fun playPcmBuffer(pcm: ShortArray, totalMs: Long, duckMusic: Boolean, tag: String) {
         val focused = if (duckMusic) audioFocusManager.requestDuckFocus() else false
         var track: AudioTrack? = null
         try {
@@ -318,7 +375,7 @@ class TtsEngine @Inject constructor(
                 )
                 .setAudioFormat(
                     AudioFormat.Builder()
-                        .setSampleRate(sampleRate)
+                        .setSampleRate(SAMPLE_RATE)
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                         .build()
@@ -328,21 +385,20 @@ class TtsEngine @Inject constructor(
                 .build()
 
             if (track.state == AudioTrack.STATE_UNINITIALIZED) {
-                Log.w(TAG, "AudioTrack failed to initialize (state=${track.state})")
+                Log.w(TAG, "$tag AudioTrack failed to initialize (state=${track.state})")
                 return
             }
 
             val written = track.write(pcm, 0, pcm.size)
             if (written <= 0 || track.state != AudioTrack.STATE_INITIALIZED) {
-                Log.w(TAG, "AudioTrack.write failed (written=$written, state=${track.state})")
+                Log.w(TAG, "$tag AudioTrack.write failed (written=$written, state=${track.state})")
                 return
             }
 
             track.play()
-            val totalMs = notes.sumOf { it.durationMs }.toLong()
             delay(totalMs + 140L)
         } catch (t: Throwable) {
-            Log.w(TAG, "Failed to play chime: ${t.message}")
+            Log.w(TAG, "Failed to play $tag: ${t.message}")
         } finally {
             runCatching { track?.stop() }
             runCatching { track?.release() }
@@ -360,5 +416,6 @@ class TtsEngine @Inject constructor(
 
     companion object {
         private const val TAG = "RedLineAudio"
+        private const val SAMPLE_RATE = 44100 // Upgraded from 22.05 kHz -> crisp full-bandwidth 44.1 kHz
     }
 }

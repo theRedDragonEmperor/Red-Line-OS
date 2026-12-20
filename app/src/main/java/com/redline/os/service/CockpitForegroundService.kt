@@ -346,6 +346,23 @@ class CockpitForegroundService : Service() {
 
     @SuppressLint("MissingPermission")
     private fun startLocationUpdates() {
+        runCatching {
+            // Seed immediately with last known real fix so map recenters right on startup
+            fusedClient.lastLocation.addOnSuccessListener { loc ->
+                if (loc != null && lastLocation == null) {
+                    lastLocation = loc
+                    _telemetry.update {
+                        it.copy(
+                            gpsLocked = true,
+                            latitude = loc.latitude,
+                            longitude = loc.longitude,
+                            altitudeM = if (loc.hasAltitude()) loc.altitude.toInt() else it.altitudeM,
+                            bearingDeg = if (loc.hasBearing() && loc.bearing > 0f) loc.bearing else it.bearingDeg
+                        )
+                    }
+                }
+            }
+        }
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
             .setMinUpdateIntervalMillis(500L)
             .build()

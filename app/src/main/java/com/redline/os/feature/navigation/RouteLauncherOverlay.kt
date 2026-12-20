@@ -7,6 +7,11 @@ import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -41,6 +45,7 @@ import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -53,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +68,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.redline.os.core.ui.theme.LocalRedLineColors
 
+/**
+ * Compact landscape Route / GPX Overlay with IME-adaptive layout:
+ * - Keyboard closed: Origin bar + Search + Suggestions + aligned Profile/Start footer.
+ * - Keyboard open: Collapses Origin & Footer automatically so Search + Suggestions
+ *   always fit cleanly above the landscape soft keyboard with zero overlap or clipping.
+ */
 @Composable
 fun RouteLauncherOverlay(
     originLabel: String,
@@ -84,15 +96,24 @@ fun RouteLauncherOverlay(
 ) {
     val c = LocalRedLineColors.current
     val context = LocalContext.current
+    val density = LocalDensity.current
     val scrollState = rememberScrollState()
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val imeVisible = imeBottomPx > 0
 
     DisposableEffect(Unit) {
         onDispose {
             focusManager.clearFocus()
             keyboardController?.hide()
         }
+    }
+
+    val dismissKeyboard: () -> Unit = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
     }
 
     val gpxPicker = rememberLauncherForActivityResult(
@@ -112,8 +133,7 @@ fun RouteLauncherOverlay(
         }.getOrNull()
 
         if (parsed != null) {
-            focusManager.clearFocus()
-            keyboardController?.hide()
+            dismissKeyboard()
             onImportGpx(parsed)
         } else {
             onGpxError("Could not parse GPX file. Make sure it contains valid <trkpt> or <rtept> points.")
@@ -137,56 +157,90 @@ fun RouteLauncherOverlay(
     Surface(
         modifier = Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets(bottom = 86.dp))),
+            .padding(bottom = if (imeVisible) 0.dp else 82.dp)
+            .windowInsetsPadding(WindowInsets.ime),
         color = c.bgCockpit.copy(alpha = 0.97f)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 16.dp, vertical = if (imeVisible) 8.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (imeVisible) 6.dp else 10.dp)
         ) {
-            // Header
+            // Compact Top Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Route / GPX • OSRM", color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Black)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "Route / GPX",
+                        color = c.textPrimary,
+                        fontSize = if (imeVisible) 15.sp else 18.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    Text(
+                        "OSRM",
+                        color = c.accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(c.surfaceElevated)
-                            .border(1.dp, c.accent.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-                            .clickable { gpxPicker.launch(arrayOf("*/*")) }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(Icons.Rounded.UploadFile, contentDescription = null, tint = c.accent, modifier = Modifier.size(15.dp))
-                        Text("Import GPX", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            .background(c.accent.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                            .border(1.dp, c.accent.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!imeVisible) {
+                        Row(
+                            modifier = Modifier
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(c.surfaceElevated)
+                                .border(1.dp, c.accent.copy(alpha = 0.65f), RoundedCornerShape(9.dp))
+                                .clickable {
+                                    dismissKeyboard()
+                                    gpxPicker.launch(arrayOf("*/*"))
+                                }
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Rounded.UploadFile, contentDescription = null, tint = c.accent, modifier = Modifier.size(14.dp))
+                            Text("Import GPX", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        ActionPill("Free Ride") {
+                            dismissKeyboard()
+                            onEndRoute()
+                        }
+                    } else {
+                        ActionPill("Hide Keys", dismissKeyboard)
                     }
-                    ActionPill("End Route (Free Ride)", onEndRoute)
-                    ActionPill("✕ Close", onClose)
+                    ActionPill("✕ Close") {
+                        dismissKeyboard()
+                        onClose()
+                    }
                 }
             }
 
-            // Scrollable body so landscape IME / suggestions never hide controls
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(scrollState),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            // Origin Bar (auto-collapses when landscape keyboard is open so suggestions fit!)
+            AnimatedVisibility(
+                visible = !imeVisible,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
             ) {
-                // START (FROM) + Fetch GPS
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(48.dp)
                         .background(c.surfaceCard, RoundedCornerShape(12.dp))
                         .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(start = 12.dp, end = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -195,80 +249,107 @@ fun RouteLauncherOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(modifier = Modifier.size(10.dp).background(Color(0xFF38BDF8), CircleShape))
+                        Box(modifier = Modifier.size(8.dp).background(Color(0xFF38BDF8), CircleShape))
                         Column {
-                            Text("START (FROM)", color = c.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Text(originLabel, color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("FROM", color = c.textSecondary, fontSize = 8.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
+                            Text(
+                                originLabel,
+                                color = c.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                     Button(
                         onClick = onFetchGps,
                         colors = ButtonDefaults.buttonColors(containerColor = c.accent),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(9.dp),
+                        modifier = Modifier.height(36.dp)
                     ) {
-                        Icon(Icons.Rounded.MyLocation, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Rounded.MyLocation, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("Fetch GPS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text("Fetch GPS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                     }
                 }
+            }
 
-                // Destination Search Input (locked >10 km/h)
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { if (!typingLocked) onQueryChange(it) },
-                    enabled = !typingLocked,
-                    singleLine = true,
-                    placeholder = { Text("Search city, place or ghat...", color = c.textSecondary) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = c.textSecondary) },
-                    trailingIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(end = 6.dp)) {
-                            Icon(
-                                Icons.Rounded.Mic,
-                                contentDescription = "Voice search",
-                                tint = c.accent,
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clickable {
-                                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say destination city or place")
-                                        }
-                                        val ok = runCatching { voiceLauncher.launch(intent) }.isSuccess
-                                        if (!ok) onGpxError("Voice search unavailable on this device.")
+            // Destination Search Bar (always pinned cleanly at top)
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { if (!typingLocked) onQueryChange(it) },
+                enabled = !typingLocked,
+                singleLine = true,
+                placeholder = { Text("Search city, place or ghat...", color = c.textSecondary, fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(18.dp)) },
+                trailingIcon = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(end = 6.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Mic,
+                            contentDescription = "Voice search",
+                            tint = c.accent,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable {
+                                    dismissKeyboard()
+                                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Say destination city or place")
                                     }
+                                    val ok = runCatching { voiceLauncher.launch(intent) }.isSuccess
+                                    if (!ok) onGpxError("Voice search unavailable on this device.")
+                                }
+                        )
+                        if (searchQuery.isNotEmpty()) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Clear",
+                                tint = c.textSecondary,
+                                modifier = Modifier.size(18.dp).clickable(onClick = onClearQuery)
                             )
-                            if (searchQuery.isNotEmpty()) {
-                                Icon(
-                                    Icons.Rounded.Close,
-                                    contentDescription = "Clear",
-                                    tint = c.textSecondary,
-                                    modifier = Modifier.clickable(onClick = onClearQuery)
-                                )
-                            }
                         }
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = c.textPrimary,
-                        unfocusedTextColor = c.textPrimary,
-                        disabledTextColor = c.textSecondary,
-                        focusedContainerColor = c.surfaceCard,
-                        unfocusedContainerColor = c.surfaceCard,
-                        focusedBorderColor = c.accent,
-                        unfocusedBorderColor = c.borderHairline,
-                        cursorColor = c.accent
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { onStartRoute() }),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
+                    }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = c.textPrimary,
+                    unfocusedTextColor = c.textPrimary,
+                    disabledTextColor = c.textSecondary,
+                    focusedContainerColor = c.surfaceCard,
+                    unfocusedContainerColor = c.surfaceCard,
+                    focusedBorderColor = c.accent,
+                    unfocusedBorderColor = c.borderHairline,
+                    cursorColor = c.accent
+                ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(
+                    onGo = {
+                        dismissKeyboard()
+                        if (searchQuery.isNotBlank() && !isRouting) onStartRoute()
+                    }
+                ),
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            )
 
+            // Scrollable Error + Suggestions slot (expands to fill all remaining room cleanly)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 if (typingLocked) {
                     Text(
-                        "Typing locked while moving (>10 km/h) — stop bike or use presets.",
+                        "Typing locked while moving (>10 km/h) — stop bike to search.",
                         color = c.warning,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
 
@@ -276,7 +357,7 @@ fun RouteLauncherOverlay(
                     Text(
                         routeError,
                         color = c.danger,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -286,77 +367,116 @@ fun RouteLauncherOverlay(
                     )
                 }
 
-                // Live Autocomplete Suggestions
                 if (suggestions.isNotEmpty()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(c.surfaceCard, RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(c.surfaceCard)
                             .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
                     ) {
-                        suggestions.take(4).forEach { s ->
+                        suggestions.take(5).forEachIndexed { idx, s ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onSelectSuggestion(s) }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .clickable {
+                                        dismissKeyboard()
+                                        onSelectSuggestion(s)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = if (imeVisible) 7.dp else 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
                                 Icon(Icons.Rounded.Place, contentDescription = null, tint = c.accent, modifier = Modifier.size(16.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(s.shortName, color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(s.displayLabel, color = c.textSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        s.shortName,
+                                        color = c.textPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        s.displayLabel,
+                                        color = c.textSecondary,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
-                        }
-                    }
-                }
-
-                // Routing Profile Pills
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RouteProfile.entries.forEach { prof ->
-                        val active = prof == selectedProfile
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) c.accent else c.surfaceElevated)
-                                .border(1.dp, if (active) c.accent else c.borderHairline, RoundedCornerShape(10.dp))
-                                .clickable { onSelectProfile(prof) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(prof.label, color = if (active) Color.White else c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            if (idx < suggestions.take(5).lastIndex) {
+                                HorizontalDivider(color = c.borderHairline.copy(alpha = 0.5f), thickness = 0.6.dp)
+                            }
                         }
                     }
                 }
             }
 
-            // Footer CTA
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Button(
-                    onClick = onStartRoute,
-                    enabled = !isRouting && searchQuery.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = c.success,
-                        contentColor = Color.Black,
-                        disabledContainerColor = c.surfaceElevated,
-                        disabledContentColor = c.textSecondary
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.height(48.dp)
+            // Aligned Footer Bar: Profile Selector (left) + START RIDE CTA (right)
+            AnimatedVisibility(
+                visible = !imeVisible,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (isRouting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            color = c.textPrimary,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Calculating Route...", fontWeight = FontWeight.Black, fontSize = 13.sp)
-                    } else {
-                        Text("START RIDE →", fontWeight = FontWeight.Black, fontSize = 14.sp)
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        RouteProfile.entries.forEach { prof ->
+                            val active = prof == selectedProfile
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (active) c.accent else c.surfaceElevated)
+                                    .border(1.dp, if (active) c.accent else c.borderHairline, RoundedCornerShape(10.dp))
+                                    .clickable { onSelectProfile(prof) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    prof.label,
+                                    color = if (active) Color.White else c.textPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            dismissKeyboard()
+                            onStartRoute()
+                        },
+                        enabled = !isRouting && searchQuery.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.success,
+                            contentColor = Color.Black,
+                            disabledContainerColor = c.surfaceElevated,
+                            disabledContentColor = c.textSecondary
+                        ),
+                        shape = RoundedCornerShape(11.dp),
+                        modifier = Modifier.height(44.dp).width(164.dp)
+                    ) {
+                        if (isRouting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(15.dp),
+                                color = c.textPrimary,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Routing...", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                        } else {
+                            Text("START RIDE →", fontWeight = FontWeight.Black, fontSize = 13.sp)
+                        }
                     }
                 }
             }
@@ -369,12 +489,14 @@ private fun ActionPill(label: String, onClick: () -> Unit) {
     val c = LocalRedLineColors.current
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .height(34.dp)
+            .clip(RoundedCornerShape(9.dp))
             .background(c.surfaceElevated)
-            .border(1.dp, c.borderHairline, RoundedCornerShape(10.dp))
+            .border(1.dp, c.borderHairline, RoundedCornerShape(9.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .padding(horizontal = 11.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Text(label, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }

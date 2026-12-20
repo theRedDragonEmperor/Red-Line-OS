@@ -1,14 +1,18 @@
 package com.redline.os.feature.navigation
 
+import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Paint
 import android.graphics.Path
+import android.view.animation.DecelerateInterpolator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,12 +55,12 @@ import kotlin.math.max
 import kotlin.math.pow
 
 /**
- * Hardware-accelerated MapLibre Native Compose wrapper:
- * - MapTiler styles when BuildConfig.MAPTILER_API_KEY is supplied, Esri/OpenTopoMap fallback.
- * - Live GPS Rider Marker (Delta Arrow vs Top-Down Sportbike) rotated to heading.
- * - Split active OSRM route: muted grey traveled path vs glowing accent route ahead.
- * - Optional TomTom Live Traffic Flow raster layer (when TOMTOM_API_KEY is non-blank).
- * - Room-persisted Hazard Pins & "Where Did I Park?" pin markers.
+ * Smooth hardware-accelerated MapLibre Native Compose wrapper:
+ * - Auto-recenters smoothly to real current GPS location by default on startup / first fix.
+ * - 60fps interpolated rider marker (position + shortest-arc bearing) with cached Bitmap & pulse halo.
+ * - Continuous easeCamera follow with gesture yielding (manual pan pauses auto-follow until Recenter).
+ * - In-place GeoJSON updates for split route (zero flicker while riding).
+ * - Optional TomTom Live Traffic Flow raster layer & Room-persisted Hazard/Parking pins.
  */
 @Composable
 fun MapLibreMapView(
@@ -67,6 +71,7 @@ fun MapLibreMapView(
     riderMarkerStyle: RiderMarkerStyle = RiderMarkerStyle.DELTA,
     trafficOverlayEnabled: Boolean = false,
     riderLocation: GeoPoint,
+    gpsLocked: Boolean = false,
     riderBearingDeg: Float = 0f,
     riderSpeedKmh: Float = 0f,
     activeRoute: RouteResult?,
@@ -88,6 +93,17 @@ fun MapLibreMapView(
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     var loadedStyleOption by remember { mutableStateOf<MapStyleOption?>(null) }
 
+    // Camera follow state: starts ON so the map tracks live location by default
+    var followUser by remember { mutableStateOf(true) }
+    var hasInitialGpsCenter by remember { mutableStateOf(false) }
+
+    // Interpolated marker state (prevents snapping jumps every 1s GPS tick)
+    var renderedLat by remember { mutableDoubleStateOf(riderLocation.lat) }
+    var renderedLng by remember { mutableDoubleStateOf(riderLocation.lng) }
+    var renderedBearing by remember { mutableFloatStateOf(riderBearingDeg) }
+    var markerAnimator by remember { mutableStateOf<ValueAnimator?>(null) }
+    var lastMarkerStyle by remember { mutableStateOf<Pair<RiderMarkerStyle, BrandAccent>?>(null) }
+
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -100,7 +116,10 @@ fun MapLibreMapView(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            markerAnimator?.cancel()
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     // Load base map style only when map becomes ready or style option changes
@@ -110,10 +129,12 @@ fun MapLibreMapView(
         map.setStyle(Style.Builder().fromJson(buildStyleJson(styleOption))) { style ->
             loadedStyle = style
             loadedStyleOption = styleOption
+            lastMarkerStyle = null
             applyTrafficLayer(style, trafficOverlayEnabled)
-            applyRouteOverlay(map, style, activeRoute, routeProgressIndex, brandAccent, fitCamera = true)
+            applyRouteOverlay(map, style, activeRoute, routeProgressIndex, brandAccent, fitCamera = false)
             applyPinsOverlay(style, hazardPins, parkingPin)
-            applyRiderMarker(style, riderLocation, riderBearingDeg, riderMarkerStyle, brandAccent)
+            ensureRiderMarkerLayers(style, renderedLat, renderedLng, renderedBearing, riderMarkerStyle, brandAccent)
+            lastMarkerStyle = riderMarkerStyle to brandAccent
         }
     }
 
@@ -124,15 +145,17 @@ fun MapLibreMapView(
         applyTrafficLayer(style, trafficOverlayEnabled)
     }
 
-    // Update split route line in-place (traveled grey vs glowing accent ahead)
+    // Update active route overlay + fit bounds when a new route is loaded or accent changes
     LaunchedEffect(mapInstance, loadedStyle, activeRoute, brandAccent) {
         val map = mapInstance ?: return@LaunchedEffect
         val style = loadedStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
-        applyRouteOverlay(map, style, activeRoute, routeProgressIndex, brandAccent, fitCamera = true)
+        val shouldFit = activeRoute != null
+        if (shouldFit) followUser = false
+        applyRouteOverlay(map, style, activeRoute, routeProgressIndex, brandAccent, fitCamera = shouldFit)
     }
 
-    // Update split index silently as rider moves along route
+    // Update split route index in-place silently (zero flicker while riding)
     LaunchedEffect(loadedStyle, routeProgressIndex) {
         val map = mapInstance ?: return@LaunchedEffect
         val style = loadedStyle ?: return@LaunchedEffect
@@ -147,33 +170,106 @@ fun MapLibreMapView(
         applyPinsOverlay(style, hazardPins, parkingPin)
     }
 
-    // Update live GPS rider marker position/heading/style
-    LaunchedEffect(loadedStyle, riderLocation, riderBearingDeg, riderMarkerStyle, brandAccent) {
+    // Rebuild rider marker bitmap ONLY when style or brand accent changes
+    LaunchedEffect(loadedStyle, riderMarkerStyle, brandAccent) {
         val style = loadedStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
-        applyRiderMarker(style, riderLocation, riderBearingDeg, riderMarkerStyle, brandAccent)
+        val key = riderMarkerStyle to brandAccent
+        if (lastMarkerStyle != key) {
+            ensureRiderMarkerLayers(style, renderedLat, renderedLng, renderedBearing, riderMarkerStyle, brandAccent)
+            lastMarkerStyle = key
+        }
     }
 
-    // Smooth camera follow while moving in AUTO mode or explicit Recenter
-    LaunchedEffect(mapInstance, recenterNonce, orientationMode) {
+    // Smoothly interpolate rider marker position + shortest-arc bearing (zero teleporting)
+    LaunchedEffect(loadedStyle, riderLocation, riderBearingDeg) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        if (!style.isFullyLoaded) return@LaunchedEffect
+
+        val startLat = renderedLat
+        val startLng = renderedLng
+        val startBrg = renderedBearing
+        val targetLat = riderLocation.lat
+        val targetLng = riderLocation.lng
+        val brgDelta = shortestAngleDelta(startBrg, riderBearingDeg)
+
+        val distSq = (targetLat - startLat).pow(2) + (targetLng - startLng).pow(2)
+        if (distSq < 1e-12 && abs(brgDelta) < 0.2f) return@LaunchedEffect
+
+        markerAnimator?.cancel()
+        if (!hasInitialGpsCenter || distSq > 0.01) {
+            // Instant snap on very first GPS lock / huge jump so marker doesn't fly across countries
+            renderedLat = targetLat
+            renderedLng = targetLng
+            renderedBearing = riderBearingDeg
+            updateRiderMarkerPosition(style, targetLat, targetLng, riderBearingDeg)
+            return@LaunchedEffect
+        }
+
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 680L
+            interpolator = DecelerateInterpolator(1.35f)
+            addUpdateListener { va ->
+                val f = va.animatedValue as Float
+                val curLat = startLat + (targetLat - startLat) * f
+                val curLng = startLng + (targetLng - startLng) * f
+                val curBrg = (startBrg + brgDelta * f + 360f) % 360f
+                renderedLat = curLat
+                renderedLng = curLng
+                renderedBearing = curBrg
+                if (style.isFullyLoaded) {
+                    updateRiderMarkerPosition(style, curLat, curLng, curBrg)
+                }
+            }
+            start()
+        }
+        markerAnimator = animator
+    }
+
+    // AUTO-RECENTER by default on first real GPS fix (even while stationary!)
+    LaunchedEffect(mapInstance, gpsLocked, riderLocation) {
         val map = mapInstance ?: return@LaunchedEffect
+        if (!gpsLocked || hasInitialGpsCenter) return@LaunchedEffect
+        hasInitialGpsCenter = true
+        followUser = true
         val cam = CameraPosition.Builder()
             .target(LatLng(riderLocation.lat, riderLocation.lng))
-            .zoom(14.0)
+            .zoom(15.0)
             .bearing(if (orientationMode == MapOrientationMode.NORTH) 0.0 else riderBearingDeg.toDouble())
+            .tilt(0.0)
             .build()
-        map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 420)
+        map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 780)
     }
 
-    LaunchedEffect(mapInstance, riderLocation, riderBearingDeg, orientationMode, riderSpeedKmh) {
+    // Explicit Recenter button press or Compass orientation toggle
+    LaunchedEffect(mapInstance, recenterNonce, orientationMode) {
         val map = mapInstance ?: return@LaunchedEffect
-        if (orientationMode == MapOrientationMode.AUTO && riderSpeedKmh > 5f) {
-            val cam = CameraPosition.Builder()
-                .target(LatLng(riderLocation.lat, riderLocation.lng))
-                .bearing(riderBearingDeg.toDouble())
-                .build()
-            map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 350)
-        }
+        if (recenterNonce == 0 && !hasInitialGpsCenter) return@LaunchedEffect
+        followUser = true
+        val targetZoom = if (recenterNonce > 0) 15.0 else max(map.cameraPosition.zoom, 14.5)
+        val cam = CameraPosition.Builder()
+            .target(LatLng(riderLocation.lat, riderLocation.lng))
+            .zoom(targetZoom)
+            .bearing(if (orientationMode == MapOrientationMode.NORTH) 0.0 else riderBearingDeg.toDouble())
+            .tilt(if (orientationMode == MapOrientationMode.AUTO && activeRoute != null && riderSpeedKmh > 5f) 28.0 else 0.0)
+            .build()
+        map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 600)
+    }
+
+    // Smooth continuous camera follow while moving (yields gracefully when user pans)
+    LaunchedEffect(mapInstance, riderLocation, riderBearingDeg, orientationMode, riderSpeedKmh, activeRoute) {
+        val map = mapInstance ?: return@LaunchedEffect
+        if (!followUser || !gpsLocked || !hasInitialGpsCenter) return@LaunchedEffect
+        if (riderSpeedKmh <= 3f) return@LaunchedEffect
+
+        val targetBearing = if (orientationMode == MapOrientationMode.AUTO) riderBearingDeg.toDouble() else 0.0
+        val targetTilt = if (orientationMode == MapOrientationMode.AUTO && activeRoute != null) 28.0 else 0.0
+        val cam = CameraPosition.Builder()
+            .target(LatLng(riderLocation.lat, riderLocation.lng))
+            .bearing(targetBearing)
+            .tilt(targetTilt)
+            .build()
+        map.easeCamera(CameraUpdateFactory.newCameraPosition(cam), 850)
     }
 
     AndroidView(
@@ -183,15 +279,27 @@ fun MapLibreMapView(
                 getMapAsync { map ->
                     map.uiSettings.isAttributionEnabled = false
                     map.uiSettings.isLogoEnabled = false
+                    map.addOnCameraMoveStartedListener { reason ->
+                        if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                            followUser = false
+                        }
+                    }
                     map.cameraPosition = CameraPosition.Builder()
                         .target(LatLng(riderLocation.lat, riderLocation.lng))
-                        .zoom(14.0)
+                        .zoom(if (gpsLocked) 15.0 else 13.5)
                         .build()
                     mapInstance = map
                 }
             }
         }
     )
+}
+
+private fun shortestAngleDelta(fromDeg: Float, toDeg: Float): Float {
+    var diff = (toDeg - fromDeg) % 360f
+    if (diff > 180f) diff -= 360f
+    if (diff < -180f) diff += 360f
+    return diff
 }
 
 private const val ROUTE_AHEAD_SRC = "redline-route-ahead-src"
@@ -206,6 +314,7 @@ private const val HAZARD_LAYER = "redline-hazard-layer"
 private const val PARKING_SRC = "redline-parking-src"
 private const val PARKING_LAYER = "redline-parking-layer"
 private const val RIDER_SRC = "redline-rider-src"
+private const val RIDER_HALO_LAYER = "redline-rider-halo"
 private const val RIDER_LAYER = "redline-rider-layer"
 private const val RIDER_ICON_ID = "redline-rider-icon"
 
@@ -237,56 +346,80 @@ private fun applyRouteOverlay(
     brandAccent: BrandAccent,
     fitCamera: Boolean
 ) {
-    style.removeLayer(ROUTE_CORE_LAYER)
-    style.removeLayer(ROUTE_GLOW_LAYER)
-    style.removeLayer(ROUTE_DONE_LAYER)
-    style.removeSource(ROUTE_AHEAD_SRC)
-    style.removeSource(ROUTE_DONE_SRC)
-
-    if (activeRoute == null || activeRoute.coordinates.size < 2) return
+    if (activeRoute == null || activeRoute.coordinates.size < 2) {
+        style.removeLayer(ROUTE_CORE_LAYER)
+        style.removeLayer(ROUTE_GLOW_LAYER)
+        style.removeLayer(ROUTE_DONE_LAYER)
+        style.removeSource(ROUTE_AHEAD_SRC)
+        style.removeSource(ROUTE_DONE_SRC)
+        return
+    }
 
     val coords = activeRoute.coordinates
     val splitIdx = progressIndex.coerceIn(0, coords.lastIndex)
     val accentHex = String.format("#%06X", (0xFFFFFF and brandAccent.hex.toInt()))
     val colorInt = AndroidColor.parseColor(accentHex)
 
-    // Flat muted grey traveled path behind rider
+    // In-place GeoJSON update for traveled path (zero flicker while riding)
     if (splitIdx >= 1) {
         val donePts = coords.subList(0, splitIdx + 1).map { Point.fromLngLat(it.lng, it.lat) }
-        style.addSource(GeoJsonSource(ROUTE_DONE_SRC, Feature.fromGeometry(LineString.fromLngLats(donePts))))
-        style.addLayer(
-            LineLayer(ROUTE_DONE_LAYER, ROUTE_DONE_SRC).withProperties(
+        val doneFeature = Feature.fromGeometry(LineString.fromLngLats(donePts))
+        val existingDone = style.getSourceAs<GeoJsonSource>(ROUTE_DONE_SRC)
+        if (existingDone != null) {
+            existingDone.setGeoJson(doneFeature)
+        } else {
+            style.addSource(GeoJsonSource(ROUTE_DONE_SRC, doneFeature))
+            val doneLayer = LineLayer(ROUTE_DONE_LAYER, ROUTE_DONE_SRC).withProperties(
                 PropertyFactory.lineColor(AndroidColor.parseColor("#6B7280")),
                 PropertyFactory.lineOpacity(0.7f),
                 PropertyFactory.lineWidth(5f),
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                 PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
             )
-        )
+            if (style.getLayer(RIDER_HALO_LAYER) != null) {
+                style.addLayerBelow(doneLayer, RIDER_HALO_LAYER)
+            } else {
+                style.addLayer(doneLayer)
+            }
+        }
+    } else {
+        style.removeLayer(ROUTE_DONE_LAYER)
+        style.removeSource(ROUTE_DONE_SRC)
     }
 
-    // Glowing accent route ahead of rider
+    // In-place GeoJSON update for glowing accent route ahead
     val aheadList = if (splitIdx < coords.lastIndex) coords.subList(splitIdx, coords.size) else coords.takeLast(2)
     if (aheadList.size >= 2) {
         val aheadPts = aheadList.map { Point.fromLngLat(it.lng, it.lat) }
-        style.addSource(GeoJsonSource(ROUTE_AHEAD_SRC, Feature.fromGeometry(LineString.fromLngLats(aheadPts))))
-        style.addLayer(
-            LineLayer(ROUTE_GLOW_LAYER, ROUTE_AHEAD_SRC).withProperties(
+        val aheadFeature = Feature.fromGeometry(LineString.fromLngLats(aheadPts))
+        val existingAhead = style.getSourceAs<GeoJsonSource>(ROUTE_AHEAD_SRC)
+        if (existingAhead != null) {
+            existingAhead.setGeoJson(aheadFeature)
+            style.getLayer(ROUTE_GLOW_LAYER)?.setProperties(PropertyFactory.lineColor(colorInt))
+            style.getLayer(ROUTE_CORE_LAYER)?.setProperties(PropertyFactory.lineColor(colorInt))
+        } else {
+            style.addSource(GeoJsonSource(ROUTE_AHEAD_SRC, aheadFeature))
+            val glowLayer = LineLayer(ROUTE_GLOW_LAYER, ROUTE_AHEAD_SRC).withProperties(
                 PropertyFactory.lineColor(colorInt),
                 PropertyFactory.lineOpacity(0.38f),
                 PropertyFactory.lineWidth(12f),
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                 PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
             )
-        )
-        style.addLayer(
-            LineLayer(ROUTE_CORE_LAYER, ROUTE_AHEAD_SRC).withProperties(
+            val coreLayer = LineLayer(ROUTE_CORE_LAYER, ROUTE_AHEAD_SRC).withProperties(
                 PropertyFactory.lineColor(colorInt),
                 PropertyFactory.lineWidth(5f),
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                 PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
             )
-        )
+            if (style.getLayer(RIDER_HALO_LAYER) != null) {
+                style.addLayerBelow(glowLayer, RIDER_HALO_LAYER)
+                style.addLayerBelow(coreLayer, RIDER_HALO_LAYER)
+            } else {
+                style.addLayer(glowLayer)
+                style.addLayer(coreLayer)
+            }
+        }
     }
 
     if (fitCamera) {
@@ -298,10 +431,10 @@ private fun applyRouteOverlay(
             abs(bounds.longitudeEast - bounds.longitudeWest)
         )
         if (span < 0.0005) {
-            map.animateCamera(CameraUpdateFactory.newLatLngZoom(bounds.center, 15.0), 450)
+            map.animateCamera(CameraUpdateFactory.newLatLngZoom(bounds.center, 15.0), 650)
         } else {
             runCatching {
-                map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 90), 500)
+                map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 96), 720)
             }
         }
     }
@@ -312,39 +445,55 @@ private fun applyPinsOverlay(
     hazardPins: List<HazardPinEntity>,
     parkingPin: ParkingPinEntity?
 ) {
-    style.removeLayer(HAZARD_LAYER)
-    style.removeSource(HAZARD_SRC)
     if (hazardPins.isNotEmpty()) {
-        val features = hazardPins.map { Feature.fromGeometry(Point.fromLngLat(it.lng, it.lat)) }
-        style.addSource(GeoJsonSource(HAZARD_SRC, FeatureCollection.fromFeatures(features)))
-        style.addLayer(
-            CircleLayer(HAZARD_LAYER, HAZARD_SRC).withProperties(
-                PropertyFactory.circleRadius(8f),
-                PropertyFactory.circleColor(AndroidColor.parseColor("#F59E0B")),
-                PropertyFactory.circleStrokeWidth(2f),
-                PropertyFactory.circleStrokeColor(AndroidColor.WHITE)
-            )
+        val features = FeatureCollection.fromFeatures(
+            hazardPins.map { Feature.fromGeometry(Point.fromLngLat(it.lng, it.lat)) }
         )
+        val existing = style.getSourceAs<GeoJsonSource>(HAZARD_SRC)
+        if (existing != null) {
+            existing.setGeoJson(features)
+        } else {
+            style.addSource(GeoJsonSource(HAZARD_SRC, features))
+            style.addLayer(
+                CircleLayer(HAZARD_LAYER, HAZARD_SRC).withProperties(
+                    PropertyFactory.circleRadius(8f),
+                    PropertyFactory.circleColor(AndroidColor.parseColor("#F59E0B")),
+                    PropertyFactory.circleStrokeWidth(2f),
+                    PropertyFactory.circleStrokeColor(AndroidColor.WHITE)
+                )
+            )
+        }
+    } else {
+        style.removeLayer(HAZARD_LAYER)
+        style.removeSource(HAZARD_SRC)
     }
 
-    style.removeLayer(PARKING_LAYER)
-    style.removeSource(PARKING_SRC)
     if (parkingPin != null) {
-        style.addSource(GeoJsonSource(PARKING_SRC, Feature.fromGeometry(Point.fromLngLat(parkingPin.lng, parkingPin.lat))))
-        style.addLayer(
-            CircleLayer(PARKING_LAYER, PARKING_SRC).withProperties(
-                PropertyFactory.circleRadius(8f),
-                PropertyFactory.circleColor(AndroidColor.parseColor("#38BDF8")),
-                PropertyFactory.circleStrokeWidth(2f),
-                PropertyFactory.circleStrokeColor(AndroidColor.WHITE)
+        val feat = Feature.fromGeometry(Point.fromLngLat(parkingPin.lng, parkingPin.lat))
+        val existing = style.getSourceAs<GeoJsonSource>(PARKING_SRC)
+        if (existing != null) {
+            existing.setGeoJson(feat)
+        } else {
+            style.addSource(GeoJsonSource(PARKING_SRC, feat))
+            style.addLayer(
+                CircleLayer(PARKING_LAYER, PARKING_SRC).withProperties(
+                    PropertyFactory.circleRadius(8f),
+                    PropertyFactory.circleColor(AndroidColor.parseColor("#38BDF8")),
+                    PropertyFactory.circleStrokeWidth(2f),
+                    PropertyFactory.circleStrokeColor(AndroidColor.WHITE)
+                )
             )
-        )
+        }
+    } else {
+        style.removeLayer(PARKING_LAYER)
+        style.removeSource(PARKING_SRC)
     }
 }
 
-private fun applyRiderMarker(
+private fun ensureRiderMarkerLayers(
     style: Style,
-    location: GeoPoint,
+    lat: Double,
+    lng: Double,
     bearingDeg: Float,
     markerStyle: RiderMarkerStyle,
     brandAccent: BrandAccent
@@ -354,13 +503,33 @@ private fun applyRiderMarker(
     style.removeImage(RIDER_ICON_ID)
     style.addImage(RIDER_ICON_ID, bmp)
 
-    val feature = Feature.fromGeometry(Point.fromLngLat(location.lng, location.lat))
+    val feature = Feature.fromGeometry(Point.fromLngLat(lng, lat))
     val existingSrc = style.getSourceAs<GeoJsonSource>(RIDER_SRC)
-    if (existingSrc != null) {
-        existingSrc.setGeoJson(feature)
-        style.getLayer(RIDER_LAYER)?.setProperties(PropertyFactory.iconRotate(bearingDeg))
-    } else {
+    if (existingSrc == null) {
         style.addSource(GeoJsonSource(RIDER_SRC, feature))
+    } else {
+        existingSrc.setGeoJson(feature)
+    }
+
+    if (style.getLayer(RIDER_HALO_LAYER) == null) {
+        style.addLayer(
+            CircleLayer(RIDER_HALO_LAYER, RIDER_SRC).withProperties(
+                PropertyFactory.circleRadius(20f),
+                PropertyFactory.circleColor(accentColor),
+                PropertyFactory.circleOpacity(0.18f),
+                PropertyFactory.circleStrokeWidth(1.5f),
+                PropertyFactory.circleStrokeColor(accentColor),
+                PropertyFactory.circleStrokeOpacity(0.42f)
+            )
+        )
+    } else {
+        style.getLayer(RIDER_HALO_LAYER)?.setProperties(
+            PropertyFactory.circleColor(accentColor),
+            PropertyFactory.circleStrokeColor(accentColor)
+        )
+    }
+
+    if (style.getLayer(RIDER_LAYER) == null) {
         style.addLayer(
             SymbolLayer(RIDER_LAYER, RIDER_SRC).withProperties(
                 PropertyFactory.iconImage(RIDER_ICON_ID),
@@ -370,7 +539,23 @@ private fun applyRiderMarker(
                 PropertyFactory.iconIgnorePlacement(true)
             )
         )
+    } else {
+        style.getLayer(RIDER_LAYER)?.setProperties(
+            PropertyFactory.iconImage(RIDER_ICON_ID),
+            PropertyFactory.iconRotate(bearingDeg)
+        )
     }
+}
+
+private fun updateRiderMarkerPosition(
+    style: Style,
+    lat: Double,
+    lng: Double,
+    bearingDeg: Float
+) {
+    style.getSourceAs<GeoJsonSource>(RIDER_SRC)
+        ?.setGeoJson(Feature.fromGeometry(Point.fromLngLat(lng, lat)))
+    style.getLayer(RIDER_LAYER)?.setProperties(PropertyFactory.iconRotate(bearingDeg))
 }
 
 private fun createRiderMarkerBitmap(style: RiderMarkerStyle, accentColor: Int): Bitmap {
@@ -380,11 +565,11 @@ private fun createRiderMarkerBitmap(style: RiderMarkerStyle, accentColor: Int): 
     val cx = size / 2f
     val cy = size / 2f
 
-    // Subtle halo ring
+    // Crisp outer halo ring
     val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.argb(70, AndroidColor.red(accentColor), AndroidColor.green(accentColor), AndroidColor.blue(accentColor))
+        color = AndroidColor.argb(65, AndroidColor.red(accentColor), AndroidColor.green(accentColor), AndroidColor.blue(accentColor))
     }
-    canvas.drawCircle(cx, cy, 32f, halo)
+    canvas.drawCircle(cx, cy, 30f, halo)
 
     val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = AndroidColor.WHITE
@@ -409,8 +594,8 @@ private fun createRiderMarkerBitmap(style: RiderMarkerStyle, accentColor: Int): 
     } else {
         // Top-down Sportbike silhouette
         val tire = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.parseColor("#18181B") }
-        canvas.drawRoundRect(cx - 6f, 12f, cx + 6f, 28f, 4f, 4f, tire) // front wheel
-        canvas.drawRoundRect(cx - 7f, 54f, cx + 7f, 72f, 4f, 4f, tire) // rear wheel
+        canvas.drawRoundRect(cx - 6f, 12f, cx + 6f, 28f, 4f, 4f, tire)
+        canvas.drawRoundRect(cx - 7f, 54f, cx + 7f, 72f, 4f, 4f, tire)
         val fairing = Path().apply {
             moveTo(cx, 16f)
             lineTo(cx + 15f, 34f)
@@ -422,7 +607,6 @@ private fun createRiderMarkerBitmap(style: RiderMarkerStyle, accentColor: Int): 
         }
         canvas.drawPath(fairing, fill)
         canvas.drawPath(fairing, stroke)
-        // Handlebar clip-ons
         canvas.drawLine(cx - 19f, 32f, cx + 19f, 32f, stroke)
     }
     return bmp

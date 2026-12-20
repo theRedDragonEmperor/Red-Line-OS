@@ -1,18 +1,29 @@
 package com.redline.os.feature.cockpit
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.hardware.camera2.CameraManager
+import android.media.AudioManager
 import android.net.Uri
 import android.provider.MediaStore
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -21,6 +32,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,16 +48,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.BluetoothConnected
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeviceThermostat
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FlashlightOn
@@ -54,7 +75,9 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Search
@@ -62,9 +85,11 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Traffic
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
@@ -77,9 +102,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -89,10 +116,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,6 +138,7 @@ import com.redline.os.core.database.ParkingPinEntity
 import com.redline.os.core.database.RideEntity
 import com.redline.os.core.database.RiderBadgeEntity
 import com.redline.os.core.database.ServiceItemEntity
+import com.redline.os.core.database.VoiceMemoEntity
 import com.redline.os.core.model.ActiveTab
 import com.redline.os.core.model.AlertSeverity
 import com.redline.os.core.model.BrandAccent
@@ -121,8 +151,10 @@ import com.redline.os.core.model.RiderMarkerStyle
 import com.redline.os.core.model.ThermalChimeMode
 import com.redline.os.core.model.UserPrefs
 import com.redline.os.core.ui.theme.LocalRedLineColors
+import com.redline.os.feature.calls.IncomingCallState
 import com.redline.os.feature.garage.GarageScreen
 import com.redline.os.feature.media.LibraryScreen
+import com.redline.os.feature.media.LyricsResult
 import com.redline.os.feature.navigation.GeoPoint
 import com.redline.os.feature.navigation.MapLibreMapView
 import com.redline.os.feature.navigation.PlaceSuggestion
@@ -166,8 +198,10 @@ fun CockpitScreen(
     badges: List<RiderBadgeEntity>,
     documents: List<DocumentVaultEntity>,
     hazards: List<HazardPinEntity>,
-    memoCount: Int,
+    memos: List<VoiceMemoEntity>,
     parkingPin: ParkingPinEntity?,
+    lyrics: LyricsResult,
+    incomingCall: IncomingCallState?,
     iceCard: IceCardEntity,
     isRideRecording: Boolean,
     onSelectTab: (ActiveTab) -> Unit,
@@ -187,6 +221,10 @@ fun CockpitScreen(
     onRecenter: () -> Unit,
     onDropHazardPin: () -> Unit,
     onDropVoiceMemoPin: () -> Unit,
+    onDeleteHazardPin: (Long) -> Unit,
+    onDeleteVoiceMemoPin: (Long) -> Unit,
+    onClearParkingPin: () -> Unit,
+    onClearAllPins: () -> Unit,
     onToggleTrafficOverlay: () -> Unit,
     onDismissHydration: () -> Unit,
     onCalibrateLeanZero: () -> Unit,
@@ -211,6 +249,9 @@ fun CockpitScreen(
     onDismissAlert: () -> Unit,
     onTestNavChime: () -> Unit,
     onTestOverspeedAlert: () -> Unit,
+    onTestCall: () -> Unit,
+    onAnswerCall: () -> Unit,
+    onDeclineCall: () -> Unit,
     onOpenOledHud: () -> Unit,
     onCloseOledHud: () -> Unit,
     onTriggerTestSos: () -> Unit,
@@ -231,6 +272,7 @@ fun CockpitScreen(
     onMediaToggleShuffle: () -> Unit,
     onMediaCycleRepeat: () -> Unit,
     onMediaSkipQueueItem: (Long) -> Unit,
+    onRequestLyrics: (Boolean) -> Unit,
     onOpenActiveMediaApp: () -> Unit,
     onSelectLibraryFolder: (String) -> Unit
 ) {
@@ -280,10 +322,13 @@ fun CockpitScreen(
                                     activeRoute = activeRoute,
                                     routeProgressIndex = routeProgressIndex,
                                     hazardPins = hazards,
+                                    memoPins = memos,
                                     parkingPin = parkingPin,
                                     recenterNonce = recenterNonce,
                                     showStylePicker = showStylePicker,
                                     hydrationDue = hydrationDue,
+                                    activeAlert = if (activeSosImpactG == null) activeAlert else null,
+                                    onDismissAlert = onDismissAlert,
                                     onToggleStylePicker = onToggleStylePicker,
                                     onOpenRouteLauncher = onOpenRouteLauncher,
                                     onSelectMapStyle = onSelectMapStyle,
@@ -292,6 +337,10 @@ fun CockpitScreen(
                                     onToggleTraffic = onToggleTrafficOverlay,
                                     onDropHazardPin = onDropHazardPin,
                                     onDropVoiceMemoPin = onDropVoiceMemoPin,
+                                    onDeleteHazardPin = onDeleteHazardPin,
+                                    onDeleteVoiceMemoPin = onDeleteVoiceMemoPin,
+                                    onClearParkingPin = onClearParkingPin,
+                                    onClearAllPins = onClearAllPins,
                                     onDismissHydration = onDismissHydration,
                                     onRecenter = onRecenter
                                 )
@@ -300,6 +349,7 @@ fun CockpitScreen(
                                 MediaDeckPanel(
                                     modifier = mod,
                                     media = media,
+                                    lyrics = lyrics,
                                     onPlayPause = onMediaPlayPause,
                                     onNext = onMediaNext,
                                     onPrev = onMediaPrev,
@@ -308,6 +358,7 @@ fun CockpitScreen(
                                     onToggleShuffle = onMediaToggleShuffle,
                                     onCycleRepeat = onMediaCycleRepeat,
                                     onSkipQueueItem = onMediaSkipQueueItem,
+                                    onRequestLyrics = onRequestLyrics,
                                     onOpenApp = onOpenActiveMediaApp
                                 )
                             }
@@ -326,10 +377,13 @@ fun CockpitScreen(
                             prefs = prefs,
                             telemetry = telemetry,
                             obdSnapshot = obdSnapshot,
+                            incomingCall = incomingCall,
                             isOverspeed = isOverspeed,
                             activeTab = activeTab,
                             onSelectTab = onSelectTab,
                             onBrightnessChange = onBrightnessChange,
+                            onAnswerCall = onAnswerCall,
+                            onDeclineCall = onDeclineCall,
                             onOpenCamera = {
                                 runCatching { context.startActivity(Intent(MediaStore.ACTION_IMAGE_CAPTURE)) }
                             },
@@ -343,7 +397,11 @@ fun CockpitScreen(
                         )
                     }
 
-                    if (activeTab == ActiveTab.LIBRARY && !showSettings && !showRouteLauncher) {
+                    AnimatedVisibility(
+                        visible = activeTab == ActiveTab.LIBRARY && !showSettings && !showRouteLauncher,
+                        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 18 },
+                        exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 22 }
+                    ) {
                         LibraryScreen(
                             media = media,
                             prefs = prefs,
@@ -357,7 +415,11 @@ fun CockpitScreen(
                         )
                     }
 
-                    if (activeTab == ActiveTab.RIDES && !showSettings && !showRouteLauncher) {
+                    AnimatedVisibility(
+                        visible = activeTab == ActiveTab.RIDES && !showSettings && !showRouteLauncher,
+                        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 18 },
+                        exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 22 }
+                    ) {
                         GarageScreen(
                             bikes = bikes,
                             activeBikeId = prefs.activeBikeId,
@@ -369,7 +431,7 @@ fun CockpitScreen(
                             parkingPin = parkingPin,
                             iceCard = iceCard,
                             hazardCount = hazards.size,
-                            memoCount = memoCount,
+                            memoCount = memos.size,
                             coveredKm = telemetry.coveredKm,
                             leanDeg = telemetry.leanDeg,
                             isRideRecording = isRideRecording,
@@ -384,7 +446,11 @@ fun CockpitScreen(
                         )
                     }
 
-                    if (showRouteLauncher) {
+                    AnimatedVisibility(
+                        visible = showRouteLauncher,
+                        enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220, easing = FastOutSlowInEasing)),
+                        exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.97f, animationSpec = tween(160))
+                    ) {
                         RouteLauncherOverlay(
                             originLabel = originLabel,
                             searchQuery = searchQuery,
@@ -406,7 +472,11 @@ fun CockpitScreen(
                         )
                     }
 
-                    if (showSettings) {
+                    AnimatedVisibility(
+                        visible = showSettings,
+                        enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220, easing = FastOutSlowInEasing)),
+                        exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.97f, animationSpec = tween(160))
+                    ) {
                         SettingsOverlay(
                             prefs = prefs,
                             onClose = onToggleSettings,
@@ -423,6 +493,7 @@ fun CockpitScreen(
                             onSelectThermalChime = onSelectThermalChime,
                             onTestNavChime = onTestNavChime,
                             onTestOverspeedAlert = onTestOverspeedAlert,
+                            onTestCall = onTestCall,
                             onOpenOledHud = onOpenOledHud,
                             onTriggerTestSos = onTriggerTestSos,
                             onReset = onResetSettings
@@ -432,51 +503,24 @@ fun CockpitScreen(
             }
         }
 
-        if (activeSosImpactG != null) {
-            val gpsLabel = String.format(Locale.US, "%.4f, %.4f", telemetry.latitude, telemetry.longitude)
-            CrashSosOverlay(
-                impactG = activeSosImpactG,
-                gpsLabel = gpsLabel,
-                bloodGroup = iceCard.bloodGroup,
-                allergies = iceCard.allergies,
-                emergencyPhone = iceCard.emergencyPhone,
-                bikePlate = activeBike?.plate ?: "MH-12-RL-2026",
-                onSosBeep = onSosBeep,
-                onCancel = onCancelSos,
-                onDispatched = onSosDispatched
-            )
-        }
-
-        // High-contrast floating Tactical Motorsport Alert Banner
         AnimatedVisibility(
-            visible = activeAlert != null && activeSosImpactG == null,
-            enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 12.dp, start = 24.dp, end = 24.dp)
+            visible = activeSosImpactG != null,
+            enter = fadeIn(tween(240)) + scaleIn(initialScale = 1.04f, animationSpec = tween(280, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(200))
         ) {
-            activeAlert?.let { alert ->
-                val tone = when (alert.severity) {
-                    AlertSeverity.SUCCESS -> c.success
-                    AlertSeverity.WARNING -> c.warning
-                    AlertSeverity.DANGER -> c.danger
-                    AlertSeverity.INFO -> Color(0xFF38BDF8)
-                }
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(c.bgCockpit.copy(alpha = 0.96f))
-                        .border(1.5.dp, tone, RoundedCornerShape(12.dp))
-                        .clickable(onClick = onDismissAlert)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(modifier = Modifier.size(9.dp).background(tone, CircleShape))
-                    Text(alert.title, color = tone, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                    Text(alert.message, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+            activeSosImpactG?.let { g ->
+                val gpsLabel = String.format(Locale.US, "%.4f, %.4f", telemetry.latitude, telemetry.longitude)
+                CrashSosOverlay(
+                    impactG = g,
+                    gpsLabel = gpsLabel,
+                    bloodGroup = iceCard.bloodGroup,
+                    allergies = iceCard.allergies,
+                    emergencyPhone = iceCard.emergencyPhone,
+                    bikePlate = activeBike?.plate ?: "--",
+                    onSosBeep = onSosBeep,
+                    onCancel = onCancelSos,
+                    onDispatched = onSosDispatched
+                )
             }
         }
     }
@@ -490,10 +534,13 @@ private fun MapPanelContainer(
     activeRoute: RouteResult?,
     routeProgressIndex: Int,
     hazardPins: List<HazardPinEntity>,
+    memoPins: List<VoiceMemoEntity>,
     parkingPin: ParkingPinEntity?,
     recenterNonce: Int,
     showStylePicker: Boolean,
     hydrationDue: Boolean,
+    activeAlert: CockpitAlert?,
+    onDismissAlert: () -> Unit,
     onToggleStylePicker: () -> Unit,
     onOpenRouteLauncher: () -> Unit,
     onSelectMapStyle: (MapStyleOption) -> Unit,
@@ -502,10 +549,19 @@ private fun MapPanelContainer(
     onToggleTraffic: () -> Unit,
     onDropHazardPin: () -> Unit,
     onDropVoiceMemoPin: () -> Unit,
+    onDeleteHazardPin: (Long) -> Unit,
+    onDeleteVoiceMemoPin: (Long) -> Unit,
+    onClearParkingPin: () -> Unit,
+    onClearAllPins: () -> Unit,
     onDismissHydration: () -> Unit,
     onRecenter: () -> Unit
 ) {
     val c = LocalRedLineColors.current
+    var showPinManager by remember { mutableStateOf(false) }
+    val totalPinCount = hazardPins.size + memoPins.size + (if (parkingPin != null) 1 else 0)
+    LaunchedEffect(totalPinCount) {
+        if (totalPinCount == 0) showPinManager = false
+    }
     val mapBg = when (prefs.mapStyle) {
         MapStyleOption.STEALTH -> Color(0xFF090B10)
         MapStyleOption.TERRAIN -> Color(0xFF0C1C14)
@@ -525,6 +581,7 @@ private fun MapPanelContainer(
             riderMarkerStyle = prefs.riderMarker,
             trafficOverlayEnabled = prefs.trafficOverlayEnabled,
             riderLocation = GeoPoint(telemetry.latitude, telemetry.longitude),
+            gpsLocked = telemetry.gpsLocked,
             riderBearingDeg = telemetry.bearingDeg,
             riderSpeedKmh = telemetry.speedKmh,
             activeRoute = activeRoute,
@@ -611,11 +668,16 @@ private fun MapPanelContainer(
             }
 
             // Hydration / Break Reminder banner anchored directly above Recenter
-            if (hydrationDue) {
+            AnimatedVisibility(
+                visible = hydrationDue,
+                enter = fadeIn(tween(220)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 2 },
+                exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { it / 2 },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = 48.dp)
+            ) {
                 Row(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(bottom = 48.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(Color(0xFF0C2434).copy(alpha = 0.96f))
                         .border(1.5.dp, Color(0xFF38BDF8), RoundedCornerShape(10.dp))
@@ -630,11 +692,16 @@ private fun MapPanelContainer(
             }
 
             // Simplified vertical Map Style Picker popup
-            if (showStylePicker) {
+            AnimatedVisibility(
+                visible = showStylePicker,
+                enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.92f, animationSpec = tween(180, easing = FastOutSlowInEasing)) + expandVertically(expandFrom = Alignment.Bottom),
+                exit = fadeOut(tween(120)) + shrinkVertically(shrinkTowards = Alignment.Bottom),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = 46.dp)
+            ) {
                 Column(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(bottom = 44.dp)
                         .width(132.dp)
                         .background(c.surfaceCard.copy(alpha = 0.96f), RoundedCornerShape(12.dp))
                         .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
@@ -664,55 +731,237 @@ private fun MapPanelContainer(
                 }
             }
 
-            // Bottom-left 1-tap offline pins: Hazard + Voice Memo + Traffic toggle (aligned baseline)
-            Row(
+            // Floating Saved Pins Manager Card (anchored directly above bottom-left pins capsule)
+            AnimatedVisibility(
+                visible = showPinManager && totalPinCount > 0,
+                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = tween(200, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.92f, animationSpec = tween(140)),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .height(38.dp)
-                    .background(c.surfaceCard.copy(alpha = 0.92f), RoundedCornerShape(10.dp))
-                    .border(1.dp, c.borderHairline, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    .padding(bottom = 48.dp)
             ) {
-                SmallMapAction(Icons.Rounded.Warning, c.warning, "Hazard", onDropHazardPin)
-                SmallMapAction(Icons.Rounded.Mic, Color(0xFF38BDF8), "Memo", onDropVoiceMemoPin)
-                SmallMapAction(
-                    Icons.Rounded.Traffic,
-                    if (prefs.trafficOverlayEnabled) c.success else c.textSecondary,
-                    "Traffic",
-                    onToggleTraffic
-                )
+                Column(
+                    modifier = Modifier
+                        .width(248.dp)
+                        .background(c.bgCockpit.copy(alpha = 0.97f), RoundedCornerShape(14.dp))
+                        .border(1.dp, c.borderHairline, RoundedCornerShape(14.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "SAVED PINS ($totalPinCount)",
+                            color = c.textPrimary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.sp
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Clear All",
+                                color = c.danger,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable {
+                                    onClearAllPins()
+                                    showPinManager = false
+                                }
+                            )
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Close pins",
+                                tint = c.textSecondary,
+                                modifier = Modifier.size(15.dp).clickable { showPinManager = false }
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height((totalPinCount * 42).coerceIn(42, 168).dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        parkingPin?.let { pin ->
+                            SavedPinRow(
+                                icon = Icons.Rounded.Place,
+                                tint = Color(0xFF38BDF8),
+                                title = pin.label,
+                                coords = String.format(Locale.US, "%.4f, %.4f", pin.lat, pin.lng),
+                                onDelete = onClearParkingPin
+                            )
+                        }
+                        hazardPins.forEach { h ->
+                            SavedPinRow(
+                                icon = Icons.Rounded.Warning,
+                                tint = c.warning,
+                                title = h.label,
+                                coords = String.format(Locale.US, "%.4f, %.4f", h.lat, h.lng),
+                                onDelete = { onDeleteHazardPin(h.id) }
+                            )
+                        }
+                        memoPins.forEach { m ->
+                            SavedPinRow(
+                                icon = Icons.Rounded.Mic,
+                                tint = Color(0xFF38BDF8),
+                                title = m.note,
+                                coords = String.format(Locale.US, "%.4f, %.4f", m.lat, m.lng),
+                                onDelete = { onDeleteVoiceMemoPin(m.id) }
+                            )
+                        }
+                    }
+                }
             }
 
-            // Bottom-right glass capsules: Style | TTS Mute | Recenter (matching 38dp height)
+            // Bottom Map Controls Row: Left Pins | Center Alert Toast | Right Style/Mute/Recenter
             Row(
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .height(38.dp)
-                    .background(c.surfaceCard.copy(alpha = 0.92f), RoundedCornerShape(10.dp))
-                    .border(1.dp, c.borderHairline, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 4.dp),
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                MiniPillButton(prefs.mapStyle.label, onClick = onToggleStylePicker)
-                SmallMapAction(
-                    if (prefs.navVoiceMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-                    c.textPrimary,
-                    "Mute",
-                    onToggleNavMute
-                )
+                // Bottom-left 1-tap offline pins: Hazard + Voice Memo + Traffic + Manage/Delete Pins badge
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onRecenter)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .height(38.dp)
+                        .background(c.surfaceCard.copy(alpha = 0.92f), RoundedCornerShape(10.dp))
+                        .border(1.dp, c.borderHairline, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(Icons.Rounded.MyLocation, contentDescription = "Recenter", tint = c.textPrimary, modifier = Modifier.size(14.dp))
-                    Text("Recenter", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    SmallMapAction(Icons.Rounded.Warning, c.warning, "Hazard", onDropHazardPin)
+                    SmallMapAction(Icons.Rounded.Mic, Color(0xFF38BDF8), "Memo", onDropVoiceMemoPin)
+                    SmallMapAction(
+                        Icons.Rounded.Traffic,
+                        if (prefs.trafficOverlayEnabled) c.success else c.textSecondary,
+                        "Traffic",
+                        onToggleTraffic
+                    )
+                    AnimatedVisibility(visible = totalPinCount > 0) {
+                        Row(
+                            modifier = Modifier
+                                .height(30.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(if (showPinManager) c.danger.copy(alpha = 0.22f) else c.surfaceElevated)
+                                .border(
+                                    1.dp,
+                                    if (showPinManager) c.danger else c.borderHairline,
+                                    RoundedCornerShape(7.dp)
+                                )
+                                .clickable { showPinManager = !showPinManager }
+                                .padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.PushPin,
+                                contentDescription = "Manage pins",
+                                tint = if (showPinManager) c.danger else c.textPrimary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                "$totalPinCount",
+                                color = if (showPinManager) c.danger else c.textPrimary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+                    }
+                }
+
+                // Inline Center Alert Capsule positioned cleanly BETWEEN left & right controls
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = activeAlert != null,
+                        enter = fadeIn(tween(200)) + scaleIn(
+                            initialScale = 0.92f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            )
+                        ),
+                        exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.92f, animationSpec = tween(160))
+                    ) {
+                        activeAlert?.let { alert ->
+                            val tone = when (alert.severity) {
+                                AlertSeverity.SUCCESS -> c.success
+                                AlertSeverity.WARNING -> c.warning
+                                AlertSeverity.DANGER -> c.danger
+                                AlertSeverity.INFO -> Color(0xFF38BDF8)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(c.bgCockpit.copy(alpha = 0.96f))
+                                    .border(1.5.dp, tone, RoundedCornerShape(10.dp))
+                                    .clickable(onClick = onDismissAlert)
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(modifier = Modifier.size(7.dp).background(tone, CircleShape))
+                                Text(
+                                    alert.title,
+                                    color = tone,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 0.6.sp,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    alert.message,
+                                    color = c.textPrimary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Bottom-right glass capsules: Style | TTS Mute | Recenter
+                Row(
+                    modifier = Modifier
+                        .height(38.dp)
+                        .background(c.surfaceCard.copy(alpha = 0.92f), RoundedCornerShape(10.dp))
+                        .border(1.dp, c.borderHairline, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    MiniPillButton(prefs.mapStyle.label, onClick = onToggleStylePicker)
+                    SmallMapAction(
+                        if (prefs.navVoiceMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                        c.textPrimary,
+                        "Mute",
+                        onToggleNavMute
+                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onRecenter)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Rounded.MyLocation, contentDescription = "Recenter", tint = c.textPrimary, modifier = Modifier.size(14.dp))
+                        Text("Recenter", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -732,10 +981,50 @@ private fun SmallMapAction(icon: ImageVector, tint: Color, desc: String, onClick
     }
 }
 
+private enum class MediaDeckView { ART, LYRICS, QUEUE }
+
+@Composable
+private fun SavedPinRow(
+    icon: ImageVector,
+    tint: Color,
+    title: String,
+    coords: String,
+    onDelete: () -> Unit
+) {
+    val c = LocalRedLineColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(9.dp))
+            .background(c.surfaceCard)
+            .border(1.dp, c.borderHairline.copy(alpha = 0.7f), RoundedCornerShape(9.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(coords, color = c.textSecondary, fontSize = 9.sp, maxLines = 1)
+        }
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(c.danger.copy(alpha = 0.14f))
+                .clickable(onClick = onDelete),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Delete, contentDescription = "Delete pin", tint = c.danger, modifier = Modifier.size(14.dp))
+        }
+    }
+}
+
 @Composable
 private fun MediaDeckPanel(
     modifier: Modifier,
     media: MediaUiState,
+    lyrics: LyricsResult,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrev: () -> Unit,
@@ -744,14 +1033,46 @@ private fun MediaDeckPanel(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onSkipQueueItem: (Long) -> Unit,
+    onRequestLyrics: (Boolean) -> Unit,
     onOpenApp: () -> Unit
 ) {
     val c = LocalRedLineColors.current
+    val context = LocalContext.current
+    val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    fun readVolumePercent(): Int {
+        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        return ((cur * 100f) / max).toInt().coerceIn(0, 100)
+    }
+    var volumePercent by remember { mutableIntStateOf(readVolumePercent()) }
+
+    DisposableEffect(context, audioManager) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                volumePercent = readVolumePercent()
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
     var hasUriError by remember(media.artworkUri) { mutableStateOf(false) }
     var artGlow by remember { mutableStateOf(c.accent) }
-    var showQueue by remember { mutableStateOf(false) }
+    var deckView by remember { mutableStateOf(MediaDeckView.ART) }
     var draggingSeek by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
+
+    // Fetch live mirrored lyrics whenever Lyrics view is active or track changes
+    LaunchedEffect(deckView, media.title, media.artist) {
+        if (deckView == MediaDeckView.LYRICS) {
+            onRequestLyrics(false)
+        }
+    }
 
     LaunchedEffect(media.artworkBitmap, c.accent) {
         val bmp = media.artworkBitmap
@@ -772,22 +1093,39 @@ private fun MediaDeckPanel(
         }
     }
 
+    val smoothGlow by animateColorAsState(
+        targetValue = artGlow,
+        animationSpec = tween(600, easing = FastOutSlowInEasing),
+        label = "paletteGlow"
+    )
+    val smoothVolFrac by animateFloatAsState(
+        targetValue = volumePercent / 100f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "volFill"
+    )
     val showArt = media.artworkBitmap != null || (!media.artworkUri.isNullOrBlank() && !hasUriError)
-    val progress = if (media.durationMs > 0L) (media.positionMs.toFloat() / media.durationMs).coerceIn(0f, 1f) else 0f
+    val rawProgress = if (media.durationMs > 0L) (media.positionMs.toFloat() / media.durationMs).coerceIn(0f, 1f) else 0f
+    val smoothProgress by animateFloatAsState(
+        targetValue = rawProgress,
+        animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+        label = "seekSmooth"
+    )
 
     Column(
         modifier = modifier
             .background(
-                if (showArt) {
-                    Brush.verticalGradient(colors = listOf(artGlow.copy(alpha = 0.24f), c.bgPanel))
-                } else {
-                    Brush.verticalGradient(colors = listOf(c.bgPanel, c.bgPanel))
-                }
+                Brush.verticalGradient(
+                    colors = if (showArt) {
+                        listOf(smoothGlow.copy(alpha = 0.30f), smoothGlow.copy(alpha = 0.10f), c.bgPanel)
+                    } else {
+                        listOf(c.bgPanel, c.bgPanel)
+                    }
+                )
             )
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Source pill + Shuffle / Repeat / Queue + Open App
+        // Modern Top Glass Bar: Live Source Pill | Lyrics / Shuffle / Repeat / Queue / Open
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -795,152 +1133,256 @@ private fun MediaDeckPanel(
         ) {
             Row(
                 modifier = Modifier
-                    .background(c.surfaceCard, RoundedCornerShape(8.dp))
-                    .border(1.dp, c.borderHairline, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                    .height(28.dp)
+                    .background(c.bgCockpit.copy(alpha = 0.55f), RoundedCornerShape(9.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(9.dp))
+                    .padding(horizontal = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(modifier = Modifier.size(6.dp).background(if (media.isPlaying) c.success else c.textSecondary, CircleShape))
-                Text(media.sourceLabel, color = c.textPrimary, fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Rounded.Shuffle,
-                    contentDescription = "Shuffle",
-                    tint = if (media.shuffleEnabled) c.accent else c.textSecondary,
-                    modifier = Modifier.size(16.dp).clickable(onClick = onToggleShuffle)
-                )
-                Icon(
-                    if (media.repeatMode == 2) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                    contentDescription = "Repeat",
-                    tint = if (media.repeatMode > 0) c.accent else c.textSecondary,
-                    modifier = Modifier.size(16.dp).clickable(onClick = onCycleRepeat)
-                )
-                Icon(
-                    Icons.AutoMirrored.Rounded.QueueMusic,
-                    contentDescription = "Queue",
-                    tint = if (showQueue) c.accent else c.textSecondary,
-                    modifier = Modifier.size(17.dp).clickable { showQueue = !showQueue }
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .background(if (media.isPlaying) c.success else c.textSecondary, CircleShape)
                 )
                 Text(
-                    "Open ↗",
+                    media.sourceLabel,
+                    color = c.textPrimary,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.6.sp,
+                    maxLines = 1
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .height(28.dp)
+                    .background(c.bgCockpit.copy(alpha = 0.55f), RoundedCornerShape(9.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(9.dp))
+                    .padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DeckModeIcon(
+                    icon = Icons.Rounded.Subtitles,
+                    desc = "Lyrics",
+                    active = deckView == MediaDeckView.LYRICS,
+                    accent = c.accent,
+                    onClick = {
+                        deckView = if (deckView == MediaDeckView.LYRICS) MediaDeckView.ART else MediaDeckView.LYRICS
+                    }
+                )
+                DeckModeIcon(
+                    icon = Icons.Rounded.Shuffle,
+                    desc = "Shuffle",
+                    active = media.shuffleEnabled,
+                    accent = c.accent,
+                    onClick = onToggleShuffle
+                )
+                DeckModeIcon(
+                    icon = if (media.repeatMode == 2) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                    desc = "Repeat",
+                    active = media.repeatMode > 0,
+                    accent = c.accent,
+                    onClick = onCycleRepeat
+                )
+                DeckModeIcon(
+                    icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                    desc = "Queue",
+                    active = deckView == MediaDeckView.QUEUE,
+                    accent = c.accent,
+                    onClick = {
+                        deckView = if (deckView == MediaDeckView.QUEUE) MediaDeckView.ART else MediaDeckView.QUEUE
+                    }
+                )
+                Text(
+                    "↗",
                     color = c.accent,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable(onClick = onOpenApp)
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onOpenApp)
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
                 )
             }
         }
 
-        // Album-Art Hero OR Up Next Queue view
-        if (showQueue) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp)
-                    .background(c.surfaceCard, RoundedCornerShape(14.dp))
-                    .border(1.dp, c.borderHairline, RoundedCornerShape(14.dp))
-                    .padding(10.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text("UP NEXT QUEUE", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                if (media.queue.isEmpty()) {
-                    Text("Active player did not expose a queue.", color = c.textSecondary, fontSize = 11.sp)
-                } else {
-                    media.queue.forEach { q ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(c.surfaceElevated)
-                                .clickable {
-                                    onSkipQueueItem(q.id)
-                                    showQueue = false
+        // Smooth 3-Mode Hero Stage: ART | SYNCED LYRICS | QUEUE
+        AnimatedContent(
+            targetState = deckView,
+            transitionSpec = {
+                (fadeIn(tween(260, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.94f, animationSpec = tween(260))) togetherWith
+                    (fadeOut(tween(170)) + scaleOut(targetScale = 0.96f, animationSpec = tween(170)))
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            label = "mediaDeckStage"
+        ) { mode ->
+            when (mode) {
+                MediaDeckView.LYRICS -> {
+                    SyncedLyricsStage(
+                        media = media,
+                        lyrics = lyrics,
+                        accent = smoothGlow,
+                        onSeekTo = onSeekTo,
+                        onRetry = { onRequestLyrics(true) }
+                    )
+                }
+                MediaDeckView.QUEUE -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(vertical = 6.dp)
+                            .background(c.bgCockpit.copy(alpha = 0.52f), RoundedCornerShape(16.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                            .padding(10.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("UP NEXT", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                        if (media.queue.isEmpty()) {
+                            Text("Active player did not expose a queue.", color = c.textSecondary, fontSize = 11.sp)
+                        } else {
+                            media.queue.forEach { q ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(c.surfaceElevated.copy(alpha = 0.72f))
+                                        .clickable {
+                                            onSkipQueueItem(q.id)
+                                            deckView = MediaDeckView.ART
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(q.title, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(q.subtitle, color = c.textSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
                                 }
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(q.title, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(q.subtitle, color = c.textSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
-            }
-        } else {
-            // Enlarged Centered Square Album Art + Title/Artist below
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .aspectRatio(1f, matchHeightConstraintsFirst = true)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(c.surfaceElevated)
-                        .border(
-                            width = if (showArt) 2.dp else 1.dp,
-                            color = if (showArt) artGlow.copy(alpha = 0.8f) else c.borderHairline,
-                            shape = RoundedCornerShape(18.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    when {
-                        media.artworkBitmap != null -> {
-                            Image(
-                                bitmap = media.artworkBitmap.asImageBitmap(),
-                                contentDescription = "${media.title} album art",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
+                MediaDeckView.ART -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            MediaVolumeButton(
+                                icon = Icons.AutoMirrored.Rounded.VolumeDown,
+                                label = "−",
+                                fillFraction = null,
+                                accent = smoothGlow,
+                                contentDescription = "Volume Down",
+                                onClick = {
+                                    audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0)
+                                    volumePercent = readVolumePercent()
+                                }
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(c.surfaceElevated)
+                                    .border(
+                                        width = if (showArt) 2.dp else 1.dp,
+                                        brush = Brush.linearGradient(
+                                            if (showArt) listOf(Color.White.copy(alpha = 0.45f), smoothGlow.copy(alpha = 0.85f))
+                                            else listOf(c.borderHairline, c.borderHairline)
+                                        ),
+                                        shape = RoundedCornerShape(22.dp)
+                                    )
+                                    .clickable { deckView = MediaDeckView.LYRICS },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AnimatedContent(
+                                    targetState = media,
+                                    contentKey = { it.title + it.artist },
+                                    transitionSpec = {
+                                        (fadeIn(tween(280, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.94f, animationSpec = tween(280))) togetherWith
+                                            fadeOut(tween(160))
+                                    },
+                                    label = "artCrossfade"
+                                ) { targetMedia ->
+                                    when {
+                                        targetMedia.artworkBitmap != null -> {
+                                            Image(
+                                                bitmap = targetMedia.artworkBitmap.asImageBitmap(),
+                                                contentDescription = "${targetMedia.title} album art",
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                        !targetMedia.artworkUri.isNullOrBlank() && !hasUriError -> {
+                                            AsyncImage(
+                                                model = targetMedia.artworkUri,
+                                                contentDescription = "${targetMedia.title} album art",
+                                                contentScale = ContentScale.Crop,
+                                                onError = { hasUriError = true },
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                        else -> {
+                                            Icon(Icons.Rounded.LibraryMusic, contentDescription = null, tint = c.accent, modifier = Modifier.size(48.dp))
+                                        }
+                                    }
+                                }
+                            }
+
+                            MediaVolumeButton(
+                                icon = Icons.AutoMirrored.Rounded.VolumeUp,
+                                label = "$volumePercent%",
+                                fillFraction = smoothVolFrac,
+                                accent = smoothGlow,
+                                contentDescription = "Volume Up",
+                                onClick = {
+                                    audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0)
+                                    volumePercent = readVolumePercent()
+                                }
                             )
                         }
-                        !media.artworkUri.isNullOrBlank() && !hasUriError -> {
-                            AsyncImage(
-                                model = media.artworkUri,
-                                contentDescription = "${media.title} album art",
-                                contentScale = ContentScale.Crop,
-                                onError = { hasUriError = true },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        else -> {
-                            Icon(Icons.Rounded.LibraryMusic, contentDescription = null, tint = c.accent, modifier = Modifier.size(48.dp))
-                        }
+                        Spacer(Modifier.height(7.dp))
+                        Text(
+                            media.title,
+                            color = c.textPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            media.artist,
+                            color = c.textSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    media.title,
-                    color = c.textPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    media.artist,
-                    color = c.textSecondary,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
         }
 
-        // Sleek Tactical Draggable Seek Bar + Timestamps
+        // Sleek Tactical Draggable Seek Bar + Tabular Timestamps
         if (media.durationMs > 0L) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -954,9 +1396,9 @@ private fun MediaDeckPanel(
                     fontWeight = FontWeight.Bold
                 )
                 TacticalSlider(
-                    value = if (draggingSeek) dragFraction else progress,
-                    accentColor = c.accent,
-                    trackColor = c.surfaceElevated,
+                    value = if (draggingSeek) dragFraction else smoothProgress,
+                    accentColor = if (showArt) smoothGlow else c.accent,
+                    trackColor = Color.White.copy(alpha = 0.12f),
                     onValueChange = {
                         draggingSeek = true
                         dragFraction = it
@@ -976,22 +1418,27 @@ private fun MediaDeckPanel(
             }
         }
 
-        // Oversized Glove-Friendly Transport Controls
+        // Reworked Modern Pill Transport Dock
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(c.bgCockpit.copy(alpha = 0.55f))
+                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                .padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TransportButton(
-                modifier = Modifier.weight(1f).height(52.dp),
+                modifier = Modifier.weight(1f).height(46.dp),
                 icon = Icons.Rounded.SkipPrevious,
                 label = if (media.isPodcast) "-15s" else null,
-                bg = c.surfaceElevated,
+                bg = c.surfaceElevated.copy(alpha = 0.85f),
                 tint = c.textPrimary,
                 onClick = { if (media.isPodcast) onSeekBy(-15_000L) else onPrev() }
             )
             TransportButton(
-                modifier = Modifier.weight(1.3f).height(56.dp),
+                modifier = Modifier.weight(1.35f).height(50.dp),
                 icon = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 label = null,
                 bg = c.accent,
@@ -999,13 +1446,263 @@ private fun MediaDeckPanel(
                 onClick = onPlayPause
             )
             TransportButton(
-                modifier = Modifier.weight(1f).height(52.dp),
+                modifier = Modifier.weight(1f).height(46.dp),
                 icon = Icons.Rounded.SkipNext,
                 label = if (media.isPodcast) "+15s" else null,
-                bg = c.surfaceElevated,
+                bg = c.surfaceElevated.copy(alpha = 0.85f),
                 tint = c.textPrimary,
                 onClick = { if (media.isPodcast) onSeekBy(15_000L) else onNext() }
             )
+        }
+    }
+}
+
+@Composable
+private fun DeckModeIcon(
+    icon: ImageVector,
+    desc: String,
+    active: Boolean,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    val c = LocalRedLineColors.current
+    val tint by animateColorAsState(
+        targetValue = if (active) accent else c.textSecondary,
+        animationSpec = tween(200),
+        label = "deckIconTint"
+    )
+    Box(
+        modifier = Modifier
+            .size(22.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (active) accent.copy(alpha = 0.16f) else Color.Transparent)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = desc, tint = tint, modifier = Modifier.size(15.dp))
+    }
+}
+
+@Composable
+private fun SyncedLyricsStage(
+    media: MediaUiState,
+    lyrics: LyricsResult,
+    accent: Color,
+    onSeekTo: (Long) -> Unit,
+    onRetry: () -> Unit
+) {
+    val c = LocalRedLineColors.current
+    val listState = rememberLazyListState()
+
+    val activeIdx = remember(lyrics.syncedLines, media.positionMs) {
+        if (!lyrics.hasSynced) -1
+        else {
+            val pos = media.positionMs + 250L
+            lyrics.syncedLines.indexOfLast { it.timestampMs <= pos }.coerceAtLeast(0)
+        }
+    }
+
+    LaunchedEffect(activeIdx) {
+        if (activeIdx >= 0 && lyrics.hasSynced) {
+            listState.animateScrollToItem((activeIdx - 1).coerceAtLeast(0))
+        }
+    }
+
+    var showTranslations by remember { mutableStateOf(true) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(vertical = 6.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(c.bgCockpit.copy(alpha = 0.56f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        // Slim Lyrics Header: Detected Language Badge + EN Translation Toggle
+        if (!lyrics.isLoading && !lyrics.isEmpty) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val badgeText = when {
+                    lyrics.isTranslating -> "TRANSLATING..."
+                    lyrics.hasTranslations && !lyrics.detectedLang.isNullOrBlank() ->
+                        "${lyrics.detectedLang.uppercase(Locale.US)} → EN"
+                    lyrics.hasSynced -> "SYNCED LYRICS"
+                    else -> "LYRICS"
+                }
+                Text(
+                    text = badgeText,
+                    color = if (lyrics.isTranslating || lyrics.hasTranslations) accent else c.textSecondary,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.2.sp
+                )
+                if (lyrics.hasTranslations || lyrics.isTranslating) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(if (showTranslations) accent.copy(alpha = 0.18f) else c.surfaceElevated.copy(alpha = 0.7f))
+                            .border(
+                                1.dp,
+                                if (showTranslations) accent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.10f),
+                                RoundedCornerShape(7.dp)
+                            )
+                            .clickable { showTranslations = !showTranslations }
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Translate,
+                            contentDescription = "Toggle translation",
+                            tint = if (showTranslations) accent else c.textSecondary,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Text(
+                            "EN",
+                            color = if (showTranslations) Color.White else c.textSecondary,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
+            }
+        }
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                lyrics.isLoading -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("SYNCING LYRICS", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Text(media.title, color = c.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                lyrics.hasSynced -> {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        itemsIndexed(lyrics.syncedLines) { idx, line ->
+                            val isActive = idx == activeIdx
+                            val distance = kotlin.math.abs(idx - activeIdx)
+                            val targetAlpha = when {
+                                isActive -> 1f
+                                distance == 1 -> 0.52f
+                                else -> 0.25f
+                            }
+                            val animAlpha by animateFloatAsState(
+                                targetValue = targetAlpha,
+                                animationSpec = tween(320, easing = FastOutSlowInEasing),
+                                label = "lyricAlpha"
+                            )
+                            val animScale by animateFloatAsState(
+                                targetValue = if (isActive) 1.04f else 0.96f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                ),
+                                label = "lyricScale"
+                            )
+                            val translated = if (showTranslations) line.translatedText else null
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        alpha = animAlpha
+                                        scaleX = animScale
+                                        scaleY = animScale
+                                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                                    }
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onSeekTo(line.timestampMs) }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .height(if (isActive) { if (!translated.isNullOrBlank()) 32.dp else 20.dp } else 0.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(accent)
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = line.text,
+                                        color = if (isActive) Color.White else c.textPrimary,
+                                        fontSize = if (isActive) 14.sp else 12.sp,
+                                        fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        lineHeight = 17.sp
+                                    )
+                                    if (!translated.isNullOrBlank()) {
+                                        Text(
+                                            text = translated,
+                                            color = if (isActive) Color(0xFFBAE6FD) else c.textSecondary,
+                                            fontSize = if (isActive) 11.sp else 10.sp,
+                                            fontStyle = FontStyle.Italic,
+                                            fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,
+                                            lineHeight = 14.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                lyrics.hasPlain -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        itemsIndexed(lyrics.plainLines) { idx, line ->
+                            val tr = if (showTranslations) lyrics.plainTranslations.getOrNull(idx) else null
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(line, color = c.textPrimary.copy(alpha = 0.88f), fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
+                                if (!tr.isNullOrBlank()) {
+                                    Text(tr, color = Color(0xFFBAE6FD).copy(alpha = 0.72f), fontSize = 10.sp, fontStyle = FontStyle.Italic, lineHeight = 14.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            lyrics.error ?: "No synced lyrics available",
+                            color = c.textSecondary,
+                            fontSize = 11.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Retry",
+                            color = accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(accent.copy(alpha = 0.14f))
+                                .clickable(onClick = onRetry)
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1018,6 +1715,78 @@ private fun formatMs(ms: Long): String {
 }
 
 @Composable
+private fun MediaVolumeButton(
+    icon: ImageVector,
+    label: String,
+    fillFraction: Float?,
+    accent: Color,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    val c = LocalRedLineColors.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.90f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "volBtnScale"
+    )
+    Box(
+        modifier = Modifier
+            .width(44.dp)
+            .height(66.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(14.dp))
+            .background(c.bgCockpit.copy(alpha = 0.55f))
+            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(14.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (fillFraction != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                        scaleY = fillFraction.coerceIn(0f, 1f)
+                    }
+                    .background(accent.copy(alpha = 0.24f))
+            )
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = c.textPrimary,
+                modifier = Modifier.size(19.dp)
+            )
+            Text(
+                text = label,
+                color = c.textSecondary,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 private fun TransportButton(
     modifier: Modifier,
     icon: ImageVector,
@@ -1026,17 +1795,42 @@ private fun TransportButton(
     tint: Color,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scaleState = animateFloatAsState(
+        targetValue = if (pressed) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
+        label = "transportPress"
+    )
     Box(
         modifier = modifier
+            .graphicsLayer {
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
+            }
             .clip(RoundedCornerShape(14.dp))
             .background(bg)
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
         if (label != null) {
             Text(label, color = tint, fontWeight = FontWeight.Black, fontSize = 15.sp)
         } else {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
+            AnimatedContent(
+                targetState = icon,
+                transitionSpec = {
+                    (fadeIn(tween(140)) + scaleIn(initialScale = 0.78f, animationSpec = tween(140))) togetherWith
+                        (fadeOut(tween(100)) + scaleOut(targetScale = 0.78f, animationSpec = tween(100)))
+                },
+                label = "transportIcon"
+            ) { ic ->
+                Icon(ic, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
+            }
         }
     }
 }
@@ -1046,10 +1840,13 @@ private fun OsTaskbar(
     prefs: UserPrefs,
     telemetry: CockpitTelemetryState,
     obdSnapshot: ObdSnapshot,
+    incomingCall: IncomingCallState?,
     isOverspeed: Boolean,
     activeTab: ActiveTab,
     onSelectTab: (ActiveTab) -> Unit,
     onBrightnessChange: (Float) -> Unit,
+    onAnswerCall: () -> Unit,
+    onDeclineCall: () -> Unit,
     onOpenCamera: () -> Unit,
     onOpenDialer: () -> Unit,
     onToggleTorch: () -> Unit,
@@ -1135,80 +1932,104 @@ private fun OsTaskbar(
                 DockTab("Rides", Icons.Rounded.Timeline, activeTab == ActiveTab.RIDES) { onSelectTab(ActiveTab.RIDES) }
             }
 
-            Row(
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 8.dp)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart
             ) {
-                // Main device battery temperature chip
-                if (telemetry.deviceTempC > 0f) {
-                    val tempColor = when {
-                        telemetry.deviceTempC >= 42f -> c.danger
-                        telemetry.deviceTempC >= 38f -> c.warning
-                        else -> Color(0xFF38BDF8)
-                    }
-                    Row(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .background(c.surfaceElevated, RoundedCornerShape(10.dp))
-                            .border(1.dp, tempColor.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(Icons.Rounded.DeviceThermostat, contentDescription = "Device Temp", tint = tempColor, modifier = Modifier.size(14.dp))
-                        Text(
-                            String.format(Locale.US, "%.0f°C", telemetry.deviceTempC),
-                            color = tempColor,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold
+                AnimatedContent(
+                    targetState = incomingCall,
+                    contentKey = { it?.key },
+                    transitionSpec = {
+                        (fadeIn(tween(200)) + scaleIn(initialScale = 0.94f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))) togetherWith
+                            (fadeOut(tween(150)) + scaleOut(targetScale = 0.94f, animationSpec = tween(150)))
+                    },
+                    label = "taskbarCallSlot"
+                ) { call ->
+                    if (call != null) {
+                        TaskbarCallPopup(
+                            call = call,
+                            onAnswer = onAnswerCall,
+                            onDecline = onDeclineCall
                         )
-                    }
-                }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Main device battery temperature chip
+                            if (telemetry.deviceTempC > 0f) {
+                                val tempColor = when {
+                                    telemetry.deviceTempC >= 42f -> c.danger
+                                    telemetry.deviceTempC >= 38f -> c.warning
+                                    else -> Color(0xFF38BDF8)
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .height(34.dp)
+                                        .background(c.surfaceElevated, RoundedCornerShape(10.dp))
+                                        .border(1.dp, tempColor.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(Icons.Rounded.DeviceThermostat, contentDescription = "Device Temp", tint = tempColor, modifier = Modifier.size(14.dp))
+                                    Text(
+                                        String.format(Locale.US, "%.0f°C", telemetry.deviceTempC),
+                                        color = tempColor,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
 
-                // Connected Bluetooth devices (Headphones, TWS, Helmet Intercom, Watch, etc.) battery levels
-                telemetry.btDevices.forEach { dev ->
-                    val batColor = when {
-                        dev.batteryPct < 0 -> c.textSecondary
-                        dev.batteryPct <= 20 -> c.danger
-                        dev.batteryPct <= 40 -> c.warning
-                        else -> c.success
-                    }
-                    Row(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .background(c.surfaceElevated, RoundedCornerShape(10.dp))
-                            .border(1.dp, c.borderHairline, RoundedCornerShape(10.dp))
-                            .padding(horizontal = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(Icons.Rounded.BluetoothConnected, contentDescription = dev.name, tint = batColor, modifier = Modifier.size(13.dp))
-                        Text(
-                            dev.name.take(12),
-                            color = c.textPrimary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (dev.batteryPct >= 0) {
-                            Text(
-                                "${dev.batteryPct}%",
-                                color = batColor,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Black
-                            )
+                            // Connected Bluetooth devices (Headphones, TWS, Helmet Intercom, Watch, etc.) battery levels
+                            telemetry.btDevices.forEach { dev ->
+                                val batColor = when {
+                                    dev.batteryPct < 0 -> c.textSecondary
+                                    dev.batteryPct <= 20 -> c.danger
+                                    dev.batteryPct <= 40 -> c.warning
+                                    else -> c.success
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .height(34.dp)
+                                        .background(c.surfaceElevated, RoundedCornerShape(10.dp))
+                                        .border(1.dp, c.borderHairline, RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(Icons.Rounded.BluetoothConnected, contentDescription = dev.name, tint = batColor, modifier = Modifier.size(13.dp))
+                                    Text(
+                                        dev.name.take(12),
+                                        color = c.textPrimary,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (dev.batteryPct >= 0) {
+                                        Text(
+                                            "${dev.batteryPct}%",
+                                            color = batColor,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (telemetry.isRouteActive) {
+                                TelemetryChip("FUEL", String.format(Locale.US, "%.1f km", telemetry.nextFuelKm), c.success)
+                                TelemetryChip("FOOD", String.format(Locale.US, "%.1f km", telemetry.nextHotelKm), c.warning)
+                            }
                         }
                     }
-                }
-
-                if (telemetry.isRouteActive) {
-                    TelemetryChip("FUEL", String.format(Locale.US, "%.1f km", telemetry.nextFuelKm), c.success)
-                    TelemetryChip("FOOD", String.format(Locale.US, "%.1f km", telemetry.nextHotelKm), c.warning)
                 }
             }
 
@@ -1217,6 +2038,85 @@ private fun OsTaskbar(
                 MiniIconButton(Icons.Rounded.Phone, onOpenDialer)
                 MiniIconButton(Icons.Rounded.FlashlightOn, onToggleTorch)
                 MiniIconButton(Icons.Rounded.Settings, onToggleSettings)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskbarCallPopup(
+    call: IncomingCallState,
+    onAnswer: () -> Unit,
+    onDecline: () -> Unit
+) {
+    val c = LocalRedLineColors.current
+    val accentTone = if (call.isOngoing) Color(0xFF38BDF8) else c.success
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(c.bgCockpit.copy(alpha = 0.96f))
+            .border(1.5.dp, accentTone.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
+            .padding(start = 8.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.weight(1f).padding(end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .background(accentTone, CircleShape)
+            )
+            Text(
+                text = call.callerName,
+                color = c.textPrimary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = if (call.isOngoing) "ACTIVE" else call.sourceApp.uppercase(Locale.US),
+                color = accentTone,
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!call.isOngoing) {
+                Row(
+                    modifier = Modifier
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(c.success)
+                        .clickable(onClick = onAnswer)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(Icons.Rounded.Call, contentDescription = "Pick up", tint = Color.Black, modifier = Modifier.size(13.dp))
+                    Text("Pick", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .height(26.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(c.danger)
+                    .clickable(onClick = onDecline)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Icon(Icons.Rounded.CallEnd, contentDescription = if (call.isOngoing) "End call" else "Decline", tint = Color.White, modifier = Modifier.size(13.dp))
+                Text(if (call.isOngoing) "End" else "Decline", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black)
             }
         }
     }
@@ -1241,19 +2141,46 @@ private fun TelemetryChip(label: String, value: String, valueColor: Color) {
 @Composable
 private fun DockTab(label: String, icon: ImageVector, active: Boolean, onClick: () -> Unit) {
     val c = LocalRedLineColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scaleState = animateFloatAsState(
+        targetValue = if (pressed) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
+        label = "dockPress"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (active) c.accent else c.surfaceElevated,
+        animationSpec = tween(200, easing = FastOutSlowInEasing),
+        label = "dockBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (active) c.accent else c.borderHairline,
+        animationSpec = tween(200, easing = FastOutSlowInEasing),
+        label = "dockBorder"
+    )
+    val fgColor by animateColorAsState(
+        targetValue = if (active) Color.White else c.textPrimary,
+        animationSpec = tween(180),
+        label = "dockFg"
+    )
     Row(
         modifier = Modifier
             .height(34.dp)
+            .graphicsLayer {
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
+            }
             .clip(RoundedCornerShape(10.dp))
-            .background(if (active) c.accent else c.surfaceElevated)
-            .border(1.dp, if (active) c.accent else c.borderHairline, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .background(bgColor)
+            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Icon(icon, contentDescription = label, tint = if (active) Color.White else c.textPrimary, modifier = Modifier.size(14.dp))
-        Text(label, color = if (active) Color.White else c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Icon(icon, contentDescription = label, tint = fgColor, modifier = Modifier.size(14.dp))
+        Text(label, color = fgColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -1273,13 +2200,25 @@ private fun MiniPillButton(label: String, onClick: () -> Unit) {
 @Composable
 private fun MiniIconButton(icon: ImageVector, onClick: () -> Unit) {
     val c = LocalRedLineColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scaleState = animateFloatAsState(
+        targetValue = if (pressed) 0.9f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
+        label = "miniPress"
+    )
     Box(
         modifier = Modifier
             .size(34.dp)
+            .graphicsLayer {
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
+            }
             .clip(RoundedCornerShape(10.dp))
             .background(c.surfaceElevated)
             .border(1.dp, c.borderHairline, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(15.dp))
@@ -1303,6 +2242,7 @@ private fun SettingsOverlay(
     onSelectThermalChime: (ThermalChimeMode) -> Unit,
     onTestNavChime: () -> Unit,
     onTestOverspeedAlert: () -> Unit,
+    onTestCall: () -> Unit,
     onOpenOledHud: () -> Unit,
     onTriggerTestSos: () -> Unit,
     onReset: () -> Unit
@@ -1391,6 +2331,7 @@ private fun SettingsOverlay(
                     Spacer(Modifier.weight(1f))
                     ChipChoice("Nav Chime", active = false, onClick = onTestNavChime)
                     ChipChoice("Overspeed", active = false, onClick = onTestOverspeedAlert)
+                    ChipChoice("Test Call", active = false, onClick = onTestCall)
                     ChipChoice("OLED HUD", active = false, onClick = onOpenOledHud)
                     ChipChoice("Crash SOS", active = true, onClick = onTriggerTestSos)
                 }
@@ -1450,8 +2391,12 @@ private fun TacticalSlider(
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(clamped)
+                        .fillMaxWidth()
                         .height(4.dp)
+                        .graphicsLayer {
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                            scaleX = clamped
+                        }
                         .clip(RoundedCornerShape(2.dp))
                         .background(accentColor)
                 )
@@ -1502,15 +2447,30 @@ private fun ToggleRow(label: String, checked: Boolean, onToggle: () -> Unit) {
 @Composable
 private fun ChipChoice(label: String, active: Boolean, onClick: () -> Unit) {
     val c = LocalRedLineColors.current
+    val bgColor by animateColorAsState(
+        targetValue = if (active) c.accent else c.surfaceElevated,
+        animationSpec = tween(180, easing = FastOutSlowInEasing),
+        label = "chipBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (active) c.accent else c.borderHairline,
+        animationSpec = tween(180, easing = FastOutSlowInEasing),
+        label = "chipBorder"
+    )
+    val fgColor by animateColorAsState(
+        targetValue = if (active) Color.White else c.textPrimary,
+        animationSpec = tween(160),
+        label = "chipFg"
+    )
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(if (active) c.accent else c.surfaceElevated)
-            .border(1.dp, if (active) c.accent else c.borderHairline, RoundedCornerShape(8.dp))
+            .background(bgColor)
+            .border(1.dp, borderColor, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 5.dp)
     ) {
-        Text(label, color = if (active) Color.White else c.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = fgColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
 

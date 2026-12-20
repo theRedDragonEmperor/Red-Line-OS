@@ -207,11 +207,23 @@ interface SafetyDao {
     @Insert
     suspend fun insertHazard(pin: HazardPinEntity)
 
+    @Query("DELETE FROM hazard_pins WHERE id = :id")
+    suspend fun deleteHazardById(id: Long)
+
+    @Query("DELETE FROM hazard_pins")
+    suspend fun clearHazards()
+
     @Query("SELECT * FROM voice_memos ORDER BY createdAt DESC LIMIT 50")
     fun observeMemos(): Flow<List<VoiceMemoEntity>>
 
     @Insert
     suspend fun insertMemo(memo: VoiceMemoEntity)
+
+    @Query("DELETE FROM voice_memos WHERE id = :id")
+    suspend fun deleteMemoById(id: Long)
+
+    @Query("DELETE FROM voice_memos")
+    suspend fun clearMemos()
 
     @Query("SELECT * FROM document_vault ORDER BY expiryEpochMs ASC")
     fun observeDocuments(): Flow<List<DocumentVaultEntity>>
@@ -227,6 +239,9 @@ interface SafetyDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertParkingPin(pin: ParkingPinEntity)
+
+    @Query("DELETE FROM parking_pins")
+    suspend fun clearParkingPin()
 
     @Query("SELECT * FROM ice_card WHERE id = 1 LIMIT 1")
     fun observeIceCard(): Flow<IceCardEntity?>

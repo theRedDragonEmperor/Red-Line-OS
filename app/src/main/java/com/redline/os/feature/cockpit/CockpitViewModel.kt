@@ -27,6 +27,10 @@ import com.redline.os.core.model.MediaUiState
 import com.redline.os.core.model.RiderMarkerStyle
 import com.redline.os.core.model.ThermalChimeMode
 import com.redline.os.core.model.UserPrefs
+import com.redline.os.feature.calls.CallBridgeController
+import com.redline.os.feature.calls.IncomingCallState
+import com.redline.os.feature.media.LyricsRepository
+import com.redline.os.feature.media.LyricsResult
 import com.redline.os.feature.media.MediaBridgeController
 import com.redline.os.feature.navigation.GeoPoint
 import com.redline.os.feature.navigation.GeocodingRepository
@@ -63,6 +67,8 @@ class CockpitViewModel @Inject constructor(
     private val prefsRepo: UserPreferencesRepository,
     private val repo: RedLineRepository,
     val mediaBridge: MediaBridgeController,
+    private val callBridge: CallBridgeController,
+    private val lyricsRepo: LyricsRepository,
     private val audioFocusManager: AudioFocusManager,
     private val osrmRepo: OsrmRoutingRepository,
     private val geocodingRepo: GeocodingRepository,
@@ -78,6 +84,7 @@ class CockpitViewModel @Inject constructor(
     )
 
     val mediaState: StateFlow<MediaUiState> = mediaBridge.mediaState
+    val incomingCall: StateFlow<IncomingCallState?> = callBridge.incomingCall
     val obdState: StateFlow<ObdSnapshot> = obdManager.state
 
     val bikes: StateFlow<List<BikeProfileEntity>> = repo.bikes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -155,6 +162,10 @@ class CockpitViewModel @Inject constructor(
 
     private val _activeRideId = MutableStateFlow<Long?>(null)
     val activeRideId: StateFlow<Long?> = _activeRideId.asStateFlow()
+
+    private val _lyricsState = MutableStateFlow(LyricsResult(trackKey = ""))
+    val lyricsState: StateFlow<LyricsResult> = _lyricsState.asStateFlow()
+    private var lyricsFetchJob: Job? = null
 
     private var selectedDestinationPoint: GeoPoint? = null
     private var searchDebounceJob: Job? = null
@@ -293,6 +304,10 @@ class CockpitViewModel @Inject constructor(
         showAlert("OVERSPEED ALERT", "Exceeding ${prefs.value.overspeedLimitKmh} km/h limit", AlertSeverity.DANGER)
     }
 
+    fun answerIncomingCall() = callBridge.answerCall()
+    fun declineIncomingCall() = callBridge.declineOrEndCall()
+    fun triggerTestCall() = callBridge.triggerTestCall()
+
     fun calibrateLeanZero() {
         imuEngine.calibrateZero()
         ttsEngine.playBootGantryBeep(3)
@@ -303,8 +318,8 @@ class CockpitViewModel @Inject constructor(
         val t = _telemetry.value
         viewModelScope.launch {
             repo.saveHazardPin("Road Hazard", t.latitude, t.longitude)
-            ttsEngine.playBootGantryBeep(2)
-            showAlert("HAZARD PINNED", String.format(Locale.US, "Saved %.4f, %.4f (offline)", t.latitude, t.longitude), AlertSeverity.WARNING)
+            ttsEngine.playPinDropChime()
+            showAlert("HAZARD PINNED", String.format(Locale.US, "Saved %.4f, %.4f", t.latitude, t.longitude), AlertSeverity.WARNING)
         }
     }
 
@@ -312,8 +327,70 @@ class CockpitViewModel @Inject constructor(
         val t = _telemetry.value
         viewModelScope.launch {
             repo.saveVoiceMemo("Rider memo @ ${t.speedKmh.toInt()} km/h", t.latitude, t.longitude)
-            ttsEngine.playBootGantryBeep(4)
-            showAlert("MEMO PINNED", String.format(Locale.US, "GPS pin %.4f, %.4f saved", t.latitude, t.longitude), AlertSeverity.INFO)
+            ttsEngine.playPinDropChime()
+            showAlert("MEMO PINNED", String.format(Locale.US, "Saved %.4f, %.4f", t.latitude, t.longitude), AlertSeverity.INFO)
+        }
+    }
+
+    fun deleteHazardPin(id: Long) {
+        viewModelScope.launch {
+            repo.deleteHazardPin(id)
+            ttsEngine.playPinClearChime()
+            showAlert("PIN REMOVED", "Hazard pin deleted", AlertSeverity.INFO)
+        }
+    }
+
+    fun deleteVoiceMemoPin(id: Long) {
+        viewModelScope.launch {
+            repo.deleteVoiceMemo(id)
+            ttsEngine.playPinClearChime()
+            showAlert("MEMO REMOVED", "Voice memo pin deleted", AlertSeverity.INFO)
+        }
+    }
+
+    fun clearParkingPin() {
+        viewModelScope.launch {
+            repo.clearParkingPin()
+            ttsEngine.playPinClearChime()
+            showAlert("PIN REMOVED", "Parked pin cleared", AlertSeverity.INFO)
+        }
+    }
+
+    fun clearAllPins() {
+        viewModelScope.launch {
+            repo.clearAllPins()
+            ttsEngine.playPinClearChime()
+            showAlert("PINS CLEARED", "All saved pins removed", AlertSeverity.INFO)
+        }
+    }
+
+    fun requestLyricsForCurrentTrack(force: Boolean = false) {
+        val m = mediaState.value
+        val key = "${m.title.trim().lowercase()}|${m.artist.trim().lowercase()}"
+        val current = _lyricsState.value
+        if (!force && current.trackKey == key && !current.isLoading && !current.isEmpty) {
+            if (!current.hasTranslations && !current.isTranslating && current.detectedLang != "en") {
+                lyricsFetchJob = viewModelScope.launch {
+                    _lyricsState.value = current.copy(isTranslating = true)
+                    _lyricsState.value = lyricsRepo.translateToEnglish(current)
+                }
+            }
+            return
+        }
+        lyricsFetchJob?.cancel()
+        lyricsFetchJob = viewModelScope.launch {
+            _lyricsState.value = LyricsResult(trackKey = key, isLoading = true)
+            val fetched = lyricsRepo.fetchLyrics(m.title, m.artist, m.durationMs)
+            if (fetched.isEmpty) {
+                _lyricsState.value = fetched
+                return@launch
+            }
+            // Show original synced lyrics immediately, then seamlessly attach English translations
+            val needsTranslation = !fetched.hasTranslations && fetched.detectedLang != "en"
+            _lyricsState.value = fetched.copy(isTranslating = needsTranslation)
+            if (needsTranslation) {
+                _lyricsState.value = lyricsRepo.translateToEnglish(fetched)
+            }
         }
     }
 

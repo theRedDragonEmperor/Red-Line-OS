@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.RedLineOS" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF040406</item>
+        <item name="android:statusBarColor">#FF040406</item>
+        <item name="android:navigationBarColor">#FF040406</item>
+        <item name="android:windowSplashScreenBackground">#FF040406</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#FF040406</item>
+    </style>
+</resources>
