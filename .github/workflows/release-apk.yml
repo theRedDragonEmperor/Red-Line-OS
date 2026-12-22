@@ -39,10 +39,14 @@ jobs:
         run: |
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
             mkdir -p "$HOME/.android"
-            echo "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$HOME/.android/debug.keystore"
-            chmod 600 "$HOME/.android/debug.keystore"
-            echo "Restored shared debug.keystore from GitHub Secrets:"
-            keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
+            if printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]"' | base64 --decode > "$HOME/.android/debug.keystore" 2>/dev/null; then
+              chmod 600 "$HOME/.android/debug.keystore"
+              echo "Restored shared debug.keystore from GitHub Secrets:"
+              keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
+            else
+              rm -f "$HOME/.android/debug.keystore"
+              echo "::warning::DEBUG_KEYSTORE_BASE64 is invalid base64! Falling back to CI-generated debug keystore."
+            fi
           else
             echo "::warning::DEBUG_KEYSTORE_BASE64 secret is not set! CI will generate a random debug keystore, causing package signature conflicts when updating over existing installs."
           fi
