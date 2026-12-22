@@ -81,6 +81,13 @@ data class CockpitTelemetryState(
     val longitude: Double = 73.8567
 )
 
+enum class DuckingMode(val label: String) {
+    DUCK_STRONG("Strong"),
+    DUCK_SOFT("Soft"),
+    PAUSE("Pause"),
+    OFF("Off")
+}
+
 data class UserPrefs(
     val isMapRightFlipped: Boolean = false,
     val isDaylight: Boolean = false,
@@ -98,6 +105,9 @@ data class UserPrefs(
     val hydrationMins: Int = 90,
     val musicBalancePct: Int = 25,
     val ttsBalancePct: Int = 100,
+    val ttsSpeechRate: Float = 1.0f,
+    val duckingMode: DuckingMode = DuckingMode.DUCK_SOFT,
+    val roadAlertsEnabled: Boolean = true,
     val trafficOverlayEnabled: Boolean = false,
     val smartMoodEnabled: Boolean = false,
     val speedAdaptiveVolEnabled: Boolean = false,

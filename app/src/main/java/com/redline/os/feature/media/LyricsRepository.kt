@@ -14,7 +14,8 @@ import javax.inject.Singleton
 data class LyricLine(
     val timestampMs: Long,
     val text: String,
-    val translatedText: String? = null
+    val translatedText: String? = null,
+    val hinglishText: String? = null
 )
 
 data class LyricsResult(
@@ -22,6 +23,7 @@ data class LyricsResult(
     val syncedLines: List<LyricLine> = emptyList(),
     val plainLines: List<String> = emptyList(),
     val plainTranslations: List<String> = emptyList(),
+    val plainHinglish: List<String> = emptyList(),
     val detectedLang: String? = null,
     val isTranslating: Boolean = false,
     val isLoading: Boolean = false,
@@ -33,6 +35,9 @@ data class LyricsResult(
     val hasTranslations: Boolean
         get() = syncedLines.any { !it.translatedText.isNullOrBlank() } ||
             plainTranslations.any { it.isNotBlank() }
+    val hasHinglish: Boolean
+        get() = syncedLines.any { !it.hinglishText.isNullOrBlank() } ||
+            plainHinglish.any { it.isNotBlank() }
 }
 
 /**
@@ -89,7 +94,7 @@ class LyricsRepository @Inject constructor() {
 
     /**
      * Translates a fetched LyricsResult to English in fast batched chunks (newline-delimited).
-     * Automatically detects source language and skips redundant subtitles for English songs.
+     * Never discards translations on mixed-language songs just because the first chunk detects as "en".
      */
     suspend fun translateToEnglish(lyrics: LyricsResult): LyricsResult = withContext(Dispatchers.IO) {
         if (lyrics.isEmpty) return@withContext lyrics
@@ -98,10 +103,10 @@ class LyricsRepository @Inject constructor() {
         val lines = if (lyrics.hasSynced) lyrics.syncedLines.map { it.text } else lyrics.plainLines
         if (lines.isEmpty()) return@withContext lyrics
 
-        val (detected, translatedList) = batchTranslate(lines)
-        val langCode = detected?.lowercase(Locale.US)?.take(2)
+        val (detected, translatedList) = batchTranslate(lines, targetLang = "en", wantRomanized = false)
+        val langCode = detected?.lowercase(Locale.US)?.take(2) ?: lyrics.detectedLang
 
-        val updated = if (langCode == "en" || translatedList.isEmpty()) {
+        val updated = if (translatedList.all { it.isBlank() }) {
             lyrics.copy(detectedLang = langCode ?: "en", isTranslating = false)
         } else if (lyrics.hasSynced) {
             val merged = lyrics.syncedLines.mapIndexed { idx, line ->
@@ -124,10 +129,51 @@ class LyricsRepository @Inject constructor() {
         updated
     }
 
-    private fun batchTranslate(lines: List<String>): Pair<String?, List<String>> {
+    /**
+     * Translates lyrics into readable **Hinglish** (Romanized Hindi):
+     * requests Google Translate `tl=hi&dt=t&dt=rm` and falls back to built-in Devanagari->Latin transliteration.
+     */
+    suspend fun translateToHinglish(lyrics: LyricsResult): LyricsResult = withContext(Dispatchers.IO) {
+        if (lyrics.isEmpty) return@withContext lyrics
+        if (lyrics.hasHinglish) return@withContext lyrics
+
+        val lines = if (lyrics.hasSynced) lyrics.syncedLines.map { it.text } else lyrics.plainLines
+        if (lines.isEmpty()) return@withContext lyrics
+
+        val (detected, hinglishList) = batchTranslate(lines, targetLang = "hi", wantRomanized = true)
+        val langCode = detected?.lowercase(Locale.US)?.take(2) ?: lyrics.detectedLang
+
+        val updated = if (hinglishList.all { it.isBlank() }) {
+            lyrics.copy(detectedLang = langCode, isTranslating = false)
+        } else if (lyrics.hasSynced) {
+            val merged = lyrics.syncedLines.mapIndexed { idx, line ->
+                val tr = hinglishList.getOrNull(idx)?.trim()
+                val useful = !tr.isNullOrBlank() && !tr.equals(line.text.trim(), ignoreCase = true)
+                line.copy(hinglishText = if (useful) tr else null)
+            }
+            lyrics.copy(syncedLines = merged, detectedLang = langCode, isTranslating = false)
+        } else {
+            val mergedPlain = lyrics.plainLines.mapIndexed { idx, orig ->
+                val tr = hinglishList.getOrNull(idx)?.trim().orEmpty()
+                if (tr.equals(orig.trim(), ignoreCase = true)) "" else tr
+            }
+            lyrics.copy(plainHinglish = mergedPlain, detectedLang = langCode, isTranslating = false)
+        }
+
+        if (lyrics.trackKey.isNotBlank() && !updated.isEmpty) {
+            cache[lyrics.trackKey] = updated
+        }
+        updated
+    }
+
+    private fun batchTranslate(
+        lines: List<String>,
+        targetLang: String,
+        wantRomanized: Boolean
+    ): Pair<String?, List<String>> {
         val output = MutableList(lines.size) { "" }
         var detectedLang: String? = null
-        val chunkSize = 22
+        val chunkSize = 14
         var start = 0
 
         while (start < lines.size) {
@@ -135,8 +181,10 @@ class LyricsRepository @Inject constructor() {
             val slice = lines.subList(start, end)
             val joined = slice.joinToString("\n")
             val enc = URLEncoder.encode(joined, "UTF-8")
-            val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=$enc"
+            val dtFlags = if (wantRomanized) "dt=t&dt=rm" else "dt=t"
+            val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$targetLang&$dtFlags&q=$enc"
             val body = httpGet(url)
+            var parsedOk = false
             if (body != null) {
                 runCatching {
                     val root = JSONArray(body)
@@ -146,15 +194,48 @@ class LyricsRepository @Inject constructor() {
                     }
                     val segments = root.optJSONArray(0)
                     val sb = StringBuilder()
+                    var romanizedFromApi: String? = null
                     if (segments != null) {
                         for (i in 0 until segments.length()) {
-                            val part = segments.optJSONArray(i)?.optString(0, "").orEmpty()
-                            sb.append(part)
+                            val seg = segments.optJSONArray(i) ?: continue
+                            val translatedPart = seg.optString(0, "")
+                            if (translatedPart.isNotEmpty() && translatedPart != "null") {
+                                sb.append(translatedPart)
+                            } else if (wantRomanized) {
+                                val rm = seg.optString(2, "")
+                                if (rm.isNotBlank() && rm != "null") {
+                                    romanizedFromApi = (romanizedFromApi.orEmpty() + rm)
+                                }
+                            }
                         }
                     }
-                    val translatedLines = sb.toString().split("\n")
+                    val rawResult = if (wantRomanized && !romanizedFromApi.isNullOrBlank()) {
+                        romanizedFromApi
+                    } else if (wantRomanized) {
+                        devanagariToHinglish(sb.toString())
+                    } else {
+                        sb.toString()
+                    }
+                    val translatedLines = rawResult.split("\n")
                     for (i in slice.indices) {
-                        output[start + i] = translatedLines.getOrNull(i)?.trim().orEmpty()
+                        val v = translatedLines.getOrNull(i)?.trim().orEmpty()
+                        if (v.isNotEmpty()) output[start + i] = v
+                    }
+                    parsedOk = translatedLines.any { it.isNotBlank() }
+                }
+            }
+
+            // Fallback to free MyMemory API if Google Translate returned empty or rate-limited
+            if (!parsedOk && !wantRomanized) {
+                runCatching {
+                    val mmUrl = "https://api.mymemory.translated.net/get?q=$enc&langpair=autodetect|$targetLang"
+                    val mmBody = httpGet(mmUrl)
+                    if (mmBody != null) {
+                        val text = JSONObject(mmBody).optJSONObject("responseData")?.optString("translatedText", "").orEmpty()
+                        val parts = text.split("\n")
+                        for (i in slice.indices) {
+                            output[start + i] = parts.getOrNull(i)?.trim().orEmpty()
+                        }
                     }
                 }
             }
@@ -162,6 +243,66 @@ class LyricsRepository @Inject constructor() {
         }
         return detectedLang to output
     }
+
+    /** Clean offline Devanagari -> Hinglish (Roman Hindi) transliterator fallback. */
+    private fun devanagariToHinglish(input: String): String {
+        val sb = StringBuilder(input.length * 2)
+        var i = 0
+        while (i < input.length) {
+            val ch = input[i]
+            val next = input.getOrNull(i + 1)
+            val cons = DEV_CONSONANTS[ch]
+            if (cons != null) {
+                val matra = next?.let { DEV_MATRAS[it] }
+                when {
+                    next == '\u094D' -> { // halant (suppress inherent 'a')
+                        sb.append(cons)
+                        i += 2
+                        continue
+                    }
+                    matra != null -> {
+                        sb.append(cons).append(matra)
+                        i += 2
+                        continue
+                    }
+                    next == null || next.isWhitespace() || next in ",.!?;:-()[]\"'" -> {
+                        sb.append(cons)
+                    }
+                    else -> {
+                        sb.append(cons).append('a')
+                    }
+                }
+            } else {
+                sb.append(DEV_VOWELS[ch] ?: ch.toString())
+            }
+            i++
+        }
+        return sb.toString()
+            .replace(Regex(" {2,}"), " ")
+            .replace("nं", "n")
+    }
+
+    private val DEV_VOWELS = mapOf(
+        'अ' to "a", 'आ' to "aa", 'इ' to "i", 'ई' to "ee", 'उ' to "u", 'ऊ' to "oo",
+        'ऋ' to "ri", 'ए' to "e", 'ऐ' to "ai", 'ओ' to "o", 'औ' to "au",
+        'ं' to "n", 'ँ' to "n", 'ः' to "h", '।' to ".", '॥' to "."
+    )
+
+    private val DEV_MATRAS = mapOf(
+        'ा' to "aa", 'ि' to "i", 'ी' to "ee", 'ु' to "u", 'ू' to "oo",
+        'ृ' to "ri", 'े' to "e", 'ै' to "ai", 'ो' to "o", 'ौ' to "au"
+    )
+
+    private val DEV_CONSONANTS = mapOf(
+        'क' to "k", 'ख' to "kh", 'ग' to "g", 'घ' to "gh", 'ङ' to "ng",
+        'च' to "ch", 'छ' to "chh", 'ज' to "j", 'झ' to "jh", 'ञ' to "ny",
+        'ट' to "t", 'ठ' to "th", 'ड' to "d", 'ढ' to "dh", 'ण' to "n",
+        'त' to "t", 'थ' to "th", 'द' to "d", 'ध' to "dh", 'न' to "n",
+        'प' to "p", 'फ' to "ph", 'ब' to "b", 'भ' to "bh", 'म' to "m",
+        'य' to "y", 'र' to "r", 'ल' to "l", 'व' to "v",
+        'श' to "sh", 'ष' to "sh", 'स' to "s", 'ह' to "h",
+        'क़' to "q", 'ख़' to "kh", 'ग़' to "gh", 'ज़' to "z", 'ड़' to "r", 'ढ़' to "rh", 'फ़' to "f"
+    )
 
     private fun fetchExact(title: String, artist: String, durationSec: Long?): LyricsResult? {
         if (title.isBlank() || artist.isBlank()) return null

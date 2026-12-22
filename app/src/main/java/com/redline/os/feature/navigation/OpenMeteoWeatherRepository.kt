@@ -2,15 +2,28 @@ package com.redline.os.feature.navigation
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
 
+enum class WeatherHazardKind { RAIN, STORM, FOG, HIGH_WIND }
+
+data class RouteWeatherAlert(
+    val kind: WeatherHazardKind,
+    val title: String,
+    val detail: String,
+    val checkpointLabel: String,
+    val windKmh: Int = 0
+)
+
 /**
  * 100% free, open-source, keyless live weather via Open-Meteo.
+ * Includes batch route checkpoint sampling for Rain / Fog / Storm / High Wind rider warnings.
  */
 @Singleton
 class OpenMeteoWeatherRepository @Inject constructor() {
@@ -20,12 +33,7 @@ class OpenMeteoWeatherRepository @Inject constructor() {
             "?latitude=${point.lat}&longitude=${point.lng}" +
             "&current=temperature_2m,weather_code,wind_speed_10m"
         runCatching {
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5000
-                readTimeout = 6000
-            }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
+            val body = httpGet(url) ?: return@runCatching null
             val cur = JSONObject(body).optJSONObject("current") ?: return@runCatching null
             WeatherSnapshot(
                 tempC = cur.optDouble("temperature_2m", 0.0).roundToInt(),
@@ -33,6 +41,105 @@ class OpenMeteoWeatherRepository @Inject constructor() {
                 windKmh = cur.optDouble("wind_speed_10m", 0.0).roundToInt()
             )
         }.getOrNull()
+    }
+
+    /**
+     * Samples up to 4 evenly spaced checkpoints along the active route in a single
+     * batched Open-Meteo request and returns the highest-severity rider weather hazard.
+     */
+    suspend fun fetchRouteWeatherAlert(coords: List<GeoPoint>): RouteWeatherAlert? = withContext(Dispatchers.IO) {
+        if (coords.size < 2) return@withContext null
+        val samples = sampleCheckpoints(coords, maxCount = 4)
+        val lats = samples.joinToString(",") { String.format(Locale.US, "%.4f", it.second.lat) }
+        val lngs = samples.joinToString(",") { String.format(Locale.US, "%.4f", it.second.lng) }
+        val url = "https://api.open-meteo.com/v1/forecast" +
+            "?latitude=$lats&longitude=$lngs" +
+            "&current=temperature_2m,weather_code,precipitation,wind_speed_10m,visibility"
+
+        val body = runCatching { httpGet(url) }.getOrNull() ?: return@withContext null
+        val entries: List<JSONObject> = runCatching {
+            val trimmed = body.trim()
+            if (trimmed.startsWith("[")) {
+                val arr = JSONArray(trimmed)
+                (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+            } else {
+                listOf(JSONObject(trimmed))
+            }
+        }.getOrNull().orEmpty()
+
+        var best: Pair<Int, RouteWeatherAlert>? = null
+        entries.forEachIndexed { idx, obj ->
+            val cur = obj.optJSONObject("current") ?: return@forEachIndexed
+            val label = samples.getOrNull(idx)?.first ?: "Route"
+            val code = cur.optInt("weather_code", -1)
+            val precip = cur.optDouble("precipitation", 0.0)
+            val wind = cur.optDouble("wind_speed_10m", 0.0).roundToInt()
+            val visibilityM = cur.optDouble("visibility", 10_000.0)
+
+            val candidate: Pair<Int, RouteWeatherAlert>? = when {
+                code >= 95 -> 4 to RouteWeatherAlert(
+                    kind = WeatherHazardKind.STORM,
+                    title = "STORM AHEAD",
+                    detail = "Thunderstorm near $label • Wind $wind km/h",
+                    checkpointLabel = label,
+                    windKmh = wind
+                )
+                code in 51..67 || code in 80..82 || precip >= 0.3 -> 3 to RouteWeatherAlert(
+                    kind = WeatherHazardKind.RAIN,
+                    title = "RAIN ON ROUTE",
+                    detail = String.format(Locale.US, "Wet roads near %s (%.1f mm)", label, precip),
+                    checkpointLabel = label,
+                    windKmh = wind
+                )
+                code == 45 || code == 48 || visibilityM in 1.0..1000.0 -> 2 to RouteWeatherAlert(
+                    kind = WeatherHazardKind.FOG,
+                    title = "LOW VISIBILITY",
+                    detail = "Fog / haze near $label (${(visibilityM / 1000.0).coerceAtLeast(0.1).let { String.format(Locale.US, "%.1f km", it) }})",
+                    checkpointLabel = label,
+                    windKmh = wind
+                )
+                wind >= 32 -> 1 to RouteWeatherAlert(
+                    kind = WeatherHazardKind.HIGH_WIND,
+                    title = "HIGH CROSSWIND",
+                    detail = "Gusts up to $wind km/h near $label",
+                    checkpointLabel = label,
+                    windKmh = wind
+                )
+                else -> null
+            }
+
+            if (candidate != null && (best == null || candidate.first > best!!.first)) {
+                best = candidate
+            }
+        }
+        best?.second
+    }
+
+    private fun sampleCheckpoints(coords: List<GeoPoint>, maxCount: Int): List<Pair<String, GeoPoint>> {
+        if (coords.size <= 2) {
+            return listOf("Start" to coords.first(), "Dest" to coords.last())
+        }
+        val labels = listOf("Start", "33% mark", "66% mark", "Dest")
+        val indices = (0 until maxCount).map { i ->
+            ((i.toDouble() / (maxCount - 1)) * coords.lastIndex).roundToInt().coerceIn(0, coords.lastIndex)
+        }.distinct()
+        return indices.mapIndexed { idx, ci ->
+            (labels.getOrNull(idx) ?: "Checkpoint") to coords[ci]
+        }
+    }
+
+    private fun httpGet(urlStr: String): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 6500
+            }
+            if (conn.responseCode != 200) return null
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     private fun wmoLabel(code: Int): String = when {

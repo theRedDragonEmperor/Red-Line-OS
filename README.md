@@ -119,12 +119,12 @@ flowchart LR
 
 ## Native Android Project Status (`app/`)
 
-RedLine OS is now an **active native Kotlin + Jetpack Compose Android project** (**34 Kotlin files**) running on hardware via Android Studio (**JDK 17 • Gradle 8.9 • AGP 8.7.3 • compileSdk 35 • minSdk 26**):
+RedLine OS is now an **active native Kotlin + Jetpack Compose Android project** (**39 Kotlin files**) running on hardware via Android Studio (**JDK 17 • Gradle 8.9 • AGP 8.7.3 • compileSdk 35 • minSdk 26**):
 
 - **Core & Service Layer:** `MainActivity`, `RedLineApp`, `CockpitForegroundService` (`location|mediaPlayback|connectedDevice`, `RECEIVER_NOT_EXPORTED`), `RedLineTheme`, `AudioFocusManager`, `TtsEngine` (synthesized `<240ms` motorsport chimes).
 - **Persistence & Telemetry:** `RedLineDatabase` (`Room` entities/DAOs + `DatabaseModule`), `RedLineRepository`, `UserPreferencesRepository` (`DataStore`), `ImuTelemetryEngine` (50 Hz lean + `>4.5G` impact hook), `ObdElm327Manager`.
-- **Navigation & Live APIs:** `MapLibrePanel` (`MapTiler` optional → watermark-free `Esri` / `OpenTopoMap`), `OsrmRoutingRepository` (`steps=true`), `GeocodingRepository` (`Geoapify` optional → keyless `Nominatim`), `OpenMeteoWeatherRepository` (keyless), `GpxParser`, `GpxExporter`, `RouteLauncherOverlay`.
-- **UI, Media, Calls, Safety & Watch:** `CockpitScreen`, `CockpitViewModel`, `PermissionWizardScreen`, `MotoGpBootOverlay`, `OledMinimalHud`, `CrashSosOverlay`, `GarageScreen`, `LibraryScreen`, `MediaBridgeController`, `LyricsRepository`, `CallBridgeController`, `RedLineNotificationListener`, `WatchCompanionBridge`, custom adaptive launcher icons (`res/mipmap-*`, `ic_launcher_background.xml`), and Android 12+ splash theme (`res/values-v31/`).
+- **Navigation & Live APIs:** `MapLibrePanel` (`MapTiler` optional → watermark-free `Esri` / `OpenTopoMap`), `OsrmRoutingRepository` (`steps=true`), `GeocodingRepository` (`Geoapify` optional → keyless `Nominatim`), `OpenMeteoWeatherRepository` (keyless), `RoadAlertRepository`, `RouteAlertHelpers` (live weather & speed camera/toll alerts), `GpxParser`, `GpxExporter`, `RouteLauncherOverlay`.
+- **UI, Media, Calls, Safety, Watch & Updates:** `CockpitScreen`, `CockpitViewModel`, `PermissionWizardScreen`, `MotoGpBootOverlay`, `OledMinimalHud`, `CrashSosOverlay`, `GarageScreen`, `RideSummaryCardExporter` (PNG share card), `LibraryScreen`, `MediaBridgeController`, `LyricsRepository`, `CallBridgeController`, `NotificationTickerController`, `RedLineNotificationListener`, `WatchCompanionBridge`, `AppUpdateManager` (GitHub rolling release auto-updater via `FileProvider`), custom adaptive launcher icons (`res/mipmap-*`, `ic_launcher_background.xml`), and Android 12+ splash theme (`res/values-v31/`).
 
 > [!IMPORTANT]
 > **Security:** Optional API keys (`GEOAPIFY_API_KEY`, `TOMTOM_API_KEY`, `MAPTILER_API_KEY`) stay strictly inside git-ignored **`local.properties`** (Android `BuildConfig`) and **`docs/prototypes/local_keys.js`** (web prototype). Zero keys are committed to GitHub.

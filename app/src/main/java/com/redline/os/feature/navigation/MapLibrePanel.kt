@@ -50,9 +50,15 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.pow
+import kotlin.math.sin
 
 /**
  * Smooth hardware-accelerated MapLibre Native Compose wrapper:
@@ -74,10 +80,14 @@ fun MapLibreMapView(
     gpsLocked: Boolean = false,
     riderBearingDeg: Float = 0f,
     riderSpeedKmh: Float = 0f,
+    speedLimitKmh: Int = 80,
     activeRoute: RouteResult?,
     routeProgressIndex: Int = 0,
+    nextTurnDistMeters: Int? = null,
+    nextTurnPoint: GeoPoint? = null,
     hazardPins: List<HazardPinEntity> = emptyList(),
     parkingPin: ParkingPinEntity? = null,
+    roadAlertNodes: List<RoadAlertNode> = emptyList(),
     recenterNonce: Int
 ) {
     val context = LocalContext.current
@@ -132,7 +142,7 @@ fun MapLibreMapView(
             lastMarkerStyle = null
             applyTrafficLayer(style, trafficOverlayEnabled)
             applyRouteOverlay(map, style, activeRoute, routeProgressIndex, brandAccent, fitCamera = false)
-            applyPinsOverlay(style, hazardPins, parkingPin)
+            applyPinsOverlay(style, hazardPins, parkingPin, roadAlertNodes)
             ensureRiderMarkerLayers(style, renderedLat, renderedLng, renderedBearing, riderMarkerStyle, brandAccent)
             lastMarkerStyle = riderMarkerStyle to brandAccent
         }
@@ -163,11 +173,11 @@ fun MapLibreMapView(
         applyRouteOverlay(map, style, activeRoute, routeProgressIndex, brandAccent, fitCamera = false)
     }
 
-    // Update offline Hazard & Parking pins
-    LaunchedEffect(loadedStyle, hazardPins, parkingPin) {
+    // Update offline Hazard, Parking & Speed Camera / Toll pins
+    LaunchedEffect(loadedStyle, hazardPins, parkingPin, roadAlertNodes) {
         val style = loadedStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
-        applyPinsOverlay(style, hazardPins, parkingPin)
+        applyPinsOverlay(style, hazardPins, parkingPin, roadAlertNodes)
     }
 
     // Rebuild rider marker bitmap ONLY when style or brand accent changes
@@ -226,6 +236,163 @@ fun MapLibreMapView(
         markerAnimator = animator
     }
 
+    // Speed-responsive radar pulse ring around the rider marker (color & tempo shift with speed)
+    LaunchedEffect(loadedStyle, riderSpeedKmh, speedLimitKmh, brandAccent, gpsLocked) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        var phase = 0f
+        while (isActive) {
+            if (style.isFullyLoaded && style.getLayer(RIDER_HALO_LAYER) != null) {
+                val pulseSpeed = when {
+                    riderSpeedKmh >= 90f || riderSpeedKmh > speedLimitKmh -> 0.11f
+                    riderSpeedKmh >= 50f -> 0.075f
+                    riderSpeedKmh >= 10f -> 0.052f
+                    else -> 0.032f
+                }
+                phase = (phase + pulseSpeed) % 1f
+                val pulseColor = when {
+                    riderSpeedKmh >= 90f || riderSpeedKmh > speedLimitKmh -> AndroidColor.parseColor("#EF4444")
+                    riderSpeedKmh >= 50f -> AndroidColor.parseColor("#F59E0B")
+                    else -> AndroidColor.parseColor(String.format("#%06X", (0xFFFFFF and brandAccent.hex.toInt())))
+                }
+                val maxExpand = (26f + (riderSpeedKmh.coerceIn(0f, 120f) / 120f) * 26f)
+                val radius = 16f + phase * maxExpand
+                val strokeAlpha = ((1f - phase) * 0.72f).coerceIn(0f, 0.72f)
+                val fillAlpha = ((1f - phase) * 0.22f).coerceIn(0f, 0.22f)
+                style.getLayer(RIDER_HALO_LAYER)?.setProperties(
+                    PropertyFactory.circleRadius(radius),
+                    PropertyFactory.circleColor(pulseColor),
+                    PropertyFactory.circleOpacity(fillAlpha),
+                    PropertyFactory.circleStrokeColor(pulseColor),
+                    PropertyFactory.circleStrokeOpacity(strokeAlpha)
+                )
+            }
+            delay(55L)
+        }
+    }
+
+    // Animated glowing comet pulse traveling forward along active route ahead
+    LaunchedEffect(loadedStyle, activeRoute, routeProgressIndex, brandAccent) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        val route = activeRoute
+        if (route == null || route.coordinates.size < 2) {
+            if (style.isFullyLoaded) {
+                style.removeLayer(ROUTE_COMET_LAYER)
+                style.removeSource(ROUTE_COMET_SRC)
+            }
+            return@LaunchedEffect
+        }
+        val accentInt = AndroidColor.parseColor(String.format("#%06X", (0xFFFFFF and brandAccent.hex.toInt())))
+        var progress = 0f
+        while (isActive) {
+            if (style.isFullyLoaded) {
+                val coords = route.coordinates
+                val splitIdx = routeProgressIndex.coerceIn(0, coords.lastIndex)
+                val ahead = if (splitIdx < coords.lastIndex) coords.subList(splitIdx, coords.size) else emptyList()
+                if (ahead.size >= 2) {
+                    val segCount = ahead.size - 1
+                    val windowSpan = (segCount * 0.20f).coerceIn(1.2f, 14f)
+                    val head = progress * (segCount + windowSpan)
+                    val tail = head - windowSpan
+                    val pts = mutableListOf<Point>()
+                    val startIdx = tail.toInt().coerceIn(0, ahead.lastIndex)
+                    val endIdx = head.toInt().coerceIn(0, ahead.lastIndex)
+                    if (tail >= 0f && startIdx < ahead.lastIndex) {
+                        val t = (tail - startIdx).coerceIn(0f, 1f)
+                        val p0 = ahead[startIdx]
+                        val p1 = ahead[startIdx + 1]
+                        pts.add(Point.fromLngLat(p0.lng + (p1.lng - p0.lng) * t, p0.lat + (p1.lat - p0.lat) * t))
+                    }
+                    for (i in (startIdx + 1).coerceAtMost(ahead.lastIndex)..endIdx) {
+                        pts.add(Point.fromLngLat(ahead[i].lng, ahead[i].lat))
+                    }
+                    if (head <= segCount.toFloat() && endIdx < ahead.lastIndex) {
+                        val t = (head - endIdx).coerceIn(0f, 1f)
+                        val p0 = ahead[endIdx]
+                        val p1 = ahead[endIdx + 1]
+                        pts.add(Point.fromLngLat(p0.lng + (p1.lng - p0.lng) * t, p0.lat + (p1.lat - p0.lat) * t))
+                    }
+                    if (pts.size >= 2) {
+                        val feat = Feature.fromGeometry(LineString.fromLngLats(pts))
+                        val src = style.getSourceAs<GeoJsonSource>(ROUTE_COMET_SRC)
+                        if (src != null) {
+                            src.setGeoJson(feat)
+                        } else {
+                            style.addSource(GeoJsonSource(ROUTE_COMET_SRC, feat))
+                            val cometLayer = LineLayer(ROUTE_COMET_LAYER, ROUTE_COMET_SRC).withProperties(
+                                PropertyFactory.lineColor(AndroidColor.WHITE),
+                                PropertyFactory.lineOpacity(0.85f),
+                                PropertyFactory.lineWidth(3.2f),
+                                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
+                            )
+                            if (style.getLayer(RIDER_HALO_LAYER) != null) {
+                                style.addLayerBelow(cometLayer, RIDER_HALO_LAYER)
+                            } else {
+                                style.addLayer(cometLayer)
+                            }
+                        }
+                        val fade = (1f - abs(progress - 0.5f) * 1.4f).coerceIn(0.35f, 0.9f)
+                        style.getLayer(ROUTE_COMET_LAYER)?.setProperties(
+                            PropertyFactory.lineOpacity(fade),
+                            PropertyFactory.lineColor(if (progress < 0.85f) AndroidColor.WHITE else accentInt)
+                        )
+                    }
+                }
+            }
+            progress = (progress + 0.022f) % 1f
+            delay(50L)
+        }
+    }
+
+    // Turn Approach sonar ripple (<300m to upcoming turn)
+    LaunchedEffect(loadedStyle, nextTurnPoint, nextTurnDistMeters, brandAccent) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        val pt = nextTurnPoint
+        val dist = nextTurnDistMeters
+        if (pt == null || dist == null || dist > 300 || dist < 0) {
+            if (style.isFullyLoaded) {
+                style.removeLayer(TURN_RIPPLE_LAYER)
+                style.removeSource(TURN_RIPPLE_SRC)
+            }
+            return@LaunchedEffect
+        }
+        val accentInt = AndroidColor.parseColor(String.format("#%06X", (0xFFFFFF and brandAccent.hex.toInt())))
+        var p = 0f
+        while (isActive) {
+            if (style.isFullyLoaded) {
+                val feat = Feature.fromGeometry(Point.fromLngLat(pt.lng, pt.lat))
+                val src = style.getSourceAs<GeoJsonSource>(TURN_RIPPLE_SRC)
+                if (src != null) {
+                    src.setGeoJson(feat)
+                } else {
+                    style.addSource(GeoJsonSource(TURN_RIPPLE_SRC, feat))
+                    val layer = CircleLayer(TURN_RIPPLE_LAYER, TURN_RIPPLE_SRC).withProperties(
+                        PropertyFactory.circleRadius(12f),
+                        PropertyFactory.circleColor(accentInt),
+                        PropertyFactory.circleOpacity(0.18f),
+                        PropertyFactory.circleStrokeWidth(2.5f),
+                        PropertyFactory.circleStrokeColor(AndroidColor.WHITE),
+                        PropertyFactory.circleStrokeOpacity(0.7f)
+                    )
+                    if (style.getLayer(RIDER_HALO_LAYER) != null) {
+                        style.addLayerBelow(layer, RIDER_HALO_LAYER)
+                    } else {
+                        style.addLayer(layer)
+                    }
+                }
+                val urgency = (1f - (dist / 300f)).coerceIn(0f, 1f)
+                p = (p + 0.05f + urgency * 0.04f) % 1f
+                style.getLayer(TURN_RIPPLE_LAYER)?.setProperties(
+                    PropertyFactory.circleRadius(10f + p * (28f + urgency * 18f)),
+                    PropertyFactory.circleOpacity(((1f - p) * 0.25f).coerceIn(0f, 0.25f)),
+                    PropertyFactory.circleStrokeOpacity(((1f - p) * 0.85f).coerceIn(0f, 0.85f)),
+                    PropertyFactory.circleColor(if (dist < 100) AndroidColor.parseColor("#F59E0B") else accentInt)
+                )
+            }
+            delay(55L)
+        }
+    }
+
     // AUTO-RECENTER by default on first real GPS fix (even while stationary!)
     LaunchedEffect(mapInstance, gpsLocked, riderLocation) {
         val map = mapInstance ?: return@LaunchedEffect
@@ -234,9 +401,9 @@ fun MapLibreMapView(
         followUser = true
         val cam = CameraPosition.Builder()
             .target(LatLng(riderLocation.lat, riderLocation.lng))
-            .zoom(15.0)
+            .zoom(computeSpeedZoom(riderSpeedKmh, nextTurnDistMeters))
             .bearing(if (orientationMode == MapOrientationMode.NORTH) 0.0 else riderBearingDeg.toDouble())
-            .tilt(0.0)
+            .tilt(if (orientationMode == MapOrientationMode.AUTO) computeSpeedTilt(riderSpeedKmh, nextTurnDistMeters) else 0.0)
             .build()
         map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 780)
     }
@@ -246,26 +413,35 @@ fun MapLibreMapView(
         val map = mapInstance ?: return@LaunchedEffect
         if (recenterNonce == 0 && !hasInitialGpsCenter) return@LaunchedEffect
         followUser = true
-        val targetZoom = if (recenterNonce > 0) 15.0 else max(map.cameraPosition.zoom, 14.5)
+        val targetZoom = computeSpeedZoom(riderSpeedKmh, nextTurnDistMeters)
+        val targetTilt = if (orientationMode == MapOrientationMode.AUTO) computeSpeedTilt(riderSpeedKmh, nextTurnDistMeters) else 0.0
+        val lookAheadM = if (orientationMode == MapOrientationMode.AUTO) computeLookAheadMeters(riderSpeedKmh, activeRoute != null) else 0.0
+        val targetPt = if (lookAheadM > 0.0) projectAhead(riderLocation.lat, riderLocation.lng, riderBearingDeg, lookAheadM) else riderLocation
         val cam = CameraPosition.Builder()
-            .target(LatLng(riderLocation.lat, riderLocation.lng))
+            .target(LatLng(targetPt.lat, targetPt.lng))
             .zoom(targetZoom)
             .bearing(if (orientationMode == MapOrientationMode.NORTH) 0.0 else riderBearingDeg.toDouble())
-            .tilt(if (orientationMode == MapOrientationMode.AUTO && activeRoute != null && riderSpeedKmh > 5f) 28.0 else 0.0)
+            .tilt(targetTilt)
             .build()
-        map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 600)
+        map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 620)
     }
 
-    // Smooth continuous camera follow while moving (yields gracefully when user pans)
-    LaunchedEffect(mapInstance, riderLocation, riderBearingDeg, orientationMode, riderSpeedKmh, activeRoute) {
+    // Dynamic speed-dependent camera follow (Zoom + 3D Pitch + Forward Look-Ahead + Turn Approach Zoom)
+    LaunchedEffect(mapInstance, riderLocation, riderBearingDeg, orientationMode, riderSpeedKmh, activeRoute, nextTurnDistMeters) {
         val map = mapInstance ?: return@LaunchedEffect
         if (!followUser || !gpsLocked || !hasInitialGpsCenter) return@LaunchedEffect
-        if (riderSpeedKmh <= 3f) return@LaunchedEffect
+        if (riderSpeedKmh <= 2f && nextTurnDistMeters == null) return@LaunchedEffect
 
-        val targetBearing = if (orientationMode == MapOrientationMode.AUTO) riderBearingDeg.toDouble() else 0.0
-        val targetTilt = if (orientationMode == MapOrientationMode.AUTO && activeRoute != null) 28.0 else 0.0
+        val isAuto = orientationMode == MapOrientationMode.AUTO
+        val targetBearing = if (isAuto) riderBearingDeg.toDouble() else 0.0
+        val targetZoom = computeSpeedZoom(riderSpeedKmh, nextTurnDistMeters)
+        val targetTilt = if (isAuto) computeSpeedTilt(riderSpeedKmh, nextTurnDistMeters) else 0.0
+        val lookAheadM = if (isAuto) computeLookAheadMeters(riderSpeedKmh, activeRoute != null) else 0.0
+        val targetPt = if (lookAheadM > 0.0) projectAhead(riderLocation.lat, riderLocation.lng, riderBearingDeg, lookAheadM) else riderLocation
+
         val cam = CameraPosition.Builder()
-            .target(LatLng(riderLocation.lat, riderLocation.lng))
+            .target(LatLng(targetPt.lat, targetPt.lng))
+            .zoom(targetZoom)
             .bearing(targetBearing)
             .tilt(targetTilt)
             .build()
@@ -279,6 +455,7 @@ fun MapLibreMapView(
                 getMapAsync { map ->
                     map.uiSettings.isAttributionEnabled = false
                     map.uiSettings.isLogoEnabled = false
+                    map.uiSettings.isCompassEnabled = false
                     map.addOnCameraMoveStartedListener { reason ->
                         if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                             followUser = false
@@ -302,9 +479,66 @@ private fun shortestAngleDelta(fromDeg: Float, toDeg: Float): Float {
     return diff
 }
 
+/** Smooth speed-dependent zoom: tight z=16.2 city/slow -> wide z=13.2 highway, plus turn-approach boost. */
+private fun computeSpeedZoom(speedKmh: Float, nextTurnDistMeters: Int?): Double {
+    val s = speedKmh.coerceIn(0f, 140f)
+    val baseZoom = when {
+        s <= 10f -> 16.2
+        s <= 40f -> 16.2 - ((s - 10f) / 30f) * 1.0 // 16.2 -> 15.2
+        s <= 80f -> 15.2 - ((s - 40f) / 40f) * 1.0 // 15.2 -> 14.2
+        else -> 14.2 - ((s - 80f) / 60f) * 1.0     // 14.2 -> 13.2
+    }
+    val turnBoost = if (nextTurnDistMeters != null && nextTurnDistMeters in 1..300) {
+        (1.0 - nextTurnDistMeters / 300.0) * 1.15
+    } else 0.0
+    return (baseZoom + turnBoost).coerceIn(13.2, 17.2)
+}
+
+/** Dynamic 3D chase-cam pitch: flat stopped -> 50 deg tilted at high speed. */
+private fun computeSpeedTilt(speedKmh: Float, nextTurnDistMeters: Int?): Double {
+    val s = speedKmh.coerceIn(0f, 130f)
+    val baseTilt = when {
+        s <= 5f -> 0.0
+        s <= 30f -> ((s - 5f) / 25f) * 22.0        // 0 -> 22
+        s <= 70f -> 22.0 + ((s - 30f) / 40f) * 16.0 // 22 -> 38
+        else -> 38.0 + ((s - 70f) / 60f) * 12.0     // 38 -> 50
+    }
+    return if (nextTurnDistMeters != null && nextTurnDistMeters in 1..250) {
+        (baseTilt - 8.0).coerceAtLeast(22.0)
+    } else baseTilt
+}
+
+/** Forward look-ahead distance in meters so ~70% of viewport shows road ahead. */
+private fun computeLookAheadMeters(speedKmh: Float, hasActiveRoute: Boolean): Double {
+    if (speedKmh <= 6f) return 0.0
+    val frac = ((speedKmh - 6f) / 110f).coerceIn(0f, 1f)
+    val maxDist = if (hasActiveRoute) 280.0 else 210.0
+    return frac * maxDist
+}
+
+/** Projects a lat/lng point forward along bearingDeg by distanceMeters on Earth sphere. */
+private fun projectAhead(lat: Double, lng: Double, bearingDeg: Float, distanceMeters: Double): GeoPoint {
+    val earthRadiusM = 6371000.0
+    val angDist = distanceMeters / earthRadiusM
+    val brgRad = Math.toRadians(bearingDeg.toDouble())
+    val lat1 = Math.toRadians(lat)
+    val lng1 = Math.toRadians(lng)
+
+    val lat2 = asin(sin(lat1) * cos(angDist) + cos(lat1) * sin(angDist) * cos(brgRad))
+    val lng2 = lng1 + atan2(
+        sin(brgRad) * sin(angDist) * cos(lat1),
+        cos(angDist) - sin(lat1) * sin(lat2)
+    )
+    return GeoPoint(Math.toDegrees(lat2), Math.toDegrees(lng2))
+}
+
 private const val ROUTE_AHEAD_SRC = "redline-route-ahead-src"
 private const val ROUTE_GLOW_LAYER = "redline-route-glow"
 private const val ROUTE_CORE_LAYER = "redline-route-core"
+private const val ROUTE_COMET_SRC = "redline-route-comet-src"
+private const val ROUTE_COMET_LAYER = "redline-route-comet"
+private const val TURN_RIPPLE_SRC = "redline-turn-ripple-src"
+private const val TURN_RIPPLE_LAYER = "redline-turn-ripple"
 private const val ROUTE_DONE_SRC = "redline-route-done-src"
 private const val ROUTE_DONE_LAYER = "redline-route-done"
 private const val TRAFFIC_SRC = "redline-traffic-src"
@@ -313,6 +547,10 @@ private const val HAZARD_SRC = "redline-hazard-src"
 private const val HAZARD_LAYER = "redline-hazard-layer"
 private const val PARKING_SRC = "redline-parking-src"
 private const val PARKING_LAYER = "redline-parking-layer"
+private const val CAM_SRC = "redline-cam-src"
+private const val CAM_LAYER = "redline-cam-layer"
+private const val TOLL_SRC = "redline-toll-src"
+private const val TOLL_LAYER = "redline-toll-layer"
 private const val RIDER_SRC = "redline-rider-src"
 private const val RIDER_HALO_LAYER = "redline-rider-halo"
 private const val RIDER_LAYER = "redline-rider-layer"
@@ -443,7 +681,8 @@ private fun applyRouteOverlay(
 private fun applyPinsOverlay(
     style: Style,
     hazardPins: List<HazardPinEntity>,
-    parkingPin: ParkingPinEntity?
+    parkingPin: ParkingPinEntity?,
+    roadAlertNodes: List<RoadAlertNode>
 ) {
     if (hazardPins.isNotEmpty()) {
         val features = FeatureCollection.fromFeatures(
@@ -487,6 +726,54 @@ private fun applyPinsOverlay(
     } else {
         style.removeLayer(PARKING_LAYER)
         style.removeSource(PARKING_SRC)
+    }
+
+    val cameras = roadAlertNodes.filter { it.kind == RoadAlertKind.SPEED_CAMERA }
+    if (cameras.isNotEmpty()) {
+        val feats = FeatureCollection.fromFeatures(
+            cameras.map { Feature.fromGeometry(Point.fromLngLat(it.lng, it.lat)) }
+        )
+        val existing = style.getSourceAs<GeoJsonSource>(CAM_SRC)
+        if (existing != null) {
+            existing.setGeoJson(feats)
+        } else {
+            style.addSource(GeoJsonSource(CAM_SRC, feats))
+            style.addLayer(
+                CircleLayer(CAM_LAYER, CAM_SRC).withProperties(
+                    PropertyFactory.circleRadius(7f),
+                    PropertyFactory.circleColor(AndroidColor.parseColor("#EF4444")),
+                    PropertyFactory.circleStrokeWidth(2f),
+                    PropertyFactory.circleStrokeColor(AndroidColor.WHITE)
+                )
+            )
+        }
+    } else {
+        style.removeLayer(CAM_LAYER)
+        style.removeSource(CAM_SRC)
+    }
+
+    val tolls = roadAlertNodes.filter { it.kind == RoadAlertKind.TOLL_PLAZA }
+    if (tolls.isNotEmpty()) {
+        val feats = FeatureCollection.fromFeatures(
+            tolls.map { Feature.fromGeometry(Point.fromLngLat(it.lng, it.lat)) }
+        )
+        val existing = style.getSourceAs<GeoJsonSource>(TOLL_SRC)
+        if (existing != null) {
+            existing.setGeoJson(feats)
+        } else {
+            style.addSource(GeoJsonSource(TOLL_SRC, feats))
+            style.addLayer(
+                CircleLayer(TOLL_LAYER, TOLL_SRC).withProperties(
+                    PropertyFactory.circleRadius(7f),
+                    PropertyFactory.circleColor(AndroidColor.parseColor("#A855F7")),
+                    PropertyFactory.circleStrokeWidth(2f),
+                    PropertyFactory.circleStrokeColor(AndroidColor.WHITE)
+                )
+            )
+        }
+    } else {
+        style.removeLayer(TOLL_LAYER)
+        style.removeSource(TOLL_SRC)
     }
 }
 

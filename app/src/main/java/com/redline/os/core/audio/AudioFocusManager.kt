@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import com.redline.os.core.model.DuckingMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -16,17 +17,45 @@ class AudioFocusManager @Inject constructor(
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var focusRequest: AudioFocusRequest? = null
     private var baseVolumeIndex: Int? = null
+    private var preDuckVolumeIndex: Int? = null
     private var activeModifier: VolumeModifier = VolumeModifier.NORMAL
+
+    private var duckingMode: DuckingMode = DuckingMode.DUCK_SOFT
+    private var musicDuckPct: Int = 25
 
     enum class VolumeModifier { NORMAL, HIGHWAY_BOOST, TRAFFIC_DIP }
 
+    fun configureDucking(mode: DuckingMode, musicBalancePct: Int) {
+        duckingMode = mode
+        musicDuckPct = musicBalancePct.coerceIn(10, 100)
+    }
+
     fun requestDuckFocus(): Boolean {
+        if (duckingMode == DuckingMode.OFF) return false
+
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
 
-        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        val focusGain = when (duckingMode) {
+            DuckingMode.PAUSE -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+            DuckingMode.DUCK_STRONG, DuckingMode.DUCK_SOFT -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+            DuckingMode.OFF -> return false
+        }
+
+        // For Strong ducking, actively dip STREAM_MUSIC to the configured helmet music-duck %
+        if (duckingMode == DuckingMode.DUCK_STRONG && preDuckVolumeIndex == null) {
+            val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val ratio = (musicDuckPct / 100f).coerceIn(0.15f, 0.9f)
+            val dipped = (cur * ratio).roundToInt().coerceAtLeast(1)
+            if (dipped < cur) {
+                preDuckVolumeIndex = cur
+                runCatching { audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, dipped, 0) }
+            }
+        }
+
+        val req = AudioFocusRequest.Builder(focusGain)
             .setAudioAttributes(attrs)
             .setOnAudioFocusChangeListener { }
             .build()
@@ -35,6 +64,10 @@ class AudioFocusManager @Inject constructor(
     }
 
     fun abandonDuckFocus() {
+        preDuckVolumeIndex?.let { original ->
+            runCatching { audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, original, 0) }
+            preDuckVolumeIndex = null
+        }
         focusRequest?.let { req ->
             audioManager.abandonAudioFocusRequest(req)
         }

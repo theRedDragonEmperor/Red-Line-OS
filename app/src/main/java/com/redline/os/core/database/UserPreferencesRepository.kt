@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.redline.os.core.model.BrandAccent
+import com.redline.os.core.model.DuckingMode
 import com.redline.os.core.model.MapOrientationMode
 import com.redline.os.core.model.MapStyleOption
 import com.redline.os.core.model.RiderMarkerStyle
@@ -45,6 +46,9 @@ class UserPreferencesRepository @Inject constructor(
         val HYDRATION_MINS = intPreferencesKey("hydration_interval_mins")
         val MUSIC_BALANCE = intPreferencesKey("music_balance_pct")
         val TTS_BALANCE = intPreferencesKey("tts_balance_pct")
+        val TTS_RATE = floatPreferencesKey("tts_speech_rate")
+        val DUCKING_MODE = stringPreferencesKey("ducking_mode")
+        val ROAD_ALERTS = booleanPreferencesKey("road_alerts_enabled")
         val TRAFFIC_OVERLAY = booleanPreferencesKey("traffic_overlay_enabled")
         val SMART_MOOD = booleanPreferencesKey("smart_mood_enabled")
         val SPEED_ADAPTIVE_VOL = booleanPreferencesKey("speed_adaptive_vol_enabled")
@@ -70,6 +74,9 @@ class UserPreferencesRepository @Inject constructor(
             hydrationMins = p[Keys.HYDRATION_MINS] ?: 90,
             musicBalancePct = p[Keys.MUSIC_BALANCE] ?: 25,
             ttsBalancePct = p[Keys.TTS_BALANCE] ?: 100,
+            ttsSpeechRate = p[Keys.TTS_RATE] ?: 1.0f,
+            duckingMode = runCatching { DuckingMode.valueOf(p[Keys.DUCKING_MODE] ?: "") }.getOrDefault(DuckingMode.DUCK_SOFT),
+            roadAlertsEnabled = p[Keys.ROAD_ALERTS] ?: true,
             trafficOverlayEnabled = p[Keys.TRAFFIC_OVERLAY] ?: false,
             smartMoodEnabled = p[Keys.SMART_MOOD] ?: false,
             speedAdaptiveVolEnabled = p[Keys.SPEED_ADAPTIVE_VOL] ?: false,
@@ -92,6 +99,11 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setObdSync(value: Boolean) = context.redLineDataStore.edit { it[Keys.OBD_SYNC] = value }
     suspend fun setThermalChime(value: ThermalChimeMode) = context.redLineDataStore.edit { it[Keys.THERMAL_CHIME] = value.name }
     suspend fun setHydrationMins(value: Int) = context.redLineDataStore.edit { it[Keys.HYDRATION_MINS] = value }
+    suspend fun setMusicBalancePct(value: Int) = context.redLineDataStore.edit { it[Keys.MUSIC_BALANCE] = value.coerceIn(10, 100) }
+    suspend fun setTtsBalancePct(value: Int) = context.redLineDataStore.edit { it[Keys.TTS_BALANCE] = value.coerceIn(20, 100) }
+    suspend fun setTtsSpeechRate(value: Float) = context.redLineDataStore.edit { it[Keys.TTS_RATE] = value.coerceIn(0.75f, 1.4f) }
+    suspend fun setDuckingMode(value: DuckingMode) = context.redLineDataStore.edit { it[Keys.DUCKING_MODE] = value.name }
+    suspend fun setRoadAlertsEnabled(value: Boolean) = context.redLineDataStore.edit { it[Keys.ROAD_ALERTS] = value }
     suspend fun setTrafficOverlay(value: Boolean) = context.redLineDataStore.edit { it[Keys.TRAFFIC_OVERLAY] = value }
     suspend fun setSmartMood(value: Boolean) = context.redLineDataStore.edit { it[Keys.SMART_MOOD] = value }
     suspend fun setSpeedAdaptiveVol(value: Boolean) = context.redLineDataStore.edit { it[Keys.SPEED_ADAPTIVE_VOL] = value }

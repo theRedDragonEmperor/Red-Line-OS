@@ -252,11 +252,13 @@ class CockpitForegroundService : Service() {
         val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
         val tempTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
+        val newPct = if (level >= 0 && scale > 0) (level * 100) / scale else -1
+        val newTemp = if (tempTenths > 0) tempTenths / 10f else -1f
         _telemetry.update { cur ->
-            cur.copy(
-                batteryPct = if (level >= 0 && scale > 0) (level * 100) / scale else cur.batteryPct,
-                deviceTempC = if (tempTenths > 0) tempTenths / 10f else cur.deviceTempC
-            )
+            val pct = if (newPct >= 0) newPct else cur.batteryPct
+            val temp = if (newTemp > 0f) newTemp else cur.deviceTempC
+            if (pct == cur.batteryPct && temp == cur.deviceTempC) cur
+            else cur.copy(batteryPct = pct, deviceTempC = temp)
         }
     }
 
@@ -364,7 +366,8 @@ class CockpitForegroundService : Service() {
             }
         }
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
-            .setMinUpdateIntervalMillis(500L)
+            .setMinUpdateIntervalMillis(800L)
+            .setMinUpdateDistanceMeters(1.5f)
             .build()
         runCatching {
             fusedClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())

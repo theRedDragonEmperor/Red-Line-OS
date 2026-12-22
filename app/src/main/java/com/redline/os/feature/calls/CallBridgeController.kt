@@ -1,12 +1,14 @@
 package com.redline.os.feature.calls
 
 import android.Manifest
+import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Person
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import android.telecom.TelecomManager
 import android.util.Log
@@ -25,16 +27,18 @@ data class IncomingCallState(
     val sourceApp: String,
     val isOngoing: Boolean = false,
     val isSimulated: Boolean = false,
+    val isSimCall: Boolean = false,
     val answerIntent: PendingIntent? = null,
     val declineIntent: PendingIntent? = null
 )
 
 /**
  * Unified Call Bridge for SIM/PSTN & VoIP (WhatsApp / Telegram / Dialer) calls:
- * - Parses CATEGORY_CALL / CallStyle notifications from RedLineNotificationListener
- *   to extract Caller Name + real Pick Up / Decline PendingIntent actions.
- * - Falls back to TelecomManager.acceptRingingCall() / endCall() when ANSWER_PHONE_CALLS is granted.
- * - Includes a simulated Test Call trigger for instant UI/SFX verification.
+ * - Reads Android 12+ Notification.CallStyle extras FIRST (EXTRA_ANSWER_INTENT,
+ *   EXTRA_DECLINE_INTENT, EXTRA_HANG_UP_INTENT) where Google/Nothing Dialer & WhatsApp
+ *   store their real call action PendingIntents, then scans notification.actions as fallback.
+ * - Sends PendingIntents with Android 14+ BAL-allowed ActivityOptions so clicks aren't dropped.
+ * - Always falls back to TelecomManager.acceptRingingCall() / endCall() for SIM calls.
  */
 @Singleton
 class CallBridgeController @Inject constructor(
@@ -54,34 +58,63 @@ class CallBridgeController @Inject constructor(
             template.contains("CallStyle", ignoreCase = true)
         if (!isCall) return
 
-        val actions = notif.actions.orEmpty()
-        var answerIntent: PendingIntent? = null
-        var declineIntent: PendingIntent? = null
+        // 1) Primary source on Android 12+ (API 31+): Notification.CallStyle extras!
+        var answerIntent: PendingIntent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            extractPendingIntent(extras, Notification.EXTRA_ANSWER_INTENT)
+        } else null
+        var declineIntent: PendingIntent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            extractPendingIntent(extras, Notification.EXTRA_DECLINE_INTENT)
+                ?: extractPendingIntent(extras, Notification.EXTRA_HANG_UP_INTENT)
+        } else null
 
+        // 2) Secondary fallback: scan notification.actions labels (legacy / localized / VoIP)
+        val actions = notif.actions.orEmpty()
         for (action in actions) {
             val label = action.title?.toString()?.lowercase().orEmpty()
+            val intent = action.actionIntent ?: continue
             when {
                 answerIntent == null && (
                     label.contains("answer") ||
                         label.contains("accept") ||
-                        label.contains("pick")
-                    ) -> answerIntent = action.actionIntent
+                        label.contains("pick") ||
+                        label.contains("receive") ||
+                        label.contains("join") ||
+                        label.contains("talk")
+                    ) -> answerIntent = intent
 
                 declineIntent == null && (
                     label.contains("decline") ||
                         label.contains("reject") ||
                         label.contains("hang") ||
                         label.contains("end") ||
-                        label.contains("dismiss")
-                    ) -> declineIntent = action.actionIntent
+                        label.contains("dismiss") ||
+                        label.contains("cancel") ||
+                        label.contains("cut") ||
+                        label.contains("drop")
+                    ) -> declineIntent = intent
             }
         }
 
-        // Ignore pure missed-call summaries that have neither answer nor decline actions
+        // 3) Last-resort positional fallback when dialer sends 2 unnamed/icon-only actions
+        if (answerIntent == null && declineIntent == null && actions.size == 2) {
+            declineIntent = actions[0].actionIntent
+            answerIntent = actions[1].actionIntent
+        }
+
+        val callType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            extras.getInt(Notification.EXTRA_CALL_TYPE, -1)
+        } else -1
+
+        val isOngoing = when {
+            callType == 2 -> true  // CallStyle.CALL_TYPE_ONGOING
+            callType == 1 -> false // CallStyle.CALL_TYPE_INCOMING
+            answerIntent == null && declineIntent != null -> true
+            else -> ((notif.flags and Notification.FLAG_ONGOING_EVENT) != 0 && answerIntent == null)
+        }
+
         val hasCallAction = answerIntent != null || declineIntent != null
-        val isOngoing = (answerIntent == null && declineIntent != null) ||
-            ((notif.flags and Notification.FLAG_ONGOING_EVENT) != 0 && answerIntent == null)
-        if (!hasCallAction && !isOngoing) return
+        val isSimCall = isPhonePackage(sbn.packageName)
+        if (!hasCallAction && !isOngoing && !isSimCall) return
 
         val personName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             @Suppress("DEPRECATION")
@@ -96,12 +129,19 @@ class CallBridgeController @Inject constructor(
         val previous = _incomingCall.value
         val isNewRinging = !isOngoing && previous?.key != sbn.key
 
+        Log.d(
+            TAG,
+            "Call posted pkg=${sbn.packageName} caller=$callerName ongoing=$isOngoing " +
+                "hasAns=${answerIntent != null} hasDec=${declineIntent != null} sim=$isSimCall"
+        )
+
         _incomingCall.value = IncomingCallState(
             key = sbn.key,
             callerName = callerName,
             sourceApp = sourceApp,
             isOngoing = isOngoing,
             isSimulated = false,
+            isSimCall = isSimCall,
             answerIntent = answerIntent,
             declineIntent = declineIntent
         )
@@ -115,6 +155,7 @@ class CallBridgeController @Inject constructor(
         sbn ?: return
         val current = _incomingCall.value ?: return
         if (!current.isSimulated && current.key == sbn.key) {
+            Log.d(TAG, "Call removed key=${sbn.key}")
             _incomingCall.value = null
         }
     }
@@ -127,15 +168,14 @@ class CallBridgeController @Inject constructor(
             return
         }
 
-        val intentSent = runCatching {
-            current.answerIntent?.send()
-            current.answerIntent != null
-        }.getOrDefault(false)
+        // For SIM calls, try TelecomManager directly if PendingIntent fails or is missing
+        val intentOk = sendPendingIntentSafely(current.answerIntent, "answer")
+        val telecomOk = if (!intentOk || current.isSimCall) tryAcceptViaTelecom() else false
+        Log.d(TAG, "answerCall intentOk=$intentOk telecomOk=$telecomOk")
 
-        if (!intentSent) {
-            tryAcceptViaTelecom()
+        if (intentOk || telecomOk) {
+            _incomingCall.value = current.copy(isOngoing = true)
         }
-        _incomingCall.value = current.copy(isOngoing = true)
     }
 
     fun declineOrEndCall() {
@@ -146,14 +186,10 @@ class CallBridgeController @Inject constructor(
             return
         }
 
-        val intentSent = runCatching {
-            current.declineIntent?.send()
-            current.declineIntent != null
-        }.getOrDefault(false)
+        val intentOk = sendPendingIntentSafely(current.declineIntent, "decline")
+        val telecomOk = if (!intentOk || current.isSimCall) tryEndViaTelecom() else false
+        Log.d(TAG, "declineOrEndCall intentOk=$intentOk telecomOk=$telecomOk")
 
-        if (!intentSent) {
-            tryEndViaTelecom()
-        }
         _incomingCall.value = null
     }
 
@@ -168,41 +204,83 @@ class CallBridgeController @Inject constructor(
         ttsEngine.playIncomingCallChime()
     }
 
-    @Suppress("DEPRECATION")
-    private fun tryAcceptViaTelecom() {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
-            return
-        }
-        try {
-            val tm = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
-            tm?.acceptRingingCall()
-        } catch (se: SecurityException) {
-            Log.w(TAG, "acceptRingingCall denied: ${se.message}")
+    private fun sendPendingIntentSafely(pi: PendingIntent?, label: String): Boolean {
+        if (pi == null) return false
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val opts = ActivityOptions.makeBasic().apply {
+                    pendingIntentBackgroundActivityStartMode =
+                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                }
+                pi.send(context, 0, null, null, null, null, opts.toBundle())
+            } else {
+                pi.send()
+            }
+            true
         } catch (t: Throwable) {
-            Log.w(TAG, "acceptRingingCall failed: ${t.message}")
+            Log.w(TAG, "$label PendingIntent send with BAL opts failed: ${t.message}, retrying plain send")
+            runCatching { pi.send(); true }.getOrElse {
+                Log.w(TAG, "$label plain PendingIntent send failed: ${it.message}")
+                false
+            }
         }
     }
 
     @Suppress("DEPRECATION")
-    private fun tryEndViaTelecom() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
-            return
+    private fun extractPendingIntent(extras: Bundle, key: String): PendingIntent? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { extras.getParcelable(key, PendingIntent::class.java) }.getOrNull()
+        } else {
+            runCatching { extras.getParcelable(key) as? PendingIntent }.getOrNull()
         }
-        try {
+
+    @Suppress("DEPRECATION")
+    private fun tryAcceptViaTelecom(): Boolean {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "ANSWER_PHONE_CALLS not granted")
+            return false
+        }
+        return try {
             val tm = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
-            tm?.endCall()
+            tm?.acceptRingingCall()
+            tm != null
+        } catch (se: SecurityException) {
+            Log.w(TAG, "acceptRingingCall denied: ${se.message}")
+            false
+        } catch (t: Throwable) {
+            Log.w(TAG, "acceptRingingCall failed: ${t.message}")
+            false
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun tryEndViaTelecom(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "ANSWER_PHONE_CALLS not granted")
+            return false
+        }
+        return try {
+            val tm = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+            tm?.endCall() ?: false
         } catch (se: SecurityException) {
             Log.w(TAG, "endCall denied: ${se.message}")
+            false
         } catch (t: Throwable) {
             Log.w(TAG, "endCall failed: ${t.message}")
+            false
         }
+    }
+
+    private fun isPhonePackage(pkg: String): Boolean {
+        val low = pkg.lowercase()
+        return low.contains("dialer") || low.contains("telecom") || low.contains("incallui") || low.contains("phone")
     }
 
     private fun resolveAppLabel(pkg: String): String = when {
-        pkg.contains("whatsapp") -> "WhatsApp"
-        pkg.contains("telegram") -> "Telegram"
-        pkg.contains("dialer") || pkg.contains("telecom") || pkg.contains("phone") -> "Phone"
+        pkg.contains("whatsapp", ignoreCase = true) -> "WhatsApp"
+        pkg.contains("telegram", ignoreCase = true) -> "Telegram"
+        isPhonePackage(pkg) -> "Phone"
         else -> runCatching {
             val pm = context.packageManager
             val info = pm.getApplicationInfo(pkg, 0)

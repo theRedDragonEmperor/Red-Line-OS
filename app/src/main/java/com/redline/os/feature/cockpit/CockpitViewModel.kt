@@ -1,5 +1,6 @@
 package com.redline.os.feature.cockpit
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.redline.os.core.audio.AudioFocusManager
@@ -21,6 +22,7 @@ import com.redline.os.core.model.AlertSeverity
 import com.redline.os.core.model.BrandAccent
 import com.redline.os.core.model.CockpitAlert
 import com.redline.os.core.model.CockpitTelemetryState
+import com.redline.os.core.model.DuckingMode
 import com.redline.os.core.model.MapOrientationMode
 import com.redline.os.core.model.MapStyleOption
 import com.redline.os.core.model.MediaUiState
@@ -29,6 +31,9 @@ import com.redline.os.core.model.ThermalChimeMode
 import com.redline.os.core.model.UserPrefs
 import com.redline.os.feature.calls.CallBridgeController
 import com.redline.os.feature.calls.IncomingCallState
+import com.redline.os.feature.calls.NotificationTickerController
+import com.redline.os.feature.calls.PhoneNotificationToast
+import com.redline.os.feature.garage.RideSummaryCardExporter
 import com.redline.os.feature.media.LyricsRepository
 import com.redline.os.feature.media.LyricsResult
 import com.redline.os.feature.media.MediaBridgeController
@@ -37,12 +42,19 @@ import com.redline.os.feature.navigation.GeocodingRepository
 import com.redline.os.feature.navigation.OpenMeteoWeatherRepository
 import com.redline.os.feature.navigation.OsrmRoutingRepository
 import com.redline.os.feature.navigation.PlaceSuggestion
+import com.redline.os.feature.navigation.RoadAlertKind
+import com.redline.os.feature.navigation.RoadAlertNode
+import com.redline.os.feature.navigation.RoadAlertRepository
 import com.redline.os.feature.navigation.RouteProfile
 import com.redline.os.feature.navigation.RouteResult
+import com.redline.os.feature.navigation.RouteWeatherAlert
 import com.redline.os.feature.navigation.findNearestRouteIndex
 import com.redline.os.feature.telemetry.ImuTelemetryEngine
 import com.redline.os.feature.telemetry.ObdElm327Manager
 import com.redline.os.feature.telemetry.ObdSnapshot
+import com.redline.os.feature.update.AppUpdateInfo
+import com.redline.os.feature.update.AppUpdateManager
+import com.redline.os.feature.update.UpdateUiState
 import com.redline.os.feature.watch.WatchCompanionBridge
 import com.redline.os.feature.watch.WatchSosCommand
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -68,15 +80,18 @@ class CockpitViewModel @Inject constructor(
     private val repo: RedLineRepository,
     val mediaBridge: MediaBridgeController,
     private val callBridge: CallBridgeController,
+    private val notifTicker: NotificationTickerController,
     private val lyricsRepo: LyricsRepository,
     private val audioFocusManager: AudioFocusManager,
     private val osrmRepo: OsrmRoutingRepository,
     private val geocodingRepo: GeocodingRepository,
     private val weatherRepo: OpenMeteoWeatherRepository,
+    private val roadAlertRepo: RoadAlertRepository,
     private val ttsEngine: TtsEngine,
     private val imuEngine: ImuTelemetryEngine,
     private val obdManager: ObdElm327Manager,
-    private val watchBridge: WatchCompanionBridge
+    private val watchBridge: WatchCompanionBridge,
+    private val updateManager: AppUpdateManager
 ) : ViewModel() {
 
     val prefs: StateFlow<UserPrefs> = prefsRepo.prefs.stateIn(
@@ -85,6 +100,8 @@ class CockpitViewModel @Inject constructor(
 
     val mediaState: StateFlow<MediaUiState> = mediaBridge.mediaState
     val incomingCall: StateFlow<IncomingCallState?> = callBridge.incomingCall
+    val activeNotification: StateFlow<PhoneNotificationToast?> = notifTicker.activeNotification
+    val updateState: StateFlow<UpdateUiState> = updateManager.state
     val obdState: StateFlow<ObdSnapshot> = obdManager.state
 
     val bikes: StateFlow<List<BikeProfileEntity>> = repo.bikes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -167,6 +184,12 @@ class CockpitViewModel @Inject constructor(
     val lyricsState: StateFlow<LyricsResult> = _lyricsState.asStateFlow()
     private var lyricsFetchJob: Job? = null
 
+    private val _routeWeatherAlert = MutableStateFlow<RouteWeatherAlert?>(null)
+    val routeWeatherAlert: StateFlow<RouteWeatherAlert?> = _routeWeatherAlert.asStateFlow()
+
+    private val _roadAlertNodes = MutableStateFlow<List<RoadAlertNode>>(emptyList())
+    val roadAlertNodes: StateFlow<List<RoadAlertNode>> = _roadAlertNodes.asStateFlow()
+
     private var selectedDestinationPoint: GeoPoint? = null
     private var searchDebounceJob: Job? = null
     private var alertDismissJob: Job? = null
@@ -177,6 +200,7 @@ class CockpitViewModel @Inject constructor(
     private var spoke350mForStep = -1
     private var spoke100mForStep = -1
     private var lastMoodHighway = false
+    private var lastWatchHudKey = ""
     private var sessionStartMs = System.currentTimeMillis()
     private var maxSpeedDuringRide = 0f
     private var rideStartCoveredKm = 0.0
@@ -208,22 +232,71 @@ class CockpitViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            var lastIntLean = Int.MIN_VALUE
             imuEngine.imu.collect { snap ->
-                _telemetry.update { it.copy(leanDeg = snap.leanDeg) }
+                val intLean = snap.leanDeg.toInt()
+                if (intLean != lastIntLean) {
+                    lastIntLean = intLean
+                    _telemetry.update { it.copy(leanDeg = snap.leanDeg) }
+                }
+            }
+        }
+        // Keep voice volume, speech rate & helmet ducking synced ONLY when prefs actually change (not every 1Hz GPS tick)
+        viewModelScope.launch {
+            prefs.collect { p ->
+                audioFocusManager.configureDucking(p.duckingMode, p.musicBalancePct)
+                ttsEngine.configureVoice(p.ttsBalancePct, p.ttsSpeechRate)
             }
         }
         viewModelScope.launch {
+            var tickCount = 0
             while (true) {
                 delay(1000L)
-                mediaBridge.refreshPositionTick()
-                val elapsedMins = (System.currentTimeMillis() - sessionStartMs) / 60_000L
-                val limit = prefs.value.hydrationMins.toLong().coerceAtLeast(15L)
-                if (elapsedMins >= limit && !_hydrationDue.value) {
-                    _hydrationDue.value = true
+                // Only tick media progress while a track is actively playing (saves CPU & battery)
+                if (mediaState.value.isPlaying) {
+                    mediaBridge.refreshPositionTick()
+                }
+                tickCount++
+                if (tickCount % 15 == 0 && !_hydrationDue.value) {
+                    val elapsedMins = (System.currentTimeMillis() - sessionStartMs) / 60_000L
+                    val limit = prefs.value.hydrationMins.toLong().coerceAtLeast(15L)
+                    if (elapsedMins >= limit) {
+                        _hydrationDue.value = true
+                    }
                 }
             }
         }
         refreshWeather()
+        // Silently check GitHub Releases for a newer APK shortly after boot settles
+        viewModelScope.launch {
+            delay(3200L)
+            updateManager.checkForUpdates(silent = true)
+        }
+    }
+
+    fun checkForUpdatesManual() {
+        viewModelScope.launch {
+            updateManager.checkForUpdates(silent = false)
+            when (val s = updateManager.state.value) {
+                is UpdateUiState.UpToDate -> showAlert("UP TO DATE", "Running latest GitHub build", AlertSeverity.SUCCESS)
+                is UpdateUiState.Error -> showAlert("UPDATE CHECK", s.message, AlertSeverity.WARNING)
+                else -> Unit
+            }
+        }
+    }
+
+    fun startUpdateDownload(info: AppUpdateInfo) {
+        viewModelScope.launch {
+            updateManager.downloadAndInstall(info)
+        }
+    }
+
+    fun installDownloadedUpdate(apkFile: java.io.File) {
+        updateManager.installApk(apkFile)
+    }
+
+    fun dismissUpdatePopup() {
+        updateManager.dismiss()
     }
 
     fun dismissHydrationReminder() {
@@ -307,6 +380,9 @@ class CockpitViewModel @Inject constructor(
     fun answerIncomingCall() = callBridge.answerCall()
     fun declineIncomingCall() = callBridge.declineOrEndCall()
     fun triggerTestCall() = callBridge.triggerTestCall()
+    fun openActiveNotification() = notifTicker.openActive()
+    fun dismissActiveNotification() = notifTicker.dismiss()
+    fun triggerTestNotification() = notifTicker.triggerTestNotification()
 
     fun calibrateLeanZero() {
         imuEngine.calibrateZero()
@@ -369,10 +445,12 @@ class CockpitViewModel @Inject constructor(
         val key = "${m.title.trim().lowercase()}|${m.artist.trim().lowercase()}"
         val current = _lyricsState.value
         if (!force && current.trackKey == key && !current.isLoading && !current.isEmpty) {
-            if (!current.hasTranslations && !current.isTranslating && current.detectedLang != "en") {
+            if ((!current.hasTranslations || !current.hasHinglish) && !current.isTranslating) {
                 lyricsFetchJob = viewModelScope.launch {
                     _lyricsState.value = current.copy(isTranslating = true)
-                    _lyricsState.value = lyricsRepo.translateToEnglish(current)
+                    var updated = if (!current.hasTranslations) lyricsRepo.translateToEnglish(current) else current
+                    if (!updated.hasHinglish) updated = lyricsRepo.translateToHinglish(updated)
+                    _lyricsState.value = updated.copy(isTranslating = false)
                 }
             }
             return
@@ -385,11 +463,14 @@ class CockpitViewModel @Inject constructor(
                 _lyricsState.value = fetched
                 return@launch
             }
-            // Show original synced lyrics immediately, then seamlessly attach English translations
-            val needsTranslation = !fetched.hasTranslations && fetched.detectedLang != "en"
-            _lyricsState.value = fetched.copy(isTranslating = needsTranslation)
-            if (needsTranslation) {
-                _lyricsState.value = lyricsRepo.translateToEnglish(fetched)
+            // Show original synced lyrics immediately, then seamlessly attach English + Hinglish translations
+            val needsWork = !fetched.hasTranslations || !fetched.hasHinglish
+            _lyricsState.value = fetched.copy(isTranslating = needsWork)
+            if (needsWork) {
+                val withEn = if (!fetched.hasTranslations) lyricsRepo.translateToEnglish(fetched) else fetched
+                _lyricsState.value = withEn.copy(isTranslating = !withEn.hasHinglish)
+                val withHinglish = if (!withEn.hasHinglish) lyricsRepo.translateToHinglish(withEn) else withEn
+                _lyricsState.value = withHinglish.copy(isTranslating = false)
             }
         }
     }
@@ -424,6 +505,31 @@ class CockpitViewModel @Inject constructor(
                 showAlert("GPX EXPORTED", file.name, AlertSeverity.SUCCESS)
             } else {
                 showAlert("NO GPS TRACK", "Need at least 2 TrackPoints to export GPX", AlertSeverity.WARNING)
+            }
+        }
+    }
+
+    fun shareRideCard(context: Context, ride: RideEntity) {
+        viewModelScope.launch {
+            val points = repo.getTrackPoints(ride.id)
+            val activeBike = bikes.value.firstOrNull { it.id == prefs.value.activeBikeId } ?: bikes.value.firstOrNull()
+            val bikeLabel = activeBike?.let { "${it.name} • ${it.plate}" } ?: "RedLine OS"
+            val maxLean = points.maxOfOrNull { kotlin.math.abs(it.leanDeg) } ?: 0f
+            val ok = RideSummaryCardExporter.shareRideCard(
+                context = context,
+                summary = com.redline.os.feature.garage.RideShareSummary(
+                    title = ride.title,
+                    bikeName = bikeLabel,
+                    distanceKm = ride.distanceMeters / 1000.0,
+                    maxSpeedKmh = ride.maxSpeedKmh,
+                    maxLeanDeg = maxLean,
+                    accentHex = prefs.value.brandAccent.hex
+                )
+            )
+            if (ok) {
+                showAlert("RIDE CARD READY", "Share to WhatsApp / Instagram", AlertSeverity.SUCCESS)
+            } else {
+                showAlert("SHARE FAILED", "Could not render ride summary card", AlertSeverity.DANGER)
             }
         }
     }
@@ -475,6 +581,24 @@ class CockpitViewModel @Inject constructor(
         // Speed-adaptive media volume (>80 boost, <5 traffic-stop -30% dip)
         audioFocusManager.applySpeedAdaptiveVolume(p.speedAdaptiveVolEnabled, state.speedKmh)
 
+        // Offline OSM Speed Camera & Toll Plaza proximity warnings
+        if (p.roadAlertsEnabled && state.gpsLocked) {
+            val nodes = _roadAlertNodes.value
+            val hit = roadAlertRepo.checkProximity(state.latitude, state.longitude, nodes)
+            if (hit != null) {
+                val distRounded = ((hit.distanceMeters / 10.0).toInt() * 10).coerceAtLeast(20)
+                val isCam = hit.node.kind == RoadAlertKind.SPEED_CAMERA
+                val title = if (isCam) "SPEED CAMERA" else "TOLL PLAZA"
+                val msg = "${hit.node.name} in ~${distRounded}m"
+                showAlert(title, msg, if (isCam) AlertSeverity.DANGER else AlertSeverity.WARNING)
+                ttsEngine.speakTurn(
+                    if (isCam) "Speed camera in $distRounded meters" else "Toll plaza ahead in $distRounded meters",
+                    p.navVoiceMuted,
+                    urgent = hit.isUrgent
+                )
+            }
+        }
+
         // Smart Mood transition (>70 km/h Highway cue)
         if (p.smartMoodEnabled) {
             val isHighway = state.speedKmh > 70f
@@ -488,8 +612,15 @@ class CockpitViewModel @Inject constructor(
             }
         }
 
-        // Sync live telemetry to Watch BLE GATT / WearOS bridge
-        watchBridge.sendHudUpdate(state.speedKmh.toInt(), _telemetry.value.nextTurnText, isOver && p.watchOverspeedVibe)
+        // Sync live telemetry to Watch BLE GATT / WearOS bridge only when values actually change
+        val hudSpeed = state.speedKmh.toInt()
+        val hudTurn = _telemetry.value.nextTurnText
+        val hudVibe = isOver && p.watchOverspeedVibe
+        val hudKey = "$hudSpeed|$hudTurn|$hudVibe"
+        if (hudKey != lastWatchHudKey) {
+            lastWatchHudKey = hudKey
+            watchBridge.sendHudUpdate(hudSpeed, hudTurn, hudVibe)
+        }
 
         // 10s batched TrackPoint persistence while recording
         val rideId = _activeRideId.value
@@ -702,12 +833,29 @@ class CockpitViewModel @Inject constructor(
         }
         ttsEngine.speakTurn("$announcementPrefix $turnText", prefs.value.navVoiceMuted, urgent = false)
         showAlert("ROUTE ACTIVE", "${String.format(Locale.US, "%.1f km", result.distanceKm)} • ETA $etaStr", AlertSeverity.SUCCESS)
+
+        // Sample live weather hazards along the active route + cache OSM speed cameras & tolls
+        viewModelScope.launch {
+            val wxAlert = weatherRepo.fetchRouteWeatherAlert(result.coordinates)
+            _routeWeatherAlert.value = wxAlert
+            if (wxAlert != null) {
+                ttsEngine.speakTurn("Weather warning: ${wxAlert.detail}", prefs.value.navVoiceMuted, urgent = false)
+            }
+        }
+        viewModelScope.launch {
+            _roadAlertNodes.value = roadAlertRepo.fetchAlertsAlongRoute(result.coordinates)
+        }
+    }
+
+    fun dismissRouteWeatherAlert() {
+        _routeWeatherAlert.value = null
     }
 
     fun endRoute() {
         _activeRoute.value = null
         _routeProgressIndex.value = 0
         _routeError.value = null
+        _routeWeatherAlert.value = null
         _showRouteLauncher.value = false
         _telemetry.update {
             it.copy(
@@ -786,6 +934,35 @@ class CockpitViewModel @Inject constructor(
         prefsRepo.setThermalChime(mode)
         ttsEngine.playThermalChime(mode)
         showAlert("THERMAL CHIME", "Sound set to ${mode.label}", AlertSeverity.WARNING)
+    }
+    fun setDuckingMode(mode: DuckingMode) = viewModelScope.launch {
+        prefsRepo.setDuckingMode(mode)
+        audioFocusManager.configureDucking(mode, prefs.value.musicBalancePct)
+        showAlert("INTERCOM DUCKING", "Mode set to ${mode.label}", AlertSeverity.INFO)
+    }
+    fun setTtsBalancePct(pct: Int) = viewModelScope.launch {
+        val clamped = pct.coerceIn(20, 100)
+        prefsRepo.setTtsBalancePct(clamped)
+        ttsEngine.configureVoice(clamped, prefs.value.ttsSpeechRate)
+    }
+    fun setMusicBalancePct(pct: Int) = viewModelScope.launch {
+        val clamped = pct.coerceIn(10, 90)
+        prefsRepo.setMusicBalancePct(clamped)
+        audioFocusManager.configureDucking(prefs.value.duckingMode, clamped)
+    }
+    fun setTtsSpeechRate(rate: Float) = viewModelScope.launch {
+        val clamped = rate.coerceIn(0.75f, 1.4f)
+        prefsRepo.setTtsSpeechRate(clamped)
+        ttsEngine.configureVoice(prefs.value.ttsBalancePct, clamped)
+        showAlert("VOICE SPEED", String.format(Locale.US, "%.2fx speech rate", clamped), AlertSeverity.INFO)
+    }
+    fun toggleRoadAlerts() = viewModelScope.launch {
+        val next = !prefs.value.roadAlertsEnabled
+        prefsRepo.setRoadAlertsEnabled(next)
+        if (next && _roadAlertNodes.value.isEmpty()) {
+            _roadAlertNodes.value = roadAlertRepo.loadCachedNodes()
+        }
+        showAlert("ROAD ALERTS", if (next) "Cameras & Tolls ON" else "Cameras & Tolls OFF", AlertSeverity.INFO)
     }
     fun resetSettings() = viewModelScope.launch {
         prefsRepo.resetDefaults()

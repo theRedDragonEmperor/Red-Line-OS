@@ -79,6 +79,7 @@ fun GarageScreen(
     onLogFuel: (Float, Float) -> Unit,
     onToggleRideRecording: () -> Unit,
     onExportRideGpx: (RideEntity) -> Unit,
+    onShareRideCard: (RideEntity) -> Unit,
     onSaveIceCard: (IceCardEntity) -> Unit,
     onCalibrateLeanZero: () -> Unit,
     onClose: () -> Unit
@@ -420,13 +421,26 @@ fun GarageScreen(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    Text(
-                                        "Export .GPX",
-                                        color = c.accent,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.clickable { onExportRideGpx(r) }
-                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "Share Card",
+                                            color = c.success,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Black,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(c.success.copy(alpha = 0.14f))
+                                                .clickable { onShareRideCard(r) }
+                                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                                        )
+                                        Text(
+                                            ".GPX",
+                                            color = c.accent,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.clickable { onExportRideGpx(r) }
+                                        )
+                                    }
                                 }
                             }
                         }

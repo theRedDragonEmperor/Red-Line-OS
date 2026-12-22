@@ -29,6 +29,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.redline.os.core.model.AlertSeverity
 import com.redline.os.core.ui.theme.RedLineTheme
@@ -71,9 +72,9 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val prefs by viewModel.prefs.collectAsState()
-            val telemetry by viewModel.telemetry.collectAsState()
-            val obd by viewModel.obdState.collectAsState()
-            val media by viewModel.mediaState.collectAsState()
+            val telemetry by viewModel.telemetry.collectAsStateWithLifecycle()
+            val obd by viewModel.obdState.collectAsStateWithLifecycle()
+            val media by viewModel.mediaState.collectAsStateWithLifecycle()
             val activeTab by viewModel.activeTab.collectAsState()
             val showSettings by viewModel.showSettings.collectAsState()
             val showStylePicker by viewModel.showStylePicker.collectAsState()
@@ -103,8 +104,12 @@ class MainActivity : ComponentActivity() {
             val parkingPin by viewModel.parkingPin.collectAsState()
             val iceCard by viewModel.iceCard.collectAsState()
             val activeRideId by viewModel.activeRideId.collectAsState()
-            val lyrics by viewModel.lyricsState.collectAsState()
-            val incomingCall by viewModel.incomingCall.collectAsState()
+            val lyrics by viewModel.lyricsState.collectAsStateWithLifecycle()
+            val incomingCall by viewModel.incomingCall.collectAsStateWithLifecycle()
+            val activeNotification by viewModel.activeNotification.collectAsStateWithLifecycle()
+            val routeWeatherAlert by viewModel.routeWeatherAlert.collectAsState()
+            val roadAlertNodes by viewModel.roadAlertNodes.collectAsState()
+            val updateState by viewModel.updateState.collectAsState()
 
             var hasLocation by remember { mutableStateOf(checkLocationGranted()) }
             var wizardDismissed by remember { mutableStateOf(hasLocation && viewModel.mediaBridge.hasNotificationAccess()) }
@@ -173,6 +178,10 @@ class MainActivity : ComponentActivity() {
                             parkingPin = parkingPin,
                             lyrics = lyrics,
                             incomingCall = incomingCall,
+                            activeNotification = activeNotification,
+                            routeWeatherAlert = routeWeatherAlert,
+                            roadAlertNodes = roadAlertNodes,
+                            updateState = updateState,
                             iceCard = iceCard,
                             isRideRecording = activeRideId != null,
                             onSelectTab = viewModel::selectTab,
@@ -197,6 +206,8 @@ class MainActivity : ComponentActivity() {
                             onClearParkingPin = viewModel::clearParkingPin,
                             onClearAllPins = viewModel::clearAllPins,
                             onToggleTrafficOverlay = viewModel::toggleTrafficOverlay,
+                            onToggleRoadAlerts = viewModel::toggleRoadAlerts,
+                            onDismissRouteWeather = viewModel::dismissRouteWeatherAlert,
                             onDismissHydration = viewModel::dismissHydrationReminder,
                             onCalibrateLeanZero = viewModel::calibrateLeanZero,
                             onSelectMapStyle = viewModel::setMapStyle,
@@ -214,6 +225,10 @@ class MainActivity : ComponentActivity() {
                             onToggleSmartMood = viewModel::toggleSmartMood,
                             onToggleSpeedAdaptiveVol = viewModel::toggleSpeedAdaptiveVol,
                             onToggleBtAutoResume = viewModel::toggleBtAutoResume,
+                            onSelectDuckingMode = viewModel::setDuckingMode,
+                            onTtsVolumeChange = viewModel::setTtsBalancePct,
+                            onMusicDuckChange = viewModel::setMusicBalancePct,
+                            onTtsSpeechRateChange = viewModel::setTtsSpeechRate,
                             onBrightnessChange = viewModel::setScreenBrightness,
                             onSelectThermalChime = viewModel::setThermalChime,
                             onResetSettings = viewModel::resetSettings,
@@ -221,8 +236,15 @@ class MainActivity : ComponentActivity() {
                             onTestNavChime = viewModel::testNavChime,
                             onTestOverspeedAlert = viewModel::testOverspeedAlert,
                             onTestCall = viewModel::triggerTestCall,
+                            onTestNotification = viewModel::triggerTestNotification,
+                            onOpenNotification = viewModel::openActiveNotification,
+                            onDismissNotification = viewModel::dismissActiveNotification,
                             onAnswerCall = viewModel::answerIncomingCall,
                             onDeclineCall = viewModel::declineIncomingCall,
+                            onCheckUpdates = viewModel::checkForUpdatesManual,
+                            onStartUpdateDownload = viewModel::startUpdateDownload,
+                            onInstallUpdate = viewModel::installDownloadedUpdate,
+                            onDismissUpdate = viewModel::dismissUpdatePopup,
                             onOpenOledHud = viewModel::openOledHud,
                             onCloseOledHud = viewModel::closeOledHud,
                             onTriggerTestSos = { viewModel.triggerCrashSos(4.8f) },
@@ -234,6 +256,7 @@ class MainActivity : ComponentActivity() {
                             onLogFuel = viewModel::logFuel,
                             onToggleRideRecording = viewModel::toggleRideRecording,
                             onExportRideGpx = viewModel::exportRideGpx,
+                            onShareRideCard = { ride -> viewModel.shareRideCard(this@MainActivity, ride) },
                             onSaveIceCard = viewModel::saveIceCard,
                             onMediaPlayPause = viewModel.mediaBridge::playPause,
                             onMediaNext = viewModel.mediaBridge::skipNext,
@@ -296,6 +319,13 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.mediaBridge.startObserving()
+        if (viewModel.mediaBridge.hasNotificationAccess()) {
+            runCatching {
+                android.service.notification.NotificationListenerService.requestRebind(
+                    ComponentName(this, com.redline.os.feature.media.RedLineNotificationListener::class.java)
+                )
+            }
+        }
     }
 
     override fun onDestroy() {

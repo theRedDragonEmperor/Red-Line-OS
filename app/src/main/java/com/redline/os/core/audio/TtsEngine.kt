@@ -42,6 +42,14 @@ class TtsEngine @Inject constructor(
     private var tts: TextToSpeech? = null
     private var ready = false
     private var lastOverspeedChimeMs = 0L
+    private var voiceVolume: Float = 1.0f
+    private var speechRate: Float = 1.0f
+
+    fun configureVoice(ttsBalancePct: Int, speechRate: Float) {
+        this.voiceVolume = (ttsBalancePct / 100f).coerceIn(0.2f, 1.0f)
+        this.speechRate = speechRate.coerceIn(0.75f, 1.4f)
+        tts?.setSpeechRate(this.speechRate)
+    }
 
     fun initialize() {
         if (tts != null) return
@@ -49,6 +57,7 @@ class TtsEngine @Inject constructor(
             ready = status == TextToSpeech.SUCCESS
             if (ready) {
                 tts?.language = Locale("en", "IN")
+                tts?.setSpeechRate(speechRate)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) = Unit
                     override fun onDone(utteranceId: String?) = audioFocusManager.abandonDuckFocus()
@@ -61,13 +70,21 @@ class TtsEngine @Inject constructor(
         }
     }
 
+    private fun speakWithParams(text: String, utteranceId: String) {
+        val params = android.os.Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, voiceVolume)
+        }
+        tts?.setSpeechRate(speechRate)
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
+    }
+
     fun speakTurn(text: String, muted: Boolean, urgent: Boolean = false) {
         if (muted || text.isBlank()) return
         scope.launch {
             val focused = audioFocusManager.requestDuckFocus()
             if (urgent) playMotoGpTripleChirp() else playPitRadioDoubleBeep()
             if (ready) {
-                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "rl_turn_${System.currentTimeMillis()}")
+                speakWithParams(text, "rl_turn_${System.currentTimeMillis()}")
             } else if (focused) {
                 audioFocusManager.abandonDuckFocus()
             }
@@ -79,7 +96,7 @@ class TtsEngine @Inject constructor(
             val focused = audioFocusManager.requestDuckFocus()
             playPitRadioDoubleBeep()
             if (ready) {
-                tts?.speak("In 200 meters, turn right", TextToSpeech.QUEUE_FLUSH, null, "rl_preview_${System.currentTimeMillis()}")
+                speakWithParams("In 200 meters, turn right", "rl_preview_${System.currentTimeMillis()}")
             } else if (focused) {
                 audioFocusManager.abandonDuckFocus()
             }

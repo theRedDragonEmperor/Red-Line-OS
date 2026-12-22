@@ -102,6 +102,10 @@ class RedLineRepository @Inject constructor(
         file
     }
 
+    suspend fun getTrackPoints(rideId: Long): List<TrackPointEntity> = withContext(Dispatchers.IO) {
+        rideDao.getTrackPointsForRide(rideId)
+    }
+
     suspend fun logFuel(odometerKm: Double, liters: Float, totalCost: Float, prevOdoKm: Double) =
         withContext(Dispatchers.IO) {
             val delta = (odometerKm - prevOdoKm).takeIf { it > 0.5 }

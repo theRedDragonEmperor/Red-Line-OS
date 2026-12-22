@@ -108,8 +108,11 @@ class MediaBridgeController @Inject constructor(
         val c = activeController ?: return
         val ps = c.playbackState ?: return
         if (ps.state != PlaybackState.STATE_PLAYING) return
-        val dur = _mediaState.value.durationMs
-        _mediaState.update { it.copy(positionMs = estimatePositionMs(ps, dur)) }
+        val cur = _mediaState.value
+        val nextPos = estimatePositionMs(ps, cur.durationMs)
+        if (kotlin.math.abs(nextPos - cur.positionMs) >= 400L) {
+            _mediaState.update { it.copy(positionMs = nextPos) }
+        }
     }
 
     private fun pushState() {
