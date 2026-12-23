@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
+import com.redline.os.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +22,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.time.Instant
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -113,8 +115,35 @@ class AppUpdateManager @Inject constructor(
                 downloadUrl = apkUrl,
                 sizeBytes = apkSize
             )
+
+            // Accurate up-to-date check against the ACTUALLY installed APK (works for local, USB, GitHub & in-app installs!)
+            val localSha = BuildConfig.BUILD_GIT_SHA.trim()
+            val remoteSha = extractCommitSha(title, bodyNotes)
+            val isSameCommit = localSha.length >= 7 && remoteSha.length >= 7 && (
+                localSha.startsWith(remoteSha, ignoreCase = true) ||
+                    remoteSha.startsWith(localSha, ignoreCase = true)
+                )
+
+            val remoteAssetMs = parseIsoUtcMillis(assetUpdatedAt)
+            val remoteCommitMs = extractCommitTimeMs(bodyNotes)
+            val localCommitMs = BuildConfig.BUILD_COMMIT_TIME_MS
+            val isInstalledNewerOrSame = when {
+                remoteCommitMs > 0L && localCommitMs > 0L -> remoteCommitMs <= localCommitMs
+                remoteAssetMs > 0L && localCommitMs > 0L -> remoteAssetMs <= localCommitMs
+                else -> false
+            }
+
             val lastInstalled = prefs.getString(KEY_LAST_INSTALLED_FP, "").orEmpty()
-            if (fingerprint == lastInstalled) {
+            val isAlreadyUpToDate = isSameCommit || isInstalledNewerOrSame || fingerprint == lastInstalled
+
+            if (isAlreadyUpToDate) {
+                if (lastInstalled != fingerprint) {
+                    prefs.edit()
+                        .putString(KEY_LAST_INSTALLED_FP, fingerprint)
+                        .remove(KEY_PENDING_FP)
+                        .remove(KEY_PENDING_UPDATE_TIME)
+                        .apply()
+                }
                 _state.value = if (silent) UpdateUiState.Idle else UpdateUiState.UpToDate(title)
             } else {
                 _state.value = UpdateUiState.Available(info)
@@ -351,6 +380,23 @@ class AppUpdateManager @Inject constructor(
         }.toSet()
     }
 
+    private fun extractCommitSha(title: String, body: String): String {
+        val full = FULL_SHA_REGEX.find(title)?.groupValues?.get(1)
+            ?: FULL_SHA_REGEX.find(body)?.groupValues?.get(1)
+        if (!full.isNullOrBlank()) return full
+        return PARENS_SHORT_SHA_REGEX.find(title)?.groupValues?.get(1).orEmpty()
+    }
+
+    private fun extractCommitTimeMs(body: String): Long {
+        val sec = COMMIT_TS_REGEX.find(body)?.groupValues?.get(1)?.toLongOrNull() ?: return 0L
+        return sec * 1000L
+    }
+
+    private fun parseIsoUtcMillis(iso: String): Long {
+        if (iso.isBlank()) return 0L
+        return runCatching { Instant.parse(iso.trim()).toEpochMilli() }.getOrDefault(0L)
+    }
+
     companion object {
         private const val TAG = "RedLineUpdate"
         private const val ROLLING_TAG_API =
@@ -360,5 +406,8 @@ class AppUpdateManager @Inject constructor(
         private const val KEY_LAST_INSTALLED_FP = "last_installed_fingerprint"
         private const val KEY_PENDING_FP = "pending_install_fingerprint"
         private const val KEY_PENDING_UPDATE_TIME = "pending_install_update_time"
+        private val FULL_SHA_REGEX = Regex("""\b([0-9a-fA-F]{40})\b""")
+        private val PARENS_SHORT_SHA_REGEX = Regex("""\(([0-9a-fA-F]{7,39})\)""")
+        private val COMMIT_TS_REGEX = Regex("""commit_ts:(\d{9,12})""")
     }
 }

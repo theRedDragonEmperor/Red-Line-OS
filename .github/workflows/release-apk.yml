@@ -60,6 +60,10 @@ jobs:
       - name: Rename APK for release
         run: cp app/build/outputs/apk/debug/app-debug.apk RedLineOS-debug.apk
 
+      - name: Read commit timestamp
+        id: meta
+        run: echo "commit_ts=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+
       - name: Publish / Update Rolling Latest GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -68,6 +72,7 @@ jobs:
           body: |
             Automated build from commit `${{ github.sha }}` on `main`.
             Download **`RedLineOS-debug.apk`** below to install on your Android device.
+            <!-- commit_ts:${{ steps.meta.outputs.commit_ts }} -->
           prerelease: true
           make_latest: "true"
           files: RedLineOS-debug.apk

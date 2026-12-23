@@ -32,6 +32,22 @@ android {
         buildConfigField("String", "GEOAPIFY_API_KEY", "\"${localKey("GEOAPIFY_API_KEY")}\"")
         buildConfigField("String", "TOMTOM_API_KEY", "\"${localKey("TOMTOM_API_KEY")}\"")
         buildConfigField("String", "MAPTILER_API_KEY", "\"${localKey("MAPTILER_API_KEY")}\"")
+
+        // Bake deterministic Git commit identity into BuildConfig for accurate update checks
+        val envSha = System.getenv("BUILD_GIT_SHA") ?: System.getenv("GITHUB_SHA")
+        val gitSha = envSha?.trim()?.takeIf { it.matches(Regex("[0-9a-fA-F]{7,40}")) }
+            ?: providers.exec {
+                commandLine("git", "rev-parse", "HEAD")
+                isIgnoreExitValue = true
+            }.standardOutput.asText.map { it.trim() }.orNull
+                ?.takeIf { it.matches(Regex("[0-9a-fA-F]{7,40}")) }
+            ?: ""
+        val gitCommitTimeMs = providers.exec {
+            commandLine("git", "log", "-1", "--format=%ct")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.map { it.trim().toLongOrNull()?.times(1000L) ?: 0L }.orNull ?: 0L
+        buildConfigField("String", "BUILD_GIT_SHA", "\"$gitSha\"")
+        buildConfigField("long", "BUILD_COMMIT_TIME_MS", "${gitCommitTimeMs}L")
     }
 
     buildTypes {
