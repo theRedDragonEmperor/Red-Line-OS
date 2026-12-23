@@ -255,10 +255,10 @@ class TtsEngine @Inject constructor(
         lastOverspeedChimeMs = 0L
     }
 
-    /** Crisp F1-style shift-light triple pip (4.5s cooldown unless forced). */
+    /** Crisp F1-style shift-light triple pip (5.0s cooldown unless forced). */
     fun playOverspeedShiftChime(force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (!force && now - lastOverspeedChimeMs < 4_500L) return
+        if (!force && now - lastOverspeedChimeMs < 5_000L) return
         lastOverspeedChimeMs = now
         scope.launch {
             playRichSequence(

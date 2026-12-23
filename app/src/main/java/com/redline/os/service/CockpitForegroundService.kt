@@ -117,23 +117,30 @@ class CockpitForegroundService : Service() {
         override fun onLocationResult(result: LocationResult) {
             val loc = result.lastLocation ?: return
             val prev = lastLocation
-            val addedKm = if (prev != null && loc.speed > 0.8f) {
-                prev.distanceTo(loc).toDouble() / 1000.0
+            // Reject wildly inaccurate cell-tower / multipath jumps once we already have a crisp fix
+            if (prev != null && prev.accuracy in 1f..35f && loc.hasAccuracy() && loc.accuracy > 65f) {
+                return
+            }
+            val distM = if (prev != null) prev.distanceTo(loc) else 0f
+            val speedMs = if (loc.hasSpeed() && loc.speed >= 0.55f) loc.speed else 0f
+            val accurateForOdo = !loc.hasAccuracy() || loc.accuracy <= 35f
+            val addedKm = if (prev != null && accurateForOdo && speedMs > 0.6f && distM in 2.5f..250f) {
+                distM.toDouble() / 1000.0
             } else 0.0
             val heading = when {
-                loc.hasBearing() && loc.speed > 0.6f -> loc.bearing
-                prev != null && prev.distanceTo(loc) > 2f -> prev.bearingTo(loc)
+                loc.hasBearing() && speedMs > 0.8f -> loc.bearing
+                prev != null && accurateForOdo && distM > 4f -> prev.bearingTo(loc)
                 else -> _telemetry.value.bearingDeg
             }
             lastLocation = loc
-            val speedKmh = (loc.speed * 3.6f).coerceAtLeast(0f)
+            val speedKmh = (speedMs * 3.6f).coerceAtLeast(0f)
             _telemetry.update { state ->
                 state.copy(
                     speedKmh = speedKmh,
                     bearingDeg = heading,
-                    altitudeM = loc.altitude.toInt(),
+                    altitudeM = if (loc.hasAltitude()) loc.altitude.toInt() else state.altitudeM,
                     coveredKm = state.coveredKm + addedKm,
-                    gpsLocked = true,
+                    gpsLocked = !loc.hasAccuracy() || loc.accuracy <= 80f,
                     latitude = loc.latitude,
                     longitude = loc.longitude
                 )
@@ -349,25 +356,46 @@ class CockpitForegroundService : Service() {
     @SuppressLint("MissingPermission")
     private fun startLocationUpdates() {
         runCatching {
-            // Seed immediately with last known real fix so map recenters right on startup
+            // Seed ONLY if cached fix is fresh (< 5 min) and reasonably accurate (<= 120m)
             fusedClient.lastLocation.addOnSuccessListener { loc ->
                 if (loc != null && lastLocation == null) {
-                    lastLocation = loc
-                    _telemetry.update {
-                        it.copy(
-                            gpsLocked = true,
-                            latitude = loc.latitude,
-                            longitude = loc.longitude,
-                            altitudeM = if (loc.hasAltitude()) loc.altitude.toInt() else it.altitudeM,
-                            bearingDeg = if (loc.hasBearing() && loc.bearing > 0f) loc.bearing else it.bearingDeg
-                        )
+                    val ageMs = (System.currentTimeMillis() - loc.time).coerceAtLeast(0L)
+                    val accurateEnough = !loc.hasAccuracy() || loc.accuracy <= 120f
+                    if (ageMs <= 5 * 60_000L && accurateEnough) {
+                        lastLocation = loc
+                        _telemetry.update {
+                            it.copy(
+                                gpsLocked = true,
+                                latitude = loc.latitude,
+                                longitude = loc.longitude,
+                                altitudeM = if (loc.hasAltitude()) loc.altitude.toInt() else it.altitudeM,
+                                bearingDeg = if (loc.hasBearing() && loc.bearing > 0f) loc.bearing else it.bearingDeg
+                            )
+                        }
                     }
                 }
             }
+            // Immediately request one fresh high-accuracy fix for pinpoint startup calibration
+            fusedClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+                .addOnSuccessListener { loc ->
+                    if (loc != null) {
+                        lastLocation = loc
+                        _telemetry.update {
+                            it.copy(
+                                gpsLocked = true,
+                                latitude = loc.latitude,
+                                longitude = loc.longitude,
+                                altitudeM = if (loc.hasAltitude()) loc.altitude.toInt() else it.altitudeM,
+                                bearingDeg = if (loc.hasBearing() && loc.bearing > 0f) loc.bearing else it.bearingDeg
+                            )
+                        }
+                    }
+                }
         }
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
-            .setMinUpdateIntervalMillis(800L)
+            .setMinUpdateIntervalMillis(750L)
             .setMinUpdateDistanceMeters(1.5f)
+            .setWaitForAccurateLocation(true)
             .build()
         runCatching {
             fusedClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())

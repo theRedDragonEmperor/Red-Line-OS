@@ -2,22 +2,24 @@ package com.redline.os.feature.navigation
 
 import com.redline.os.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.roundToInt
 
 /**
- * Multi-tier autocomplete & reverse-geocoding repository:
- * 1. TomTom Fuzzy Search (when BuildConfig.TOMTOM_API_KEY is supplied) — excels at Indian POIs & typos
- * 2. Geoapify Autocomplete (when BuildConfig.GEOAPIFY_API_KEY is supplied) — proximity-biased
- * 3. Photon by Komoot (keyless OSM fuzzy search)
- * 4. OpenStreetMap Nominatim (keyless final fallback)
- * Zero hardcoded secrets — all optional keys come from git-ignored local.properties.
+ * Parallel multi-tier autocomplete & reverse-geocoding repository:
+ * Queries TomTom Fuzzy Search + Geoapify + Photon (Komoot) + OSM Nominatim IN PARALLEL,
+ * merges & deduplicates results by coordinate grid (~150m) + name so Indian POIs, shops,
+ * ghats, cafes, petrol pumps, temples & small towns are rarely missing!
  */
 @Singleton
 class GeocodingRepository @Inject constructor() {
@@ -28,30 +30,46 @@ class GeocodingRepository @Inject constructor() {
             if (q.length < 2) return@withContext emptyList()
 
             val tomtomKey = BuildConfig.TOMTOM_API_KEY
-            if (tomtomKey.isNotBlank()) {
-                val ttRes = searchTomTom(q, bias, tomtomKey)
-                if (ttRes.isNotEmpty()) return@withContext ttRes
-            }
-
             val geoKey = BuildConfig.GEOAPIFY_API_KEY
-            if (geoKey.isNotBlank()) {
-                val geoRes = searchGeoapify(q, bias, geoKey)
-                if (geoRes.isNotEmpty()) return@withContext geoRes
+
+            val merged = coroutineScope {
+                val ttDef = async { if (tomtomKey.isNotBlank()) searchTomTom(q, bias, tomtomKey) else emptyList() }
+                val geoDef = async { if (geoKey.isNotBlank()) searchGeoapify(q, bias, geoKey) else emptyList() }
+                val phoDef = async { searchPhoton(q, bias) }
+                val nomDef = async { searchNominatim(q, bias) }
+                buildList {
+                    addAll(ttDef.await())
+                    addAll(geoDef.await())
+                    addAll(phoDef.await())
+                    addAll(nomDef.await())
+                }
             }
 
-            val photonRes = searchPhoton(q, bias)
-            if (photonRes.isNotEmpty()) return@withContext photonRes
+            val deduped = dedupeSuggestions(merged)
+            if (deduped.isNotEmpty()) return@withContext deduped.take(10)
 
-            val nomRes = searchNominatim(q)
-            if (nomRes.isNotEmpty()) return@withContext nomRes
-
-            // Fallback: retry fuzzy Photon on the first significant keyword for multi-word POI typos
+            // Last-chance fuzzy retry using first significant token for multi-word typos
             val firstToken = q.split(Regex("\\s+")).firstOrNull { it.length >= 4 }
             if (firstToken != null && !firstToken.equals(q, ignoreCase = true)) {
-                return@withContext searchPhoton(firstToken, bias)
+                return@withContext dedupeSuggestions(
+                    searchPhoton(firstToken, bias) + searchNominatim(firstToken, bias)
+                ).take(8)
             }
             emptyList()
         }
+
+    private fun dedupeSuggestions(items: List<PlaceSuggestion>): List<PlaceSuggestion> {
+        val seen = HashSet<String>()
+        val out = mutableListOf<PlaceSuggestion>()
+        for (item in items) {
+            val latBucket = (item.point.lat * 650.0).roundToInt() // ~170m bucket
+            val lngBucket = (item.point.lng * 650.0).roundToInt()
+            val nameKey = item.shortName.lowercase(Locale.US).replace(Regex("[^a-z0-9]"), "").take(12)
+            val key = "$latBucket:$lngBucket:$nameKey"
+            if (seen.add(key)) out.add(item)
+        }
+        return out
+    }
 
     suspend fun reverseGeocodeCity(point: GeoPoint): String? = withContext(Dispatchers.IO) {
         val geoKey = BuildConfig.GEOAPIFY_API_KEY
@@ -77,7 +95,7 @@ class GeocodingRepository @Inject constructor() {
         runCatching {
             val enc = URLEncoder.encode(q, "UTF-8")
             val url = "https://api.tomtom.com/search/2/search/$enc.json" +
-                "?key=$key&limit=5&lat=${bias.lat}&lon=${bias.lng}&typeahead=true"
+                "?key=$key&limit=8&lat=${bias.lat}&lon=${bias.lng}&typeahead=true&countrySet=IN"
             val results = JSONObject(httpGet(url)).optJSONArray("results") ?: return@runCatching emptyList()
             buildList {
                 for (i in 0 until results.length()) {
@@ -104,7 +122,7 @@ class GeocodingRepository @Inject constructor() {
     private fun searchGeoapify(q: String, bias: GeoPoint, key: String): List<PlaceSuggestion> =
         runCatching {
             val enc = URLEncoder.encode(q, "UTF-8")
-            val url = "https://api.geoapify.com/v1/geocode/autocomplete?text=$enc&limit=5&bias=proximity:${bias.lng},${bias.lat}&apiKey=$key"
+            val url = "https://api.geoapify.com/v1/geocode/autocomplete?text=$enc&limit=8&bias=proximity:${bias.lng},${bias.lat}&apiKey=$key"
             val features = JSONObject(httpGet(url)).optJSONArray("features") ?: return@runCatching emptyList()
             buildList {
                 for (i in 0 until features.length()) {
@@ -121,7 +139,7 @@ class GeocodingRepository @Inject constructor() {
     private fun searchPhoton(q: String, bias: GeoPoint): List<PlaceSuggestion> =
         runCatching {
             val enc = URLEncoder.encode(q, "UTF-8")
-            val url = "https://photon.komoot.io/api/?q=$enc&limit=5&lat=${bias.lat}&lon=${bias.lng}"
+            val url = "https://photon.komoot.io/api/?q=$enc&limit=8&lat=${bias.lat}&lon=${bias.lng}"
             val features = JSONObject(httpGet(url)).optJSONArray("features") ?: return@runCatching emptyList()
             buildList {
                 for (i in 0 until features.length()) {
@@ -140,10 +158,13 @@ class GeocodingRepository @Inject constructor() {
             }
         }.getOrDefault(emptyList())
 
-    private fun searchNominatim(q: String): List<PlaceSuggestion> =
+    private fun searchNominatim(q: String, bias: GeoPoint): List<PlaceSuggestion> =
         runCatching {
             val enc = URLEncoder.encode(q, "UTF-8")
-            val url = "https://nominatim.openstreetmap.org/search?format=json&limit=5&q=$enc"
+            // Viewbox biases nearby POIs while still allowing nationwide Indian & global search
+            val delta = 1.5
+            val viewbox = "${bias.lng - delta},${bias.lat + delta},${bias.lng + delta},${bias.lat - delta}"
+            val url = "https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=in&viewbox=$viewbox&q=$enc"
             val arr = JSONArray(httpGet(url))
             buildList {
                 for (i in 0 until arr.length()) {

@@ -109,6 +109,8 @@ class MainActivity : ComponentActivity() {
             val activeNotification by viewModel.activeNotification.collectAsStateWithLifecycle()
             val routeWeatherAlert by viewModel.routeWeatherAlert.collectAsState()
             val roadAlertNodes by viewModel.roadAlertNodes.collectAsState()
+            val fuelStops by viewModel.fuelStops.collectAsState()
+            val liveRideStats by viewModel.liveRideStats.collectAsStateWithLifecycle()
             val updateState by viewModel.updateState.collectAsState()
 
             var hasLocation by remember { mutableStateOf(checkLocationGranted()) }
@@ -181,6 +183,8 @@ class MainActivity : ComponentActivity() {
                             activeNotification = activeNotification,
                             routeWeatherAlert = routeWeatherAlert,
                             roadAlertNodes = roadAlertNodes,
+                            fuelStops = fuelStops,
+                            liveRideStats = liveRideStats,
                             updateState = updateState,
                             iceCard = iceCard,
                             isRideRecording = activeRideId != null,
@@ -207,6 +211,7 @@ class MainActivity : ComponentActivity() {
                             onClearAllPins = viewModel::clearAllPins,
                             onToggleTrafficOverlay = viewModel::toggleTrafficOverlay,
                             onToggleRoadAlerts = viewModel::toggleRoadAlerts,
+                            onFindFuelStops = viewModel::findNearbyFuelStops,
                             onDismissRouteWeather = viewModel::dismissRouteWeatherAlert,
                             onDismissHydration = viewModel::dismissHydrationReminder,
                             onCalibrateLeanZero = viewModel::calibrateLeanZero,
@@ -215,6 +220,7 @@ class MainActivity : ComponentActivity() {
                             onToggleOrientation = viewModel::toggleOrientation,
                             onToggleFlip = viewModel::toggleFlip,
                             onToggleDaylight = viewModel::toggleDaylight,
+                            onToggleNightRedVision = viewModel::toggleNightRedVision,
                             onSelectAccent = viewModel::setAccent,
                             onSelectSpeedLimit = viewModel::setOverspeedLimit,
                             onSelectHydrationMins = viewModel::setHydrationMins,
@@ -233,6 +239,9 @@ class MainActivity : ComponentActivity() {
                             onToggleLyricsBlurDepth = viewModel::toggleLyricsBlurDepth,
                             onToggleLyricsScaleGlow = viewModel::toggleLyricsScaleGlow,
                             onToggleLyricsSpringSlide = viewModel::toggleLyricsSpringSlide,
+                            onToggleLyricsBeatGlow = viewModel::toggleLyricsBeatGlow,
+                            onToggleLyricsTypewriter = viewModel::toggleLyricsTypewriter,
+                            onToggleLyricsTiltFlip = viewModel::toggleLyricsTiltFlip,
                             onSelectLyricsFontSize = viewModel::setLyricsFontSize,
                             onBrightnessChange = viewModel::setScreenBrightness,
                             onSelectThermalChime = viewModel::setThermalChime,

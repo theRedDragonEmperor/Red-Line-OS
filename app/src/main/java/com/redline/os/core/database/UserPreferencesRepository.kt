@@ -53,7 +53,11 @@ class UserPreferencesRepository @Inject constructor(
         val LYRICS_BLUR_DEPTH = booleanPreferencesKey("lyrics_blur_depth")
         val LYRICS_SCALE_GLOW = booleanPreferencesKey("lyrics_scale_glow")
         val LYRICS_SPRING_SLIDE = booleanPreferencesKey("lyrics_spring_slide")
+        val LYRICS_BEAT_GLOW = booleanPreferencesKey("lyrics_beat_glow")
+        val LYRICS_TYPEWRITER = booleanPreferencesKey("lyrics_typewriter")
+        val LYRICS_TILT_FLIP = booleanPreferencesKey("lyrics_tilt_flip")
         val LYRICS_FONT_SIZE = stringPreferencesKey("lyrics_font_size")
+        val NIGHT_RED_VISION = booleanPreferencesKey("night_red_vision")
         val ROAD_ALERTS = booleanPreferencesKey("road_alerts_enabled")
         val TRAFFIC_OVERLAY = booleanPreferencesKey("traffic_overlay_enabled")
         val SMART_MOOD = booleanPreferencesKey("smart_mood_enabled")
@@ -86,7 +90,11 @@ class UserPreferencesRepository @Inject constructor(
             lyricsBlurDepth = p[Keys.LYRICS_BLUR_DEPTH] ?: true,
             lyricsScaleGlow = p[Keys.LYRICS_SCALE_GLOW] ?: true,
             lyricsSpringSlide = p[Keys.LYRICS_SPRING_SLIDE] ?: true,
+            lyricsBeatGlow = p[Keys.LYRICS_BEAT_GLOW] ?: true,
+            lyricsTypewriter = p[Keys.LYRICS_TYPEWRITER] ?: false,
+            lyricsTiltFlip = p[Keys.LYRICS_TILT_FLIP] ?: true,
             lyricsFontSize = runCatching { LyricsFontSize.valueOf(p[Keys.LYRICS_FONT_SIZE] ?: "") }.getOrDefault(LyricsFontSize.NORMAL),
+            nightRedVision = p[Keys.NIGHT_RED_VISION] ?: false,
             roadAlertsEnabled = p[Keys.ROAD_ALERTS] ?: true,
             trafficOverlayEnabled = p[Keys.TRAFFIC_OVERLAY] ?: false,
             smartMoodEnabled = p[Keys.SMART_MOOD] ?: false,
@@ -118,7 +126,11 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setLyricsBlurDepth(value: Boolean) = context.redLineDataStore.edit { it[Keys.LYRICS_BLUR_DEPTH] = value }
     suspend fun setLyricsScaleGlow(value: Boolean) = context.redLineDataStore.edit { it[Keys.LYRICS_SCALE_GLOW] = value }
     suspend fun setLyricsSpringSlide(value: Boolean) = context.redLineDataStore.edit { it[Keys.LYRICS_SPRING_SLIDE] = value }
+    suspend fun setLyricsBeatGlow(value: Boolean) = context.redLineDataStore.edit { it[Keys.LYRICS_BEAT_GLOW] = value }
+    suspend fun setLyricsTypewriter(value: Boolean) = context.redLineDataStore.edit { it[Keys.LYRICS_TYPEWRITER] = value }
+    suspend fun setLyricsTiltFlip(value: Boolean) = context.redLineDataStore.edit { it[Keys.LYRICS_TILT_FLIP] = value }
     suspend fun setLyricsFontSize(value: LyricsFontSize) = context.redLineDataStore.edit { it[Keys.LYRICS_FONT_SIZE] = value.name }
+    suspend fun setNightRedVision(value: Boolean) = context.redLineDataStore.edit { it[Keys.NIGHT_RED_VISION] = value }
     suspend fun setRoadAlertsEnabled(value: Boolean) = context.redLineDataStore.edit { it[Keys.ROAD_ALERTS] = value }
     suspend fun setTrafficOverlay(value: Boolean) = context.redLineDataStore.edit { it[Keys.TRAFFIC_OVERLAY] = value }
     suspend fun setSmartMood(value: Boolean) = context.redLineDataStore.edit { it[Keys.SMART_MOOD] = value }

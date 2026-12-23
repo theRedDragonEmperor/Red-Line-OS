@@ -90,7 +90,8 @@ jobs:
             Download **`RedLineOS-debug.apk`** below to install on your Android device.
             <!-- commit_ts:${{ steps.meta.outputs.commit_ts }} -->
             <!-- sig_sha256:${{ steps.ks.outputs.sig_sha256 }} -->
-          prerelease: true
+          target_commitish: main
+          prerelease: false
           make_latest: "true"
           files: RedLineOS-debug.apk
 

@@ -33,7 +33,11 @@ import androidx.compose.material.icons.rounded.UTurnLeft
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,13 +49,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.redline.os.core.model.CockpitTelemetryState
 import com.redline.os.feature.telemetry.ObdSnapshot
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
 /**
  * Pure-black (#000000) OLED Minimal HUD for thermal protection & night highway focus.
- * Displays oversized Speed + Turn-by-Turn Navigation card + essential live telemetries
- * (Lean, Covered Dist, Dist Left, Altitude, Heading, Weather, Battery, Temp, optional OBD-II).
+ * Includes Live Digital Clock + Trip Timer, Turn-by-Turn Navigation card with shrinking
+ * Turn Distance Progress Bar, Fuel/Rest stop estimates, and essential live telemetries.
  */
 @Composable
 fun OledMinimalHud(
@@ -61,6 +68,26 @@ fun OledMinimalHud(
     obdSnapshot: ObdSnapshot? = null,
     onExit: () -> Unit
 ) {
+    val startMs = remember { System.currentTimeMillis() }
+    var nowMs by remember { mutableLongStateOf(startMs) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
+    val clockStr = remember(nowMs / 60_000L) {
+        SimpleDateFormat("HH:mm", Locale.US).format(Date(nowMs))
+    }
+    val elapsedSec = ((nowMs - startMs) / 1000L).coerceAtLeast(0L)
+    val tripTimerStr = remember(elapsedSec) {
+        val h = elapsedSec / 3600L
+        val m = (elapsedSec % 3600L) / 60L
+        val s = elapsedSec % 60L
+        if (h > 0L) String.format(Locale.US, "%dh %02dm", h, m)
+        else String.format(Locale.US, "%02d:%02d", m, s)
+    }
+
     val speedFrac by animateFloatAsState(
         targetValue = (telemetry.speedKmh / 140f).coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
@@ -76,6 +103,16 @@ fun OledMinimalHud(
         label = "oledSpeedColor"
     )
 
+    // Shrinking countdown progress strip for upcoming turn (1.0 far -> 0.0 right at turn)
+    val turnMeters = parseTurnMeters(telemetry.nextTurnText)
+    val turnBarFrac by animateFloatAsState(
+        targetValue = if (telemetry.isRouteActive && turnMeters != null) {
+            (turnMeters / 1000f).coerceIn(0.05f, 1f)
+        } else 0f,
+        animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+        label = "oledTurnStrip"
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -84,23 +121,25 @@ fun OledMinimalHud(
             .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // 1. Minimal Top Status Strip
+        // 1. Top Status Strip: Live Clock + Trip Timer | GPS | Battery | Thermal | Weather | Temp
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                OledMiniStatusPill(label = "CLK", value = clockStr, valueColor = Color.White)
+                OledMiniStatusPill(label = "TRIP", value = tripTimerStr, valueColor = accentColor)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     modifier = Modifier
                         .background(Color(0xFF0A0A0D), RoundedCornerShape(8.dp))
                         .border(1.dp, Color(0xFF1F1F24), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -109,17 +148,17 @@ fun OledMinimalHud(
                             .background(if (telemetry.gpsLocked) Color(0xFF22C55E) else Color(0xFFF59E0B))
                     )
                     Text(
-                        if (telemetry.gpsLocked) "GPS LOCK" else "GPS WAIT",
+                        if (telemetry.gpsLocked) "GPS" else "WAIT",
                         color = Color(0xFFD4D4D8),
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 0.8.sp
+                        fontWeight = FontWeight.Black
                     )
                 }
-                OledMiniStatusPill(label = "BAT", value = "${telemetry.batteryPct}%", valueColor = if (telemetry.batteryPct <= 20) Color(0xFFEF4444) else Color.White)
-                if (telemetry.btHelmetConnected) {
-                    OledMiniStatusPill(label = "BT", value = "HELMET", valueColor = Color(0xFF38BDF8))
-                }
+                OledMiniStatusPill(
+                    label = "BAT",
+                    value = "${telemetry.batteryPct}%",
+                    valueColor = if (telemetry.batteryPct <= 20) Color(0xFFEF4444) else Color.White
+                )
             }
 
             if (isThermalAuto) {
@@ -133,14 +172,6 @@ fun OledMinimalHud(
                         .background(Color(0xFF1A1204), RoundedCornerShape(8.dp))
                         .border(1.dp, Color(0xFFF59E0B).copy(alpha = 0.6f), RoundedCornerShape(8.dp))
                         .padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            } else {
-                Text(
-                    "OLED HUD",
-                    color = Color(0xFF52525B),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 2.sp
                 )
             }
 
@@ -164,7 +195,7 @@ fun OledMinimalHud(
             }
         }
 
-        // 2. Main Hero Zone: Oversized Speed (Left) + Turn-by-Turn Navigation Card (Right)
+        // 2. Hero Zone: Oversized Speed (Left) + Turn-by-Turn Navigation Card (Right)
         Row(
             modifier = Modifier
                 .weight(1f)
@@ -173,7 +204,6 @@ fun OledMinimalHud(
             horizontalArrangement = Arrangement.spacedBy(24.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left: Speedometer + Minimal Linear Bar
             Column(
                 modifier = Modifier.weight(0.95f),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -211,7 +241,6 @@ fun OledMinimalHud(
                 }
             }
 
-            // Right: High-Contrast Turn-by-Turn Navigation Card
             Column(
                 modifier = Modifier
                     .weight(1.35f)
@@ -222,7 +251,7 @@ fun OledMinimalHud(
                         shape = RoundedCornerShape(18.dp)
                     )
                     .padding(horizontal = 18.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(11.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -273,7 +302,26 @@ fun OledMinimalHud(
                     }
                 }
 
-                // Route Summary Bar inside the Turn Card (ETA + Dist Left)
+                // Shrinking Turn Distance Progress Strip
+                if (telemetry.isRouteActive && turnMeters != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Color(0xFF18181B))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(turnBarFrac)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(if (turnMeters <= 150f) Color(0xFFF59E0B) else accentColor)
+                        )
+                    }
+                }
+
+                // Route Summary + Fuel / Rest Stop Estimate
                 if (telemetry.isRouteActive) {
                     Row(
                         modifier = Modifier
@@ -284,18 +332,21 @@ fun OledMinimalHud(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("ETA", color = Color(0xFF71717A), fontSize = 10.sp, fontWeight = FontWeight.Black)
-                            Text(telemetry.etaText, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("ETA", color = Color(0xFF71717A), fontSize = 9.5.sp, fontWeight = FontWeight.Black)
+                            Text(telemetry.etaText, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("LEFT", color = Color(0xFF71717A), fontSize = 10.sp, fontWeight = FontWeight.Black)
-                            Text(
-                                String.format(Locale.US, "%.1f km", telemetry.distLeftKm),
-                                color = accentColor,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("LEFT", color = Color(0xFF71717A), fontSize = 9.5.sp, fontWeight = FontWeight.Black)
+                            Text(String.format(Locale.US, "%.1f km", telemetry.distLeftKm), color = accentColor, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("FUEL", color = Color(0xFF71717A), fontSize = 9.5.sp, fontWeight = FontWeight.Black)
+                            Text(String.format(Locale.US, "%.1f km", telemetry.nextFuelKm), color = Color(0xFF10B981), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("REST", color = Color(0xFF71717A), fontSize = 9.5.sp, fontWeight = FontWeight.Black)
+                            Text(String.format(Locale.US, "%.1f km", telemetry.nextHotelKm), color = Color(0xFF38BDF8), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
@@ -318,27 +369,10 @@ fun OledMinimalHud(
                     abs(telemetry.leanDeg) >= 20f -> Color(0xFFF59E0B)
                     else -> Color.White
                 }
-                OledTelemetryPill(
-                    label = "LEAN",
-                    value = String.format(Locale.US, "%.0f°", abs(telemetry.leanDeg)),
-                    valueColor = leanColor
-                )
-                OledTelemetryPill(
-                    label = "COV",
-                    value = String.format(Locale.US, "%.1f km", telemetry.coveredKm),
-                    valueColor = Color.White
-                )
-                OledTelemetryPill(
-                    label = "ALT",
-                    value = "${telemetry.altitudeM} m",
-                    valueColor = Color(0xFFD4D4D8)
-                )
-                OledTelemetryPill(
-                    label = "HDG",
-                    value = compassLabel(telemetry.bearingDeg),
-                    valueColor = Color(0xFFD4D4D8)
-                )
-
+                OledTelemetryPill("LEAN", String.format(Locale.US, "%.0f°", abs(telemetry.leanDeg)), leanColor)
+                OledTelemetryPill("COV", String.format(Locale.US, "%.1f km", telemetry.coveredKm), Color.White)
+                OledTelemetryPill("ALT", "${telemetry.altitudeM} m", Color(0xFFD4D4D8))
+                OledTelemetryPill("HDG", compassLabel(telemetry.bearingDeg), Color(0xFFD4D4D8))
                 if (obdSnapshot != null && obdSnapshot.connected) {
                     Spacer(Modifier.width(4.dp))
                     Row(
@@ -355,7 +389,6 @@ fun OledMinimalHud(
                     }
                 }
             }
-
             Text(
                 "Tap anywhere to return to Cockpit",
                 color = Color(0xFF3F3F46),
@@ -363,6 +396,16 @@ fun OledMinimalHud(
                 fontWeight = FontWeight.Medium
             )
         }
+    }
+}
+
+private fun parseTurnMeters(text: String): Float? {
+    val t = text.trim().lowercase(Locale.US)
+    val num = Regex("""(\d+(?:\.\d+)?)""").find(t)?.groupValues?.get(1)?.toFloatOrNull() ?: return null
+    return when {
+        "km" in t -> num * 1000f
+        "m" in t -> num
+        else -> null
     }
 }
 

@@ -19,7 +19,9 @@ enum class MapStyleOption(val label: String) {
 enum class MapOrientationMode { AUTO, NORTH }
 enum class RiderMarkerStyle(val label: String) {
     DELTA("Delta"),
-    SPORTBIKE("Sportbike")
+    SPORTBIKE("Sportbike"),
+    NAKED("Naked"),
+    HELMET("Helmet")
 }
 
 enum class ThermalChimeMode(val label: String) {
@@ -123,13 +125,24 @@ data class UserPrefs(
     val lyricsBlurDepth: Boolean = true,
     val lyricsScaleGlow: Boolean = true,
     val lyricsSpringSlide: Boolean = true,
+    val lyricsBeatGlow: Boolean = true,
+    val lyricsTypewriter: Boolean = false,
+    val lyricsTiltFlip: Boolean = true,
     val lyricsFontSize: LyricsFontSize = LyricsFontSize.NORMAL,
+    val nightRedVision: Boolean = false,
     val roadAlertsEnabled: Boolean = true,
     val trafficOverlayEnabled: Boolean = false,
     val smartMoodEnabled: Boolean = false,
     val speedAdaptiveVolEnabled: Boolean = false,
     val activeBikeId: Long = 1L,
     val screenBrightness: Float = -1f // -1f = system default
+)
+
+data class LiveRideStats(
+    val elapsedSec: Long = 0L,
+    val maxSpeedKmh: Float = 0f,
+    val avgSpeedKmh: Float = 0f,
+    val maxLeanDeg: Float = 0f
 )
 
 enum class AlertSeverity { INFO, SUCCESS, WARNING, DANGER }

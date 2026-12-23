@@ -29,6 +29,7 @@ import com.redline.os.core.model.BrandAccent
 import com.redline.os.core.model.MapOrientationMode
 import com.redline.os.core.model.MapStyleOption
 import com.redline.os.core.model.RiderMarkerStyle
+import com.redline.os.core.util.DevicePerfProfile
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -88,9 +89,11 @@ fun MapLibreMapView(
     hazardPins: List<HazardPinEntity> = emptyList(),
     parkingPin: ParkingPinEntity? = null,
     roadAlertNodes: List<RoadAlertNode> = emptyList(),
+    fuelStops: List<FuelStop> = emptyList(),
     recenterNonce: Int
 ) {
     val context = LocalContext.current
+    val perf = remember(context) { DevicePerfProfile.of(context) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     remember(context) {
@@ -137,13 +140,13 @@ fun MapLibreMapView(
         val map = mapInstance ?: return@LaunchedEffect
         if (loadedStyleOption == styleOption && loadedStyle != null) return@LaunchedEffect
         loadedStyle = null
-        map.setStyle(Style.Builder().fromJson(buildStyleJson(styleOption))) { style ->
+        map.setStyle(Style.Builder().fromJson(buildStyleJson(styleOption, highDpi = !perf.isLowEnd))) { style ->
             loadedStyle = style
             loadedStyleOption = styleOption
             lastMarkerStyle = null
             applyTrafficLayer(style, trafficOverlayEnabled)
             applyRouteOverlay(map, style, activeRoute, routeProgressIndex, brandAccent, fitCamera = false)
-            applyPinsOverlay(style, hazardPins, parkingPin, roadAlertNodes)
+            applyPinsOverlay(style, hazardPins, parkingPin, roadAlertNodes, fuelStops)
             ensureRiderMarkerLayers(style, renderedLat, renderedLng, renderedBearing, riderMarkerStyle, brandAccent)
             lastMarkerStyle = riderMarkerStyle to brandAccent
         }
@@ -174,11 +177,11 @@ fun MapLibreMapView(
         applyRouteOverlay(map, style, activeRoute, routeProgressIndex, brandAccent, fitCamera = false)
     }
 
-    // Update offline Hazard, Parking & Speed Camera / Toll pins
-    LaunchedEffect(loadedStyle, hazardPins, parkingPin, roadAlertNodes) {
+    // Update offline Hazard, Parking, Speed Camera / Toll & Fuel Pump pins
+    LaunchedEffect(loadedStyle, hazardPins, parkingPin, roadAlertNodes, fuelStops) {
         val style = loadedStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
-        applyPinsOverlay(style, hazardPins, parkingPin, roadAlertNodes)
+        applyPinsOverlay(style, hazardPins, parkingPin, roadAlertNodes, fuelStops)
     }
 
     // Rebuild rider marker bitmap ONLY when style or brand accent changes
@@ -267,15 +270,15 @@ fun MapLibreMapView(
                     PropertyFactory.circleStrokeOpacity(strokeAlpha)
                 )
             }
-            delay(55L)
+            delay(if (riderSpeedKmh < 3f) perf.mapPulseIdleIntervalMs else perf.mapPulseIntervalMs)
         }
     }
 
-    // Animated glowing comet pulse traveling forward along active route ahead
-    LaunchedEffect(loadedStyle, activeRoute, routeProgressIndex, brandAccent) {
+    // Animated glowing comet pulse traveling forward along active route ahead (disabled on low-RAM devices)
+    LaunchedEffect(loadedStyle, activeRoute, routeProgressIndex, brandAccent, perf.allowMapComet) {
         val style = loadedStyle ?: return@LaunchedEffect
         val route = activeRoute
-        if (route == null || route.coordinates.size < 2) {
+        if (!perf.allowMapComet || route == null || route.coordinates.size < 2) {
             if (style.isFullyLoaded) {
                 style.removeLayer(ROUTE_COMET_LAYER)
                 style.removeSource(ROUTE_COMET_SRC)
@@ -340,8 +343,8 @@ fun MapLibreMapView(
                     }
                 }
             }
-            progress = (progress + 0.022f) % 1f
-            delay(50L)
+            progress = (progress + 0.026f) % 1f
+            delay(perf.mapCometIntervalMs)
         }
     }
 
@@ -390,7 +393,7 @@ fun MapLibreMapView(
                     PropertyFactory.circleColor(if (dist < 100) AndroidColor.parseColor("#F59E0B") else accentInt)
                 )
             }
-            delay(55L)
+            delay(perf.mapPulseIntervalMs)
         }
     }
 
@@ -404,7 +407,7 @@ fun MapLibreMapView(
             .target(LatLng(riderLocation.lat, riderLocation.lng))
             .zoom(computeSpeedZoom(riderSpeedKmh, nextTurnDistMeters))
             .bearing(if (orientationMode == MapOrientationMode.NORTH) 0.0 else riderBearingDeg.toDouble())
-            .tilt(if (orientationMode == MapOrientationMode.AUTO) computeSpeedTilt(riderSpeedKmh, nextTurnDistMeters) else 0.0)
+            .tilt(if (orientationMode == MapOrientationMode.AUTO) computeSpeedTilt(riderSpeedKmh, nextTurnDistMeters, perf.maxMapTiltDeg) else 0.0)
             .build()
         map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 780)
     }
@@ -415,7 +418,7 @@ fun MapLibreMapView(
         if (recenterNonce == 0 && !hasInitialGpsCenter) return@LaunchedEffect
         followUser = true
         val targetZoom = computeSpeedZoom(riderSpeedKmh, nextTurnDistMeters)
-        val targetTilt = if (orientationMode == MapOrientationMode.AUTO) computeSpeedTilt(riderSpeedKmh, nextTurnDistMeters) else 0.0
+        val targetTilt = if (orientationMode == MapOrientationMode.AUTO) computeSpeedTilt(riderSpeedKmh, nextTurnDistMeters, perf.maxMapTiltDeg) else 0.0
         val lookAheadM = if (orientationMode == MapOrientationMode.AUTO) computeLookAheadMeters(riderSpeedKmh, activeRoute != null) else 0.0
         val targetPt = if (lookAheadM > 0.0) projectAhead(riderLocation.lat, riderLocation.lng, riderBearingDeg, lookAheadM) else riderLocation
         val cam = CameraPosition.Builder()
@@ -436,7 +439,7 @@ fun MapLibreMapView(
         val isAuto = orientationMode == MapOrientationMode.AUTO
         val targetBearing = if (isAuto) riderBearingDeg.toDouble() else 0.0
         val targetZoom = computeSpeedZoom(riderSpeedKmh, nextTurnDistMeters)
-        val targetTilt = if (isAuto) computeSpeedTilt(riderSpeedKmh, nextTurnDistMeters) else 0.0
+        val targetTilt = if (isAuto) computeSpeedTilt(riderSpeedKmh, nextTurnDistMeters, perf.maxMapTiltDeg) else 0.0
         val lookAheadM = if (isAuto) computeLookAheadMeters(riderSpeedKmh, activeRoute != null) else 0.0
         val targetPt = if (lookAheadM > 0.0) projectAhead(riderLocation.lat, riderLocation.lng, riderBearingDeg, lookAheadM) else riderLocation
 
@@ -495,17 +498,17 @@ private fun computeSpeedZoom(speedKmh: Float, nextTurnDistMeters: Int?): Double 
     return (baseZoom + turnBoost).coerceIn(13.2, 17.2)
 }
 
-/** Dynamic 3D chase-cam pitch: flat stopped -> 50 deg tilted at high speed. */
-private fun computeSpeedTilt(speedKmh: Float, nextTurnDistMeters: Int?): Double {
+/** Dynamic 3D chase-cam pitch: flat stopped -> capped maxTiltDeg at high speed (lower on budget GPUs). */
+private fun computeSpeedTilt(speedKmh: Float, nextTurnDistMeters: Int?, maxTiltDeg: Double): Double {
     val s = speedKmh.coerceIn(0f, 130f)
     val baseTilt = when {
         s <= 5f -> 0.0
-        s <= 30f -> ((s - 5f) / 25f) * 22.0        // 0 -> 22
-        s <= 70f -> 22.0 + ((s - 30f) / 40f) * 16.0 // 22 -> 38
-        else -> 38.0 + ((s - 70f) / 60f) * 12.0     // 38 -> 50
-    }
+        s <= 30f -> ((s - 5f) / 25f) * 22.0
+        s <= 70f -> 22.0 + ((s - 30f) / 40f) * 16.0
+        else -> 38.0 + ((s - 70f) / 60f) * 12.0
+    }.coerceAtMost(maxTiltDeg)
     return if (nextTurnDistMeters != null && nextTurnDistMeters in 1..250) {
-        (baseTilt - 8.0).coerceAtLeast(22.0)
+        (baseTilt - 8.0).coerceAtLeast(18.0)
     } else baseTilt
 }
 
@@ -552,6 +555,8 @@ private const val CAM_SRC = "redline-cam-src"
 private const val CAM_LAYER = "redline-cam-layer"
 private const val TOLL_SRC = "redline-toll-src"
 private const val TOLL_LAYER = "redline-toll-layer"
+private const val FUEL_SRC = "redline-fuel-src"
+private const val FUEL_LAYER = "redline-fuel-layer"
 private const val RIDER_SRC = "redline-rider-src"
 private const val RIDER_HALO_LAYER = "redline-rider-halo"
 private const val RIDER_LAYER = "redline-rider-layer"
@@ -687,7 +692,8 @@ private fun applyPinsOverlay(
     style: Style,
     hazardPins: List<HazardPinEntity>,
     parkingPin: ParkingPinEntity?,
-    roadAlertNodes: List<RoadAlertNode>
+    roadAlertNodes: List<RoadAlertNode>,
+    fuelStops: List<FuelStop>
 ) {
     if (hazardPins.isNotEmpty()) {
         val features = FeatureCollection.fromFeatures(
@@ -779,6 +785,29 @@ private fun applyPinsOverlay(
     } else {
         style.removeLayer(TOLL_LAYER)
         style.removeSource(TOLL_SRC)
+    }
+
+    if (fuelStops.isNotEmpty()) {
+        val feats = FeatureCollection.fromFeatures(
+            fuelStops.map { Feature.fromGeometry(Point.fromLngLat(it.point.lng, it.point.lat)) }
+        )
+        val existing = style.getSourceAs<GeoJsonSource>(FUEL_SRC)
+        if (existing != null) {
+            existing.setGeoJson(feats)
+        } else {
+            style.addSource(GeoJsonSource(FUEL_SRC, feats))
+            style.addLayer(
+                CircleLayer(FUEL_LAYER, FUEL_SRC).withProperties(
+                    PropertyFactory.circleRadius(8.5f),
+                    PropertyFactory.circleColor(AndroidColor.parseColor("#10B981")),
+                    PropertyFactory.circleStrokeWidth(2.2f),
+                    PropertyFactory.circleStrokeColor(AndroidColor.WHITE)
+                )
+            )
+        }
+    } else {
+        style.removeLayer(FUEL_LAYER)
+        style.removeSource(FUEL_SRC)
     }
 }
 
@@ -873,33 +902,84 @@ private fun createRiderMarkerBitmap(style: RiderMarkerStyle, accentColor: Int): 
         this.style = Paint.Style.FILL
     }
 
-    if (style == RiderMarkerStyle.DELTA) {
-        val path = Path().apply {
-            moveTo(cx, 12f)
-            lineTo(cx + 22f, size - 18f)
-            lineTo(cx, size - 30f)
-            lineTo(cx - 22f, size - 18f)
-            close()
+    when (style) {
+        RiderMarkerStyle.DELTA -> {
+            val path = Path().apply {
+                moveTo(cx, 12f)
+                lineTo(cx + 22f, size - 18f)
+                lineTo(cx, size - 30f)
+                lineTo(cx - 22f, size - 18f)
+                close()
+            }
+            canvas.drawPath(path, fill)
+            canvas.drawPath(path, stroke)
         }
-        canvas.drawPath(path, fill)
-        canvas.drawPath(path, stroke)
-    } else {
-        // Top-down Sportbike silhouette
-        val tire = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.parseColor("#18181B") }
-        canvas.drawRoundRect(cx - 6f, 12f, cx + 6f, 28f, 4f, 4f, tire)
-        canvas.drawRoundRect(cx - 7f, 54f, cx + 7f, 72f, 4f, 4f, tire)
-        val fairing = Path().apply {
-            moveTo(cx, 16f)
-            lineTo(cx + 15f, 34f)
-            lineTo(cx + 11f, 58f)
-            lineTo(cx, 66f)
-            lineTo(cx - 11f, 58f)
-            lineTo(cx - 15f, 34f)
-            close()
+        RiderMarkerStyle.SPORTBIKE -> {
+            // Top-down faired Sportbike silhouette
+            val tire = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.parseColor("#18181B") }
+            canvas.drawRoundRect(cx - 6f, 12f, cx + 6f, 28f, 4f, 4f, tire)
+            canvas.drawRoundRect(cx - 7f, 54f, cx + 7f, 72f, 4f, 4f, tire)
+            val fairing = Path().apply {
+                moveTo(cx, 16f)
+                lineTo(cx + 15f, 34f)
+                lineTo(cx + 11f, 58f)
+                lineTo(cx, 66f)
+                lineTo(cx - 11f, 58f)
+                lineTo(cx - 15f, 34f)
+                close()
+            }
+            canvas.drawPath(fairing, fill)
+            canvas.drawPath(fairing, stroke)
+            canvas.drawLine(cx - 19f, 32f, cx + 19f, 32f, stroke)
         }
-        canvas.drawPath(fairing, fill)
-        canvas.drawPath(fairing, stroke)
-        canvas.drawLine(cx - 19f, 32f, cx + 19f, 32f, stroke)
+        RiderMarkerStyle.NAKED -> {
+            // Agile Naked Streetfighter with wide flat handlebars & compact tail
+            val tire = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.parseColor("#18181B") }
+            canvas.drawRoundRect(cx - 6f, 14f, cx + 6f, 30f, 4f, 4f, tire)
+            canvas.drawRoundRect(cx - 7f, 54f, cx + 7f, 70f, 4f, 4f, tire)
+            val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = AndroidColor.WHITE
+                this.style = Paint.Style.STROKE
+                strokeWidth = 5f
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawLine(cx - 25f, 28f, cx + 25f, 28f, barPaint)
+            val body = Path().apply {
+                moveTo(cx, 26f)
+                lineTo(cx + 12f, 38f)
+                lineTo(cx + 7f, 60f)
+                lineTo(cx, 64f)
+                lineTo(cx - 7f, 60f)
+                lineTo(cx - 12f, 38f)
+                close()
+            }
+            canvas.drawPath(body, fill)
+            canvas.drawPath(body, stroke)
+        }
+        RiderMarkerStyle.HELMET -> {
+            // Top-down MotoGP aero racing helmet with dark visor & spine fin
+            val shell = Path().apply {
+                moveTo(cx, 13f)
+                quadTo(cx + 22f, 20f, cx + 20f, 44f)
+                quadTo(cx + 18f, 66f, cx, 71f)
+                quadTo(cx - 18f, 66f, cx - 20f, 44f)
+                quadTo(cx - 22f, 20f, cx, 13f)
+                close()
+            }
+            canvas.drawPath(shell, fill)
+            canvas.drawPath(shell, stroke)
+            val visor = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.parseColor("#0B0F17") }
+            val visorPath = Path().apply {
+                moveTo(cx - 15f, 26f)
+                quadTo(cx, 18f, cx + 15f, 26f)
+                quadTo(cx + 11f, 35f, cx, 32f)
+                quadTo(cx - 11f, 35f, cx - 15f, 26f)
+                close()
+            }
+            canvas.drawPath(visorPath, visor)
+            // Aero rear spoiler stripe
+            canvas.drawLine(cx, 44f, cx, 66f, stroke)
+        }
     }
     return bmp
 }
@@ -920,7 +1000,7 @@ internal fun findNearestRouteIndex(coords: List<GeoPoint>, loc: GeoPoint): Int {
     return bestIdx
 }
 
-private fun buildStyleJson(option: MapStyleOption): String {
+private fun buildStyleJson(option: MapStyleOption, highDpi: Boolean = true): String {
     val mtKey = BuildConfig.MAPTILER_API_KEY
     val bgColor = when (option) {
         MapStyleOption.STEALTH -> "#090B10"
@@ -928,13 +1008,14 @@ private fun buildStyleJson(option: MapStyleOption): String {
         MapStyleOption.SATELLITE -> "#12231B"
         MapStyleOption.DAYLIGHT -> "#EEF1F5"
     }
-    // Always specify exact per-provider maxzoom so MapLibre cleanly overzooms instead of showing blank tiles!
+    // Use 4x sharper MapTiler @2x HiDPI retina tiles on mid/high-end devices; 1x on low-RAM phones
+    val dpiSuffix = if (highDpi) "@2x" else ""
     val (tileUrls, maxZoom) = if (mtKey.isNotBlank()) {
         when (option) {
-            MapStyleOption.STEALTH -> listOf("https://api.maptiler.com/maps/streets-v2-dark/256/{z}/{x}/{y}.png?key=$mtKey") to 18
-            MapStyleOption.TERRAIN -> listOf("https://api.maptiler.com/maps/topo-v2/256/{z}/{x}/{y}.png?key=$mtKey") to 18
-            MapStyleOption.SATELLITE -> listOf("https://api.maptiler.com/maps/hybrid/256/{z}/{x}/{y}.jpg?key=$mtKey") to 18
-            MapStyleOption.DAYLIGHT -> listOf("https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key=$mtKey") to 18
+            MapStyleOption.STEALTH -> listOf("https://api.maptiler.com/maps/streets-v2-dark/256/{z}/{x}/{y}$dpiSuffix.png?key=$mtKey") to 18
+            MapStyleOption.TERRAIN -> listOf("https://api.maptiler.com/maps/topo-v2/256/{z}/{x}/{y}$dpiSuffix.png?key=$mtKey") to 18
+            MapStyleOption.SATELLITE -> listOf("https://api.maptiler.com/maps/hybrid/256/{z}/{x}/{y}$dpiSuffix.jpg?key=$mtKey") to 18
+            MapStyleOption.DAYLIGHT -> listOf("https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}$dpiSuffix.png?key=$mtKey") to 18
         }
     } else {
         when (option) {

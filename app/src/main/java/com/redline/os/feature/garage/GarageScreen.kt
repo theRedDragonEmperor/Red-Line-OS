@@ -44,6 +44,7 @@ import com.redline.os.core.database.ParkingPinEntity
 import com.redline.os.core.database.RideEntity
 import com.redline.os.core.database.RiderBadgeEntity
 import com.redline.os.core.database.ServiceItemEntity
+import com.redline.os.core.model.LiveRideStats
 import com.redline.os.core.ui.theme.LocalRedLineColors
 import java.util.Locale
 
@@ -73,6 +74,7 @@ fun GarageScreen(
     memoCount: Int,
     coveredKm: Double,
     leanDeg: Float,
+    liveStats: LiveRideStats = LiveRideStats(),
     isRideRecording: Boolean,
     onSelectBike: (Long) -> Unit,
     onMarkServiceDone: (ServiceItemEntity, Int) -> Unit,
@@ -187,6 +189,39 @@ fun GarageScreen(
                         if (activeBike?.tpmsFrontPsi != null) Color(0xFF38BDF8) else c.textSecondary
                     )
                     StatCard(Modifier.weight(1f), "PLATE (ICE)", activeBike?.plate ?: "--", if (activeBike != null) c.warning else c.textSecondary)
+                }
+
+                // Live Ride Telemetry Recorder Bar (Session Timer, Max Speed, Avg Speed, Peak Lean)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.surfaceCard, RoundedCornerShape(12.dp))
+                        .border(1.dp, if (isRideRecording) c.danger.copy(alpha = 0.65f) else c.borderHairline, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val mins = liveStats.elapsedSec / 60L
+                    val secs = liveStats.elapsedSec % 60L
+                    val hrs = mins / 60L
+                    val timeLabel = if (hrs > 0L) String.format(Locale.US, "%dh %02dm", hrs, mins % 60L)
+                    else String.format(Locale.US, "%02d:%02d", mins, secs)
+                    Column {
+                        Text(if (isRideRecording) "● RECORDING" else "TRIP STATS", color = if (isRideRecording) c.danger else c.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                        Text(timeLabel, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("MAX SPD", color = c.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                        Text("${liveStats.maxSpeedKmh.toInt()} km/h", color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("AVG SPD", color = c.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                        Text("${liveStats.avgSpeedKmh.toInt()} km/h", color = c.success, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("PEAK LEAN", color = c.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                        Text(String.format(Locale.US, "%.0f°", liveStats.maxLeanDeg), color = c.warning, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                    }
                 }
 
                 // Row 2: Service Tracker + IMU + Parking Pin

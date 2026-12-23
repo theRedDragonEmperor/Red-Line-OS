@@ -23,6 +23,7 @@ import com.redline.os.core.model.BrandAccent
 import com.redline.os.core.model.CockpitAlert
 import com.redline.os.core.model.CockpitTelemetryState
 import com.redline.os.core.model.DuckingMode
+import com.redline.os.core.model.LiveRideStats
 import com.redline.os.core.model.LyricsFontSize
 import com.redline.os.core.model.MapOrientationMode
 import com.redline.os.core.model.MapStyleOption
@@ -38,6 +39,8 @@ import com.redline.os.feature.garage.RideSummaryCardExporter
 import com.redline.os.feature.media.LyricsRepository
 import com.redline.os.feature.media.LyricsResult
 import com.redline.os.feature.media.MediaBridgeController
+import com.redline.os.feature.navigation.FuelFinderRepository
+import com.redline.os.feature.navigation.FuelStop
 import com.redline.os.feature.navigation.GeoPoint
 import com.redline.os.feature.navigation.GeocodingRepository
 import com.redline.os.feature.navigation.OpenMeteoWeatherRepository
@@ -88,6 +91,7 @@ class CockpitViewModel @Inject constructor(
     private val geocodingRepo: GeocodingRepository,
     private val weatherRepo: OpenMeteoWeatherRepository,
     private val roadAlertRepo: RoadAlertRepository,
+    private val fuelFinderRepo: FuelFinderRepository,
     private val ttsEngine: TtsEngine,
     private val imuEngine: ImuTelemetryEngine,
     private val obdManager: ObdElm327Manager,
@@ -190,6 +194,16 @@ class CockpitViewModel @Inject constructor(
 
     private val _roadAlertNodes = MutableStateFlow<List<RoadAlertNode>>(emptyList())
     val roadAlertNodes: StateFlow<List<RoadAlertNode>> = _roadAlertNodes.asStateFlow()
+
+    private val _fuelStops = MutableStateFlow<List<FuelStop>>(emptyList())
+    val fuelStops: StateFlow<List<FuelStop>> = _fuelStops.asStateFlow()
+
+    private val _liveRideStats = MutableStateFlow(LiveRideStats())
+    val liveRideStats: StateFlow<LiveRideStats> = _liveRideStats.asStateFlow()
+
+    private var speedSumKmh = 0.0
+    private var speedSampleCount = 0L
+    private var maxLeanDuringRide = 0f
 
     private var selectedDestinationPoint: GeoPoint? = null
     private var searchDebounceJob: Job? = null
@@ -575,6 +589,19 @@ class CockpitViewModel @Inject constructor(
         wasOverspeed = isOver
         if (state.speedKmh > 12f) preImpactSpeedKmh = state.speedKmh
         if (state.speedKmh > maxSpeedDuringRide) maxSpeedDuringRide = state.speedKmh
+        if (state.speedKmh > 2f) {
+            speedSumKmh += state.speedKmh
+            speedSampleCount++
+        }
+        val absLean = kotlin.math.abs(_telemetry.value.leanDeg)
+        if (absLean > maxLeanDuringRide) maxLeanDuringRide = absLean
+        val avgSpd = if (speedSampleCount > 0L) (speedSumKmh / speedSampleCount).toFloat() else 0f
+        _liveRideStats.value = LiveRideStats(
+            elapsedSec = ((System.currentTimeMillis() - sessionStartMs) / 1000L).coerceAtLeast(0L),
+            maxSpeedKmh = maxSpeedDuringRide,
+            avgSpeedKmh = avgSpd,
+            maxLeanDeg = maxLeanDuringRide
+        )
 
         // Optional OBD-II telemetry simulation synced with speed when enabled
         obdManager.setSimulated(p.obdSyncEnabled, state.speedKmh)
@@ -1016,6 +1043,43 @@ class CockpitViewModel @Inject constructor(
     }
     fun toggleLyricsSpringSlide() = viewModelScope.launch {
         prefsRepo.setLyricsSpringSlide(!prefs.value.lyricsSpringSlide)
+    }
+    fun toggleLyricsBeatGlow() = viewModelScope.launch {
+        prefsRepo.setLyricsBeatGlow(!prefs.value.lyricsBeatGlow)
+    }
+    fun toggleLyricsTypewriter() = viewModelScope.launch {
+        prefsRepo.setLyricsTypewriter(!prefs.value.lyricsTypewriter)
+    }
+    fun toggleLyricsTiltFlip() = viewModelScope.launch {
+        prefsRepo.setLyricsTiltFlip(!prefs.value.lyricsTiltFlip)
+    }
+    fun toggleNightRedVision() = viewModelScope.launch {
+        val next = !prefs.value.nightRedVision
+        prefsRepo.setNightRedVision(next)
+        showAlert("NIGHT RED-VISION", if (next) "Phosphor red mode ON" else "Normal display restored", AlertSeverity.INFO)
+    }
+    fun findNearbyFuelStops() {
+        if (_fuelStops.value.isNotEmpty()) {
+            _fuelStops.value = emptyList()
+            showAlert("FUEL PINS", "Cleared nearby petrol pump markers", AlertSeverity.INFO)
+            return
+        }
+        viewModelScope.launch {
+            val origin = GeoPoint(_telemetry.value.latitude, _telemetry.value.longitude)
+            showAlert("FUEL FINDER", "Scanning nearby petrol pumps...", AlertSeverity.INFO)
+            val stops = fuelFinderRepo.findNearbyFuel(origin, radiusMeters = 5000)
+            _fuelStops.value = stops
+            if (stops.isEmpty()) {
+                showAlert("FUEL FINDER", "No petrol pumps found within 5 km", AlertSeverity.WARNING)
+            } else {
+                val nearest = stops.first()
+                showAlert(
+                    "NEAREST FUEL",
+                    "${nearest.name} • ${String.format(Locale.US, "%.1f km", nearest.distanceKm)} (${stops.size} found)",
+                    AlertSeverity.SUCCESS
+                )
+            }
+        }
     }
     fun setLyricsFontSize(size: LyricsFontSize) = viewModelScope.launch {
         prefsRepo.setLyricsFontSize(size)

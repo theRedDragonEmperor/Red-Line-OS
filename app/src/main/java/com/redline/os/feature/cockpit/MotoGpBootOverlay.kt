@@ -3,14 +3,6 @@ package com.redline.os.feature.cockpit
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -25,18 +17,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,10 +36,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -58,21 +48,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.redline.os.R
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.sin
 
-private val BootSubsystems = listOf("GPS LOCK", "IMU 0.0°", "OSRM ROUTE", "BLE WATCH", "ECU / OBD")
-private val BootBackdrop = Color(0xFF040508)
+private val BootSubsystems = listOf("GPS", "IMU 0°", "OSRM", "BLE", "AUDIO")
+private val CarbonDark = Color(0xFF06070B)
+private val RedlineCrimson = Color(0xFFEF4444)
 private val LaunchGreen = Color(0xFF22C55E)
-private val GlitchCyan = Color(0xFF22D3EE)
-private val GlitchRed = Color(0xFFEF4444)
 
 /**
- * Cyber Grid Horizon + Logo Glitch Reveal + F1/MotoGP 5-Pod Starting Lights Gantry Splash (~2.7s):
- * - Matches cold-launch dark background (#040508) with zero flash
- * - Receding 3D perspective neon cyber grid floor + glowing horizon flare
- * - Synchronous painterResource logo with RGB chromatic-split glitch reveal locking cleanly into carbon shield
- * - Sequential 5-pod F1/MotoGP starting lights gantry synced to climbing beeps + Bass Drop Lights-Out exit
+ * Dark Carbon Emblem + Arc Tachometer Sweep (0 -> 14k RPM) + Split Doors / Shutter Reveal:
+ * - Synchronous painterResource logo centered inside machined dark carbon tachometer ring
+ * - Animated 240-degree RPM arc sweep with micro-ticks, glowing tip dot & redline zone (11k–14k)
+ * - Smooth Split-Door Shutter exit slides left & right halves cleanly away to unveil the live cockpit!
  */
 @Composable
 fun MotoGpBootOverlay(
@@ -86,41 +77,27 @@ fun MotoGpBootOverlay(
     val currentOnGantryLight by rememberUpdatedState(onGantryLight)
     val currentOnLightsOut by rememberUpdatedState(onLightsOut)
 
-    var litCount by remember { mutableIntStateOf(0) }
-    var lightsOut by remember { mutableStateOf(false) }
+    val rpmFrac = remember { Animatable(0f) } // 0f -> 1f (0..14,000 RPM)
+    val shutterOpen = remember { Animatable(0f) } // 0f = closed, 1f = split wide open
+    val emblemAlpha = remember { Animatable(0f) }
+    var readyStep by remember { mutableIntStateOf(0) }
+    var launched by remember { mutableStateOf(false) }
     var isExiting by remember { mutableStateOf(false) }
     var finishedDispatched by remember { mutableStateOf(false) }
-    var glitchShiftPx by remember { mutableFloatStateOf(0f) }
-
-    val entrance = remember { Animatable(0f) }
-    val exitProgress = remember { Animatable(0f) }
-    val shockwave = remember { Animatable(0f) }
-    val progress = remember { Animatable(0f) }
-
-    val inf = rememberInfiniteTransition(label = "cyberBootGrid")
-    val gridScroll by inf.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "gridScroll"
-    )
 
     val activeAccent by animateColorAsState(
-        targetValue = if (lightsOut) LaunchGreen else accentColor,
+        targetValue = if (launched) LaunchGreen else if (rpmFrac.value > 0.78f) RedlineCrimson else accentColor,
         animationSpec = tween(220),
-        label = "bootAccent"
+        label = "tachAccent"
     )
 
-    fun triggerExit(fast: Boolean) {
+    fun triggerShutterExit(fast: Boolean) {
         if (isExiting) return
         isExiting = true
         scope.launch {
-            exitProgress.animateTo(
+            shutterOpen.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = if (fast) 260 else 580, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = if (fast) 280 else 640, easing = FastOutSlowInEasing)
             )
             if (!finishedDispatched) {
                 finishedDispatched = true
@@ -130,315 +107,242 @@ fun MotoGpBootOverlay(
     }
 
     LaunchedEffect(Unit) {
-        launch { entrance.animateTo(1f, tween(480, easing = FastOutSlowInEasing)) }
-        launch { progress.animateTo(1f, tween(2350, easing = LinearEasing)) }
+        launch { emblemAlpha.animateTo(1f, tween(380, easing = FastOutSlowInEasing)) }
 
-        // Brief RGB glitch bursts as the emblem locks in
-        val glitchFrames = listOf(14f, -11f, 8f, -5f, 3f, 0f)
-        for (g in glitchFrames) {
-            glitchShiftPx = g
-            delay(48L)
+        // Crisp rev sweep 0 -> 14k RPM with climbing beeps synced to 5 milestones
+        launch {
+            rpmFrac.animateTo(1f, tween(1650, easing = FastOutSlowInEasing))
         }
-
-        // Sequential F1 / MotoGP 5-pod starting lights gantry
         for (step in 1..5) {
             if (isExiting) return@LaunchedEffect
-            litCount = step
+            readyStep = step
             currentOnGantryLight(step)
-            if (step == 3 || step == 5) {
-                glitchShiftPx = if (step == 3) -7f else 6f
-                delay(42L)
-                glitchShiftPx = 0f
-            }
-            delay(300L)
+            delay(310L)
         }
 
         if (isExiting) return@LaunchedEffect
-        delay(220L)
-        lightsOut = true
+        launched = true
         currentOnLightsOut()
-        launch { shockwave.animateTo(1f, tween(520, easing = FastOutSlowInEasing)) }
-        delay(440L)
-        triggerExit(fast = false)
+        delay(260L)
+        triggerShutterExit(fast = false)
     }
+
+    val rpmValue = (rpmFrac.value * 14000f).toInt()
+    val contentAlpha = (emblemAlpha.value * (1f - shutterOpen.value * 1.45f)).coerceIn(0f, 1f)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                alpha = (1f - exitProgress.value).coerceIn(0f, 1f)
-                val s = 1f + exitProgress.value * 0.06f
-                scaleX = s
-                scaleY = s
-            }
-            .background(BootBackdrop)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
-            ) { triggerExit(fast = true) }
+            ) { triggerShutterExit(fast = true) }
     ) {
-        // 1. Cyber Grid Horizon Backdrop (receding 3D neon grid + horizon glow + shockwave)
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val horizonY = h * 0.56f
-            val vpX = w * 0.5f
-
-            // Ambient radial sky wash
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(activeAccent.copy(alpha = 0.24f), Color.Transparent),
-                    center = Offset(vpX, horizonY * 0.88f),
-                    radius = w * 0.58f
-                )
-            )
-
-            // Perspective vertical grid rays fanning out from vanishing point
-            val rayCount = 14
-            for (i in -rayCount..rayCount) {
-                val frac = i.toFloat() / rayCount
-                val bottomX = vpX + frac * w * 1.15f
-                drawLine(
-                    color = activeAccent.copy(alpha = (0.28f * (1f - kotlin.math.abs(frac) * 0.55f)).coerceAtLeast(0.05f)),
-                    start = Offset(vpX, horizonY),
-                    end = Offset(bottomX, h),
-                    strokeWidth = 1.4f
-                )
-            }
-
-            // Scrolling horizontal perspective bars accelerating toward rider
-            val hLines = 10
-            for (i in 0 until hLines) {
-                val raw = ((i + gridScroll) / hLines).coerceIn(0f, 1f)
-                val depth = raw * raw // perspective acceleration
-                val y = horizonY + depth * (h - horizonY)
-                drawLine(
-                    color = activeAccent.copy(alpha = (depth * 0.42f).coerceIn(0.04f, 0.42f)),
-                    start = Offset(0f, y),
-                    end = Offset(w, y),
-                    strokeWidth = 1f + depth * 2f
-                )
-            }
-
-            // Crisp neon horizon laser line
-            drawLine(
-                brush = Brush.horizontalGradient(
-                    listOf(Color.Transparent, activeAccent, Color.White.copy(alpha = 0.85f), activeAccent, Color.Transparent)
-                ),
-                start = Offset(0f, horizonY),
-                end = Offset(w, horizonY),
-                strokeWidth = 2.6f
-            )
-
-            // Lights-out radial shockwave ring
-            if (shockwave.value > 0f) {
-                val r = shockwave.value * w * 0.65f
-                drawCircle(
-                    color = LaunchGreen.copy(alpha = (1f - shockwave.value) * 0.55f),
-                    radius = r,
-                    center = Offset(vpX, horizonY),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = (1f - shockwave.value) * 18f)
-                )
-            }
-        }
-
-        // 2. Top F1 / MotoGP 5-Pod Starting Lights Gantry
-        Row(
+        // Split-Door Left Shutter Panel
+        Box(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 24.dp)
-                .width(340.dp)
-                .clip(CutCornerShape(10.dp))
-                .background(Color(0xFF0B0D14).copy(alpha = 0.92f))
-                .border(1.5.dp, Color.White.copy(alpha = 0.14f), CutCornerShape(10.dp))
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            for (i in 1..5) {
-                val activeRed = !lightsOut && i <= litCount
-                val activeGreen = lightsOut
-                val podScale by animateFloatAsState(
-                    targetValue = if (activeRed || activeGreen) 1.08f else 0.92f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
-                    label = "gantryPod$i"
-                )
-                val podColor = when {
-                    activeGreen -> LaunchGreen
-                    activeRed -> GlitchRed
-                    else -> Color(0xFF1A1D26)
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(26.dp)
-                        .graphicsLayer {
-                            scaleX = podScale
-                            scaleY = podScale
-                        }
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                if (activeRed || activeGreen) {
-                                    listOf(Color.White.copy(alpha = 0.72f), podColor, podColor)
-                                } else listOf(podColor, Color(0xFF11131A))
-                            )
-                        )
-                        .border(
-                            1.dp,
-                            if (activeRed || activeGreen) Color.White.copy(alpha = 0.8f) else Color(0xFF2B2F3C),
-                            RoundedCornerShape(6.dp)
-                        )
-                )
-            }
-        }
-
-        // 3. Center Glitch-Reveal Logo Lockup
-        Row(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(bottom = 18.dp)
+                .fillMaxHeight()
+                .fillMaxWidth(0.502f)
+                .align(Alignment.CenterStart)
                 .graphicsLayer {
-                    val s = 0.88f + entrance.value * 0.12f
-                    scaleX = s
-                    scaleY = s
-                    alpha = entrance.value.coerceIn(0f, 1f)
-                },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(24.dp)
+                    translationX = -size.width * shutterOpen.value
+                }
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF040507), Color(0xFF0B0D13))
+                    )
+                )
         ) {
-            // Chamfered carbon shield with RGB chromatic-split glitch reveal
+            // Subtle glowing center seam edge (ignites cleanly as shutter doors split open)
             Box(
                 modifier = Modifier
-                    .size(116.dp)
-                    .clip(CutCornerShape(20.dp))
-                    .background(Color(0xFF0A0C12))
-                    .border(2.dp, activeAccent.copy(alpha = 0.85f), CutCornerShape(20.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (glitchShiftPx != 0f) {
-                    Image(
-                        painter = painterResource(id = R.drawable.redline_logo),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        colorFilter = ColorFilter.tint(GlitchCyan.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .fillMaxSize(0.84f)
-                            .graphicsLayer { translationX = -glitchShiftPx }
-                    )
-                    Image(
-                        painter = painterResource(id = R.drawable.redline_logo),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        colorFilter = ColorFilter.tint(GlitchRed.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .fillMaxSize(0.84f)
-                            .graphicsLayer { translationX = glitchShiftPx }
-                    )
+                    .align(Alignment.CenterEnd)
+                    .width(2.dp)
+                    .fillMaxHeight()
+                    .graphicsLayer { alpha = (shutterOpen.value * 2.8f).coerceIn(0f, 0.85f) }
+                    .background(activeAccent)
+            )
+        }
+
+        // Split-Door Right Shutter Panel
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(0.502f)
+                .align(Alignment.CenterEnd)
+                .graphicsLayer {
+                    translationX = size.width * shutterOpen.value
                 }
-                Image(
-                    painter = painterResource(id = R.drawable.redline_logo),
-                    contentDescription = "RedLine OS Logo",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize(0.84f)
-                        .graphicsLayer { translationX = glitchShiftPx * 0.35f }
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF0B0D13), Color(0xFF040507))
+                    )
                 )
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(2.dp)
+                    .fillMaxHeight()
+                    .graphicsLayer { alpha = (shutterOpen.value * 2.8f).coerceIn(0f, 0.85f) }
+                    .background(activeAccent)
+            )
+        }
+
+        // Center Dark Carbon Emblem + 240° Arc Tachometer Sweep (0 -> 14k RPM)
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(270.dp)
+                .graphicsLayer {
+                    alpha = contentAlpha
+                    val s = 0.90f + emblemAlpha.value * 0.10f + shutterOpen.value * 0.08f
+                    scaleX = s
+                    scaleY = s
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            // Subtle carbon radial vignette
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val strokeW = 14.dp.toPx()
+                val pad = 16.dp.toPx()
+                val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
+                val topLeft = Offset(pad, pad)
+                val startAngle = 150f
+                val totalSweep = 240f
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val radius = arcSize.width / 2f
+
+                // Track arc
+                drawArc(
+                    color = Color(0xFF1A1E28),
+                    startAngle = startAngle,
+                    sweepAngle = totalSweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                )
+                // Redline zone (11k -> 14k RPM)
+                drawArc(
+                    color = RedlineCrimson.copy(alpha = 0.35f),
+                    startAngle = startAngle + totalSweep * 0.78f,
+                    sweepAngle = totalSweep * 0.22f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                )
+                // Active RPM sweep arc
+                val curSweep = totalSweep * rpmFrac.value.coerceIn(0f, 1f)
+                drawArc(
+                    color = activeAccent,
+                    startAngle = startAngle,
+                    sweepAngle = curSweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                )
+
+                // Micro-ticks (0..14k)
+                val tickCount = 28
+                for (i in 0..tickCount) {
+                    val frac = i.toFloat() / tickCount
+                    val angRad = Math.toRadians((startAngle + totalSweep * frac).toDouble())
+                    val isMajor = i % 2 == 0
+                    val inner = radius - (if (isMajor) 24.dp.toPx() else 18.dp.toPx())
+                    val outer = radius - 11.dp.toPx()
+                    val x1 = cx + (inner * cos(angRad)).toFloat()
+                    val y1 = cy + (inner * sin(angRad)).toFloat()
+                    val x2 = cx + (outer * cos(angRad)).toFloat()
+                    val y2 = cy + (outer * sin(angRad)).toFloat()
+                    val col = when {
+                        frac <= rpmFrac.value && frac > 0.78f -> RedlineCrimson
+                        frac <= rpmFrac.value -> Color.White
+                        frac > 0.78f -> RedlineCrimson.copy(alpha = 0.35f)
+                        else -> Color(0xFF3F4554)
+                    }
+                    drawLine(col, Offset(x1, y1), Offset(x2, y2), strokeWidth = if (isMajor) 3f else 1.5f)
+                }
+
+                // Glowing tip dot on active sweep end
+                val tipRad = Math.toRadians((startAngle + curSweep).toDouble())
+                val tx = cx + (radius * cos(tipRad)).toFloat()
+                val ty = cy + (radius * sin(tipRad)).toFloat()
+                drawCircle(color = activeAccent.copy(alpha = 0.45f), radius = 14.dp.toPx(), center = Offset(tx, ty))
+                drawCircle(color = Color.White, radius = 5.5.dp.toPx(), center = Offset(tx, ty))
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box {
-                    if (glitchShiftPx != 0f) {
-                        Text(
-                            text = "REDLINE OS",
-                            color = GlitchCyan.copy(alpha = 0.72f),
-                            fontSize = 44.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 3.sp,
-                            modifier = Modifier.graphicsLayer { translationX = -glitchShiftPx }
-                        )
-                        Text(
-                            text = "REDLINE OS",
-                            color = GlitchRed.copy(alpha = 0.72f),
-                            fontSize = 44.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 3.sp,
-                            modifier = Modifier.graphicsLayer { translationX = glitchShiftPx }
-                        )
-                    }
-                    Text(
-                        text = "REDLINE OS",
-                        color = Color.White,
-                        fontSize = 44.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 3.sp
-                    )
-                }
+            // Inner Dark Carbon Medallion + Synchronous Logo
+            Column(
+                modifier = Modifier
+                    .size(168.dp)
+                    .clip(CircleShape)
+                    .background(CarbonDark)
+                    .border(2.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.redline_logo),
+                    contentDescription = "RedLine OS Emblem",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(92.dp).clip(CircleShape)
+                )
                 Text(
-                    text = if (lightsOut) "LIGHTS OUT • LAUNCHING COCKPIT" else "CYBER MOTORSPORT COCKPIT",
-                    color = if (lightsOut) LaunchGreen else activeAccent,
-                    fontSize = 11.sp,
+                    text = String.format(Locale.US, "%,d", rpmValue),
+                    color = if (rpmFrac.value > 0.78f && !launched) RedlineCrimson else Color.White,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Black,
-                    letterSpacing = 2.6.sp
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    text = if (launched) "LAUNCH" else "RPM",
+                    color = if (launched) LaunchGreen else Color(0xFF71717A),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 2.sp
                 )
             }
         }
 
-        // 4. Bottom Boot Telemetry Ticker + Progress Hairline
+        // Bottom Wordmark & Subsystem Check Bar
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 36.dp, vertical = 20.dp),
+                .padding(bottom = 26.dp)
+                .graphicsLayer { alpha = contentAlpha },
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(22.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                for (idx in BootSubsystems.indices) {
-                    val ready = idx < litCount || lightsOut
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+            Text(
+                text = "REDLINE OS",
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 4.sp
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                BootSubsystems.forEachIndexed { idx, label ->
+                    val ok = idx < readyStep || launched
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Box(
                             modifier = Modifier
                                 .size(6.dp)
-                                .background(
-                                    if (ready) LaunchGreen else Color(0xFFF59E0B).copy(alpha = 0.55f),
-                                    CircleShape
-                                )
+                                .clip(CircleShape)
+                                .background(if (ok) LaunchGreen else Color(0xFF3F3F46))
                         )
                         Text(
-                            text = BootSubsystems[idx],
-                            color = if (ready) Color(0xFFE4E4E7) else Color(0xFF52525B),
-                            fontSize = 10.sp,
+                            label,
+                            color = if (ok) Color(0xFFE4E4E7) else Color(0xFF52525B),
+                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp
+                            letterSpacing = 1.sp
                         )
                     }
                 }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.58f)
-                    .height(2.5.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color(0xFF1A1D26))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight()
-                        .graphicsLayer {
-                            transformOrigin = TransformOrigin(0f, 0.5f)
-                            scaleX = progress.value.coerceIn(0f, 1f)
-                        }
-                        .background(Brush.horizontalGradient(listOf(activeAccent.copy(alpha = 0.5f), activeAccent)))
-                )
             }
         }
     }
