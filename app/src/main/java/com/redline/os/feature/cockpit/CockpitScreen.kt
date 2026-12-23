@@ -37,6 +37,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -130,6 +132,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
@@ -596,6 +599,7 @@ fun CockpitScreen(
                 )
             }
         }
+
     }
 }
 
@@ -1097,6 +1101,7 @@ private fun MapPanelContainer(
                 }
             }
         }
+
     }
 }
 
@@ -1220,10 +1225,12 @@ private fun MediaDeckPanel(
                 // Downscale to 48x48 first -> 10x faster Palette extraction & minimal RAM churn
                 val tiny = Bitmap.createScaledBitmap(safeBmp, 48, 48, true)
                 val palette = Palette.from(tiny).maximumColorCount(8).generate()
-                val rgb = palette.getVibrantColor(palette.getDominantColor(c.accent.toArgb()))
+                val rgb = palette.getLightVibrantColor(
+                    palette.getVibrantColor(palette.getDominantColor(c.accent.toArgb()))
+                )
                 if (tiny !== safeBmp && tiny !== bmp) tiny.recycle()
                 if (safeBmp !== bmp) safeBmp.recycle()
-                Color(rgb)
+                ensureNeonContrast(Color(rgb), c.accent)
             }.getOrDefault(c.accent)
         }
     }
@@ -1255,10 +1262,45 @@ private fun MediaDeckPanel(
         )
     }
 
+    var gestureBadge by remember { mutableStateOf<String?>(null) }
+    var gestureNonce by remember { mutableIntStateOf(0) }
+    LaunchedEffect(gestureNonce) {
+        if (gestureBadge != null) {
+            kotlinx.coroutines.delay(900L)
+            gestureBadge = null
+        }
+    }
+    fun showGestureHint(text: String) {
+        gestureBadge = text
+        gestureNonce++
+    }
+
     Box(
         modifier = modifier
             .background(deckBackdrop)
             .border(1.dp, smoothGlow.copy(alpha = 0.35f))
+            .pointerInput(media.isPlaying) {
+                var accumY = 0f
+                detectDragGestures(
+                    onDragStart = { accumY = 0f },
+                    onDrag = { _, dragAmount ->
+                        if (kotlin.math.abs(dragAmount.y) > kotlin.math.abs(dragAmount.x) * 1.4f) {
+                            accumY += dragAmount.y
+                            if (accumY <= -42f) {
+                                audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0)
+                                volumePercent = readVolumePercent()
+                                showGestureHint("VOL $volumePercent%")
+                                accumY = 0f
+                            } else if (accumY >= 42f) {
+                                audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0)
+                                volumePercent = readVolumePercent()
+                                showGestureHint("VOL $volumePercent%")
+                                accumY = 0f
+                            }
+                        }
+                    }
+                )
+            }
     ) {
         // Subtle cyber telemetry corner accents
         Canvas(modifier = Modifier.matchParentSize()) {
@@ -1442,7 +1484,7 @@ private fun MediaDeckPanel(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Chamfered Hero Album Art
+                            // Chamfered Hero Album Art with full Gesture Controls
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
@@ -1454,7 +1496,39 @@ private fun MediaDeckPanel(
                                         brush = Brush.linearGradient(listOf(smoothGlow, Color.White.copy(alpha = 0.45f), smoothGlow)),
                                         shape = CutCornerShape(14.dp)
                                     )
-                                    .clickable { deckView = MediaDeckView.LYRICS },
+                                    .pointerInput(Unit) {
+                                        detectTapGestures(
+                                            onTap = { deckView = MediaDeckView.LYRICS },
+                                            onDoubleTap = {
+                                                onPlayPause()
+                                                showGestureHint(if (media.isPlaying) "PAUSED" else "PLAYING")
+                                            },
+                                            onLongPress = {
+                                                deckView = MediaDeckView.LYRICS
+                                                showGestureHint("LYRICS")
+                                            }
+                                        )
+                                    }
+                                    .pointerInput(Unit) {
+                                        var totalDx = 0f
+                                        detectDragGestures(
+                                            onDragStart = { totalDx = 0f },
+                                            onDragEnd = {
+                                                if (totalDx <= -70f) {
+                                                    onNext()
+                                                    showGestureHint("NEXT ⏭")
+                                                } else if (totalDx >= 70f) {
+                                                    onPrev()
+                                                    showGestureHint("⏮ PREV")
+                                                }
+                                            },
+                                            onDrag = { _, dragAmount ->
+                                                if (kotlin.math.abs(dragAmount.x) > kotlin.math.abs(dragAmount.y)) {
+                                                    totalDx += dragAmount.x
+                                                }
+                                            }
+                                        )
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 AnimatedContent(
@@ -1668,6 +1742,27 @@ private fun MediaDeckPanel(
                 onClick = { if (media.isPodcast) onSeekBy(15_000L) else onNext() }
             )
         }
+        }
+
+        // Transient floating gesture feedback badge (NEXT / PREV / PLAY / VOL %)
+        AnimatedVisibility(
+            visible = gestureBadge != null,
+            enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.85f),
+            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.9f),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
+            Text(
+                text = gestureBadge.orEmpty(),
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.4.sp,
+                modifier = Modifier
+                    .clip(CutCornerShape(8.dp))
+                    .background(Color.Black.copy(alpha = 0.84f))
+                    .border(1.5.dp, smoothGlow, CutCornerShape(8.dp))
+                    .padding(horizontal = 14.dp, vertical = 7.dp)
+            )
         }
     }
 }
@@ -2024,6 +2119,7 @@ private fun SyncedLyricsStage(
                 }
             }
         }
+
     }
 }
 
@@ -2152,6 +2248,7 @@ private fun TransportButton(
                 Icon(ic, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
             }
         }
+
     }
 }
 
@@ -2372,6 +2469,7 @@ private fun OsTaskbar(
                 MiniIconButton(Icons.Rounded.Settings, onToggleSettings)
             }
         }
+
     }
 }
 
@@ -2574,6 +2672,7 @@ private fun MapSpeedAndLeanEdgeGlow(
                 )
             }
         }
+
     }
 }
 
@@ -2691,6 +2790,7 @@ private fun TaskbarCallPopup(
                 Text(if (call.isOngoing) "End" else "Decline", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black)
             }
         }
+
     }
 }
 
@@ -2952,12 +3052,12 @@ private fun SettingsOverlay(
                         .fillMaxWidth()
                         .background(c.surfaceCard, RoundedCornerShape(12.dp))
                         .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("TEST ALERTS & SFX", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                    Spacer(Modifier.weight(1f))
+                    Text("TEST & TOOLS", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
                     ChipChoice("Nav Chime", active = false, onClick = onTestNavChime)
                     ChipChoice("Overspeed", active = false, onClick = onTestOverspeedAlert)
                     ChipChoice("Test Call", active = false, onClick = onTestCall)
@@ -2980,6 +3080,7 @@ private fun SettingsOverlay(
                 }
             }
         }
+
     }
 }
 
@@ -3152,6 +3253,7 @@ private fun AppUpdatePopupOverlay(
                 else -> Unit
             }
         }
+
     }
 }
 
@@ -3284,4 +3386,15 @@ private fun toggleTorch(context: Context, enable: Boolean): Boolean {
         cm.setTorchMode(camId, enable)
         enable
     }.getOrDefault(false)
+}
+
+
+/** Lifts dark Palette colors so text, volume bar & Play button always glow clearly on stealth #07080B decks. */
+private fun ensureNeonContrast(raw: Color, fallback: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(raw.toArgb(), hsv)
+    if (hsv[1] < 0.12f && hsv[2] < 0.45f) return fallback
+    if (hsv[2] < 0.72f) hsv[2] = 0.86f
+    if (hsv[1] < 0.35f) hsv[1] = 0.58f
+    return Color(android.graphics.Color.HSVToColor(hsv))
 }

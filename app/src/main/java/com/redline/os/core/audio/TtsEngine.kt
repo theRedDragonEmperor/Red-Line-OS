@@ -124,8 +124,17 @@ class TtsEngine @Inject constructor(
         }
     }
 
+    /** Dramatic F1/MotoGP lights-out trigger: punchy sub-bass drop + superbike rev & shift blip. */
     fun playLightsOutChime() {
         scope.launch {
+            playRichSequence(
+                listOf(
+                    RichTone(115.0, 90, 0.78, harmonic2 = 0.25, decayRate = 4.2, transientClick = true),
+                    RichTone(68.0, 120, 0.85, harmonic2 = 0.18, decayRate = 3.5),
+                    RichTone(42.0, 210, 0.82, harmonic2 = 0.12, decayRate = 2.6)
+                ),
+                duckMusic = false
+            )
             playSuperbikeRevAndBlip()
         }
     }
