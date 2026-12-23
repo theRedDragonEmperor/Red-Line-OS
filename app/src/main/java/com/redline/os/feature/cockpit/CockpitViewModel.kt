@@ -638,28 +638,53 @@ class CockpitViewModel @Inject constructor(
         }
         lastCellularState = state.hasCellular
 
-        // Split route progress & auto-advance turn steps with 350m / 100m TTS
+        // Real GPS-driven turn-by-turn progression using actual maneuver coordinates (accurate meter countdown!)
         val route = _activeRoute.value
         var turnDistText = _telemetry.value.nextTurnText
         var turnStreetText = _telemetry.value.nextTurnStreet
         var distLeftKm = _telemetry.value.distLeftKm
         if (route != null && route.coordinates.size >= 2) {
-            val nearIdx = findNearestRouteIndex(route.coordinates, GeoPoint(state.latitude, state.longitude))
+            val riderPt = GeoPoint(state.latitude, state.longitude)
+            val nearIdx = findNearestRouteIndex(route.coordinates, riderPt)
             if (nearIdx > _routeProgressIndex.value) _routeProgressIndex.value = nearIdx
             val remainKm = computeRemainingKm(route.coordinates, _routeProgressIndex.value)
             distLeftKm = remainKm
+
             if (route.steps.isNotEmpty()) {
-                val frac = _routeProgressIndex.value.toFloat() / route.coordinates.lastIndex.coerceAtLeast(1)
-                val stepIdx = (frac * route.steps.lastIndex).toInt().coerceIn(currentStepIndex, route.steps.lastIndex)
+                val hasCoords = route.steps.any { it.maneuverPoint != null }
+                val stepIdx = if (hasCoords) {
+                    var idx = currentStepIndex.coerceIn(0, route.steps.lastIndex)
+                    // Advance past any step whose maneuver point we just crossed (< 35m)
+                    while (idx < route.steps.lastIndex) {
+                        val mp = route.steps[idx].maneuverPoint
+                        if (mp != null && haversineKm(riderPt, mp) * 1000.0 <= 35.0) {
+                            idx++
+                        } else break
+                    }
+                    // Also pick the real upcoming step after index 0 ("depart")
+                    if (idx == 0 && route.steps.size > 1 && route.steps[0].maneuverType == "depart") {
+                        idx = 1
+                    }
+                    idx
+                } else {
+                    val frac = _routeProgressIndex.value.toFloat() / route.coordinates.lastIndex.coerceAtLeast(1)
+                    (frac * route.steps.lastIndex).toInt().coerceIn(currentStepIndex, route.steps.lastIndex)
+                }
                 currentStepIndex = stepIdx
                 val step = route.steps[stepIdx]
-                val approxDistM = (remainKm * 1000.0).coerceAtLeast(0.0).coerceAtMost(step.distanceMeters.coerceAtLeast(20.0))
-                turnDistText = if (approxDistM >= 1000) String.format(Locale.US, "%.1f km", approxDistM / 1000.0) else "${approxDistM.toInt()} m"
+                val realDistM = step.maneuverPoint?.let { haversineKm(riderPt, it) * 1000.0 }
+                    ?: (remainKm * 1000.0)
+                val displayDistM = realDistM.coerceAtLeast(0.0)
+                turnDistText = if (displayDistM >= 1000.0) {
+                    String.format(Locale.US, "%.1f km", displayDistM / 1000.0)
+                } else {
+                    "${displayDistM.toInt().coerceAtLeast(10)} m"
+                }
                 turnStreetText = step.instruction
-                if (approxDistM in 280.0..380.0 && spoke350mForStep != stepIdx) {
+                if (displayDistM in 280.0..380.0 && spoke350mForStep != stepIdx) {
                     spoke350mForStep = stepIdx
                     ttsEngine.speakTurn("In 350 meters, ${step.instruction}", p.navVoiceMuted, urgent = false)
-                } else if (approxDistM in 40.0..120.0 && spoke100mForStep != stepIdx) {
+                } else if (displayDistM in 40.0..120.0 && spoke100mForStep != stepIdx) {
                     spoke100mForStep = stepIdx
                     ttsEngine.speakTurn("In 100 meters, ${step.instruction}", p.navVoiceMuted, urgent = true)
                 }
@@ -787,6 +812,11 @@ class CockpitViewModel @Inject constructor(
                 _routeError.value = "No matching place found for \"$query\". Check spelling or internet."
                 return@launch
             }
+            if (haversineKm(origin, dest) * 1000.0 < 25.0) {
+                _isRouting.value = false
+                _routeError.value = "Destination is right at your current location."
+                return@launch
+            }
             val result = osrmRepo.fetchRoute(origin, dest, query, _routeProfile.value)
             _isRouting.value = false
             if (result != null) {
@@ -810,15 +840,21 @@ class CockpitViewModel @Inject constructor(
     private fun applyActiveRoute(result: RouteResult, announcementPrefix: String) {
         _activeRoute.value = result
         _routeProgressIndex.value = 0
-        currentStepIndex = 0
+        val startStepIdx = if (result.steps.size > 1 && result.steps[0].maneuverType == "depart") 1 else 0
+        currentStepIndex = startStepIdx
         spoke350mForStep = -1
         spoke100mForStep = -1
         _showRouteLauncher.value = false
-        val firstStep = result.steps.firstOrNull()
-        val turnDist = firstStep?.let {
-            if (it.distanceMeters >= 1000) String.format(Locale.US, "%.1f km", it.distanceMeters / 1000.0)
-            else "${it.distanceMeters.toInt().coerceAtLeast(20)} m"
-        } ?: String.format(Locale.US, "%.1f km", result.distanceKm)
+        val firstStep = result.steps.getOrNull(startStepIdx) ?: result.steps.firstOrNull()
+        val origin = GeoPoint(_telemetry.value.latitude, _telemetry.value.longitude)
+        val firstDistM = firstStep?.maneuverPoint?.let { haversineKm(origin, it) * 1000.0 }
+            ?: firstStep?.distanceMeters
+            ?: (result.distanceKm * 1000.0)
+        val turnDist = if (firstDistM >= 1000.0) {
+            String.format(Locale.US, "%.1f km", firstDistM / 1000.0)
+        } else {
+            "${firstDistM.toInt().coerceAtLeast(20)} m"
+        }
         val turnText = firstStep?.instruction ?: result.destinationLabel
         val etaStr = "${result.durationMinutes / 60}h ${result.durationMinutes % 60}m"
         _telemetry.update {
@@ -855,6 +891,10 @@ class CockpitViewModel @Inject constructor(
     fun endRoute() {
         _activeRoute.value = null
         _routeProgressIndex.value = 0
+        currentStepIndex = 0
+        spoke350mForStep = -1
+        spoke100mForStep = -1
+        selectedDestinationPoint = null
         _routeError.value = null
         _routeWeatherAlert.value = null
         _showRouteLauncher.value = false

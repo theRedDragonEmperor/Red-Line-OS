@@ -586,6 +586,10 @@ private fun applyRouteOverlay(
     fitCamera: Boolean
 ) {
     if (activeRoute == null || activeRoute.coordinates.size < 2) {
+        style.removeLayer(ROUTE_COMET_LAYER)
+        style.removeSource(ROUTE_COMET_SRC)
+        style.removeLayer(TURN_RIPPLE_LAYER)
+        style.removeSource(TURN_RIPPLE_SRC)
         style.removeLayer(ROUTE_CORE_LAYER)
         style.removeLayer(ROUTE_GLOW_LAYER)
         style.removeLayer(ROUTE_DONE_LAYER)

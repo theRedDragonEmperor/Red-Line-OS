@@ -12,7 +12,8 @@ data class TurnStep(
     val instruction: String,
     val distanceMeters: Double,
     val maneuverType: String,
-    val modifier: String
+    val modifier: String,
+    val maneuverPoint: GeoPoint? = null
 )
 
 data class RouteResult(

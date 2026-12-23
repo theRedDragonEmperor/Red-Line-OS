@@ -25,26 +25,29 @@ class OsrmRoutingRepository @Inject constructor() {
         destLabel: String,
         profile: RouteProfile
     ): RouteResult? = withContext(Dispatchers.IO) {
-        val altFlag = if (profile == RouteProfile.TWISTY) "&alternatives=true" else ""
+        val altFlag = if (profile != RouteProfile.FASTEST) "&alternatives=3" else ""
         val urlStr = "https://router.project-osrm.org/route/v1/driving/" +
             "${origin.lng},${origin.lat};${destination.lng},${destination.lat}" +
             "?overview=full&geometries=geojson&steps=true$altFlag"
+
+        // Single clean retry handles transient 429/503/timeout on public OSRM demo server
+        val body = fetchBody(urlStr) ?: fetchBody(urlStr) ?: return@withContext null
+
         runCatching {
-            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 10000
-                setRequestProperty("User-Agent", "RedLineOS-Android/0.1")
-            }
-            val body = try {
-                if (conn.responseCode !in 200..299) return@runCatching null
-                conn.inputStream.bufferedReader().use { it.readText() }
-            } finally {
-                conn.disconnect()
-            }
             val root = JSONObject(body)
+            if (root.optString("code") != "Ok") return@runCatching null
             val routes = root.optJSONArray("routes") ?: return@runCatching null
             if (routes.length() == 0) return@runCatching null
-            val idx = if (profile == RouteProfile.TWISTY && routes.length() > 1) 1 else 0
+
+            val idx = when (profile) {
+                RouteProfile.TWISTY -> if (routes.length() > 1) 1 else 0
+                RouteProfile.GRAVEL -> when {
+                    routes.length() > 2 -> 2
+                    routes.length() > 1 -> 1
+                    else -> 0
+                }
+                RouteProfile.FASTEST -> 0
+            }
             val rt = routes.getJSONObject(idx)
 
             val coordsArr = rt.getJSONObject("geometry").getJSONArray("coordinates")
@@ -63,6 +66,10 @@ class OsrmRoutingRepository @Inject constructor() {
                         for (i in 0 until stepsArr.length()) {
                             val s = stepsArr.getJSONObject(i)
                             val m = s.optJSONObject("maneuver") ?: continue
+                            val locArr = m.optJSONArray("location")
+                            val pt = if (locArr != null && locArr.length() >= 2) {
+                                GeoPoint(lat = locArr.getDouble(1), lng = locArr.getDouble(0))
+                            } else null
                             add(
                                 TurnStep(
                                     instruction = formatInstruction(
@@ -72,7 +79,8 @@ class OsrmRoutingRepository @Inject constructor() {
                                     ),
                                     distanceMeters = s.optDouble("distance", 0.0),
                                     maneuverType = m.optString("type", "continue"),
-                                    modifier = m.optString("modifier", "")
+                                    modifier = m.optString("modifier", ""),
+                                    maneuverPoint = pt
                                 )
                             )
                         }
@@ -94,6 +102,20 @@ class OsrmRoutingRepository @Inject constructor() {
             )
         }.getOrNull()
     }
+
+    private fun fetchBody(urlStr: String): String? = runCatching {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 9000
+            readTimeout = 12000
+            setRequestProperty("User-Agent", "RedLineOS-Android/0.1")
+        }
+        try {
+            if (conn.responseCode !in 200..299) null
+            else conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
 
     private fun formatInstruction(type: String, modifier: String, road: String): String {
         val mod = modifier.replace('-', ' ').trim()
