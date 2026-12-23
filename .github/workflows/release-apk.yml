@@ -45,10 +45,10 @@ jobs:
               keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
             else
               rm -f "$HOME/.android/debug.keystore"
-              echo "::warning::DEBUG_KEYSTORE_BASE64 is invalid base64! Falling back to CI-generated debug keystore."
+              echo "::warning::DEBUG_KEYSTORE_BASE64 is not valid base64 — falling back to ephemeral debug keystore."
             fi
           else
-            echo "::warning::DEBUG_KEYSTORE_BASE64 secret is not set! CI will generate a random debug keystore, causing package signature conflicts when updating over existing installs."
+            echo "::warning::DEBUG_KEYSTORE_BASE64 secret is not set! CI will generate a random debug keystore."
           fi
 
       - name: Grant execute permission for gradlew
