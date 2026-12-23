@@ -1,64 +1,96 @@
 <div align="center">
 
-<img src="docs/assets/redline_logo.png" alt="RedLine OS Logo" width="128"/>
+<img src="docs/assets/redline_logo.png" alt="RedLine OS Logo" width="120"/>
 
 <br/><br/>
 
-<img src="docs/assets/hero_banner.svg" alt="RedLine OS — Tactical Motorsport Cockpit" width="100%"/>
+<img src="docs/assets/hero_banner.svg" alt="RedLine OS — Animated MotoGP Cyber-Grid Hero Banner" width="100%"/>
 
 <br/><br/>
 
-[![Status](https://img.shields.io/badge/Status-Active_Android_Build-22C55E?style=for-the-badge&logo=android&logoColor=white)](PLAN.md)
-[![Latest APK](https://img.shields.io/badge/Download-Latest_APK-FF2A2A?style=for-the-badge&logo=github&logoColor=white)](https://github.com/theRedDragonEmperor/Red-Line-OS/releases/tag/latest)
-[![Maps](https://img.shields.io/badge/Maps-MapLibre_%2B_OSRM-38BDF8?style=for-the-badge&logo=openstreetmap&logoColor=white)](docs/03_screens_and_navigation.md)
-[![Media](https://img.shields.io/badge/Media-Mochy_%2B_Lyrics_%2B_Calls-F59E0B?style=for-the-badge&logo=musicbrainz&logoColor=white)](docs/01_architecture_services.md)
-[![Telemetry](https://img.shields.io/badge/Telemetry-50Hz_IMU_%2B_Room-A855F7?style=for-the-badge&logo=speedtest&logoColor=white)](docs/02_database_schema.md)
-[![Auto Update](https://img.shields.io/badge/OTA-GitHub_Auto_Update-EF4444?style=for-the-badge&logo=rocket&logoColor=white)](.github/workflows/release-apk.yml)
+[![Android](https://img.shields.io/badge/Android-minSdk_26_%7C_targetSdk_35-22C55E?style=for-the-badge&logo=android&logoColor=white)](app/build.gradle.kts)
+[![Download Latest APK](https://img.shields.io/badge/Download-Latest_APK-FF2A2A?style=for-the-badge&logo=github&logoColor=white)](https://github.com/theRedDragonEmperor/Red-Line-OS/releases/tag/latest)
+[![Routing](https://img.shields.io/badge/Routing-TomTom_%2B_Valhalla_%2B_OSRM-38BDF8?style=for-the-badge&logo=openstreetmap&logoColor=white)](app/src/main/java/com/redline/os/feature/navigation/OsrmRoutingRepository.kt)
+[![Search](https://img.shields.io/badge/Search-9--Engine_%2B_Maps_Links-F59E0B?style=for-the-badge&logo=googlemaps&logoColor=white)](app/src/main/java/com/redline/os/feature/navigation/GeocodingRepository.kt)
+[![Telemetry](https://img.shields.io/badge/IMU-50Hz_Orientation--Aware-A855F7?style=for-the-badge&logo=speedtest&logoColor=white)](app/src/main/java/com/redline/os/feature/telemetry/ImuTelemetryEngine.kt)
+[![Auto Update](https://img.shields.io/badge/OTA-GitHub_Auto--Update-EF4444?style=for-the-badge&logo=rocket&logoColor=white)](.github/workflows/release-apk.yml)
 
 <br/>
 
-<h3>A distraction-free, glove-friendly motorcycling cockpit OS for handlebar-mounted Android phones.</h3>
+<h3>A distraction-free, glove-friendly motorcycling cockpit OS built for handlebar-mounted Android phones.</h3>
 
-*Uniting **MapLibre Native + OSRM** turn-by-turn navigation, **auto-detected media & live lyrics** (**Mochy**, Spotify, YT Music, Podcasts), **call & notification ticker**, **50 Hz phone-IMU telemetry**, **sidebar-tabbed Settings**, **Radial 15s Crash SOS**, and **in-app GitHub Auto-Update**.*
+<p>
+  <sub><b>MapLibre Native</b> • <b>TomTom Live-Traffic Motorcycle</b> • <b>Valhalla / OSRM / BRouter</b> • <b>Auto-Detected Media &amp; Live Lyrics</b> • <b>50Hz IMU</b> • <b>Radial 15s Crash SOS</b> • <b>OTA Auto-Update</b></sub>
+</p>
 
 </div>
 
 <br/>
 
-<img src="docs/assets/shift_divider.svg" alt="Shift Light Divider" width="100%"/>
+<img src="docs/assets/shift_divider.svg" alt="F1 Shift Light Divider" width="100%"/>
 
 <div align="center">
 
-## Live Cockpit Layout Preview
+## Live Animated 60/40 Cockpit Simulation
 
-<img src="docs/assets/cockpit_preview.svg" alt="RedLine OS 60/40 Cockpit & 2-Layer Taskbar Preview" width="100%"/>
+<img src="docs/assets/cockpit_preview.svg" alt="RedLine OS Live Animated Cockpit Preview" width="100%"/>
+
+<p><sub>Landscape <code>60/40</code> split (with 1-tap <b>Flip</b>) • 2-Layer OS Taskbar • Live <b><code>HH:mm:ss • dd MMM</code></b> clock • Moving marker &amp; sonar turn ripple • Spinning vinyl &amp; synced lyrics deck</sub></p>
 
 </div>
 
 <br/>
 
-<img src="docs/assets/shift_divider.svg" alt="Shift Light Divider" width="100%"/>
+<img src="docs/assets/shift_divider.svg" alt="F1 Shift Light Divider" width="100%"/>
 
 <div align="center">
 
-## Core Feature Grid
+## 5-Engine Live-Traffic &amp; Open-Source Routing Cascade
 
-| Navigation & Live Map | Media, Lyrics & Calls |
-| :--- | :--- |
-| **5-Engine Live-Traffic & Open-Source Routing** — **TomTom Live-Traffic Motorcycle** (real Indian `traffic=true` jam-aware ETA + NH/SH road numbers + `thrilling` twisty mode) + keyless auto-failover (**`Valhalla` motorcycle**, **`FOSSGIS OSRM`**, **`Project OSRM`**, **`BRouter`**); **9-engine search** (+ **Google Maps / WhatsApp link resolver** & optional `Google Places` / `Mappls`), **Room Frequent Routes (`MIGRATION_3_4`)**, & **Fuel Finder**. | **Auto-Detect Media Bridge** — Mirrors **Mochy**, Spotify, YT Music & Podcasts via `MediaSessionManager` with `64dp–80dp` glove-friendly controls & `±15s` podcast skip. |
-| **HiDPI `@2x` Maps & 4 Rider Markers** — `Stealth`, `Terrain`, `Satellite`, `Daylight` (MapTiler `@2x` retina, auto-`1x` on low-end, or keyless `Esri` / `OpenTopoMap`), `AUTO` Heading-Up ↔ `N` North-Up compass, plus `Delta`, `Sportbike`, `Naked` & `Helmet` markers. | **Live Lyrics (`LyricsRepository`)** — Synced lyrics overlay with Beat Glow, Typewriter & Tilt-Flip animations plus DataStore font/style controls inside sidebar-tabbed **Settings**. |
-| **Open-Meteo Weather & Road Alerts** — Live temp/rain/wind pill + storm/fog warnings, offline **Speed Camera / Toll Plaza (`<1.5 km`)** alerts, and **5s full-screen Overspeed Flash** with chime. | **Call Bridge & Notification Ticker** — Hands-free incoming call HUD (`CallBridgeController`) + non-intrusive riding notification ticker (`NotificationTickerController`). |
-
-| Telemetry, Garage & Safety | Smart OS & Auto-Update |
-| :--- | :--- |
-| **50 Hz Orientation-Aware IMU & Calibrated GPS** — Remapped Accel+Gyro lean angle (`0°` upright in every orientation), stale-seed/jump-guarded high-accuracy GPS, **auto-record on route start + auto-end/save/GPX on arrival (`<=45m`) + 1-tap `End Ride`**, `Room` ride/service/fuel logs, & **Ride Summary PNG (`RideSummaryCardExporter`)**. | **Cyber Grid Splash, Live Clock & OLED HUD** — **Cyber Grid Glitch + 5-Pod F1/MotoGP Lights** launch (clean sub-bass lights-out chime); **live `HH:mm:ss • EEE, dd MMM` (`tnum`) clock** in both **Taskbar** & **OLED HUD**, Trip Timer, Next Turn Progress Bar, Fuel/Rest estimates, & **low-end auto-optimization**. |
-| **Radial 15s Crash SOS & ICE Card** — `>4.5G` impact detection, radial countdown arc, `I'M OK` / `CALL 112` / `SEND NOW`, plus **WearOS + Apple Watch BLE** companion. | **In-App GitHub Auto-Update** — `AppUpdateManager` checks standard **`latest` GitHub Releases** (`prerelease: false`) with in-Settings **Checking / Up-to-Date** status popups & shared debug keystore signing. |
+<img src="docs/assets/routing_engine.svg" alt="Animated 5-Engine Routing Failover Pipeline" width="100%"/>
 
 </div>
 
 <br/>
 
-<img src="docs/assets/shift_divider.svg" alt="Shift Light Divider" width="100%"/>
+<div align="center">
+
+## Complete Feature Matrix
+
+| Navigation &amp; Maps | Media, Lyrics &amp; Calls |
+| :--- | :--- |
+| **5-Engine Auto-Failover Routing** — **TomTom Live-Traffic Motorcycle** (`traffic=true`, NH/SH numbers, `thrilling` twisty mode) + keyless **Valhalla Motorcycle**, **FOSSGIS OSRM**, **Project OSRM**, &amp; **BRouter**. | **Auto-Detect Media Bridge** — Mirrors **Mochy**, Spotify, YT Music &amp; Podcasts via `MediaSessionManager` with `64–80dp` glove-friendly controls, seek bar, queue, shuffle/repeat &amp; `±15s` skip. |
+| **9-Engine Search + WhatsApp/Maps Links** — Parallel merge across **ArcGIS**, **Open-Meteo**, **Overpass Nearby**, **Photon**, **Nominatim**, **TomTom**, **Geoapify** (+ optional **Google Places** &amp; **Mappls**). Paste **`lat,lng`** or **`maps.app.goo.gl`** links directly! | **Animated Synced Lyrics** — `LyricsRepository` with English/Hinglish translations, **Beat Glow**, **Typewriter**, **Tilt-Flip**, Wipe Fill, Blur Depth &amp; font size controls inside sidebar-tabbed **Settings**. |
+| **HiDPI `@2x` Maps &amp; 4 Rider Markers** — `Stealth`, `Terrain`, `Satellite`, `Daylight` (MapTiler `@2x` retina, auto-`1x` on low-end, or keyless `Esri` / `OpenTopoMap`), `AUTO` Heading-Up ↔ `N` North-Up, **4 markers** (`Delta`, `Sportbike`, `Naked`, `Helmet`). | **Hands-Free Call Bridge &amp; Ticker** — Incoming SIM/VoIP call popup (`Answer` / `Decline`) + non-intrusive 3.4s phone notification ticker tucked inside the taskbar. |
+| **Frequent Routes &amp; Auto-Record Lifecycle** — Room **v4 (`MIGRATION_3_4`)** saves visited destinations (`3×` badge, 1-tap relaunch). New route **auto-starts ride recording**; arrival **`≤45m`** or **`End Ride`** auto-saves, exports `.gpx` &amp; sets parking pin. | **Speed-Adaptive Audio &amp; Helmet TTS** — `AudioFocus` ducking, pit-radio turn chimes, traffic-stop `-30%` dip, BT reconnect auto-resume, clean sub-bass F1 lights-out chime &amp; 5s overspeed shift flash. |
+
+</div>
+
+<br/>
+
+<img src="docs/assets/shift_divider.svg" alt="F1 Shift Light Divider" width="100%"/>
+
+<div align="center">
+
+## Safety, Telemetry &amp; Smart OS
+
+<img src="docs/assets/safety_telemetry.svg" alt="Animated IMU Lean Gauge, Crash SOS, OTA Auto-Update and OLED HUD" width="100%"/>
+
+</div>
+
+<br/>
+
+| System Capability | Why It Matters on a Real Ride |
+| :--- | :--- |
+| **50 Hz Orientation-Aware IMU** | Remaps axes across `ROTATION_0/90/180/270` so upright landscape phones always read **`0°`** (zero false red spikes!), with flat-on-desk damping & shortest-angle `Zero IMU 0°`. |
+| **Live Seconds + Date Clock (`tnum`)** | Identical crisp **`HH:mm:ss • EEE, dd MMM`** pill in both **Taskbar Layer 1** and **OLED Minimal HUD**, aligned to second boundaries with cached formatters. |
+| **Radial 15s Crash SOS &amp; ICE Card** | `>4.5G` impact + speed-drop check triggers countdown ring, `I'M OK`, `CALL 112`, `SEND NOW`, &amp; editable Medical ICE Card synced with active bike plate. |
+| **Thermal OLED HUD &amp; Low-End Profile** | Auto-switches on `THERMAL_STATUS_SEVERE` (or manual toggle) to pure `#000000` HUD with Clock, Trip Timer, Next Turn bar &amp; Fuel/Rest estimates. `DevicePerfProfile` tunes blur/tiles/animations on ≤4 GB RAM devices. |
+| **Smartwatch &amp; OTA Auto-Update** | WearOS `MessageClient` + Apple Watch Ultra BLE GATT server bridge. `AppUpdateManager` checks standard **`latest` GitHub Releases** (`prerelease: false`) with shared debug keystore signing &amp; in-Settings Checking / Up-to-Date popups. |
+
+<br/>
+
+<img src="docs/assets/shift_divider.svg" alt="F1 Shift Light Divider" width="100%"/>
 
 <div align="center">
 
@@ -68,45 +100,59 @@
 
 ```mermaid
 flowchart LR
-    UI["Compose Cockpit UI<br/>(60/40 HUD • Taskbar • Sidebar Settings • SOS)"]
-    SVC["Unified CockpitForegroundService<br/>(location | mediaPlayback | connectedDevice)"]
-    NAV["MapLibre + OSRM + RoadAlerts<br/>(GPX • Open-Meteo • SpeedCam/Toll)"]
-    MED["Media, Lyrics & Call Bridge<br/>(MediaSession • Lyrics • Call/Ticker • TTS)"]
-    IMU["50Hz IMU + OBD-II Engine<br/>(Lean° • >4.5G Crash • ELM327)"]
-    OTA["Watch BLE & Auto-Update<br/>(WearOS / Apple BLE • GitHub APK)"]
-    DB["Room DB + DataStore<br/>(Rides • Bikes • Fuel • Lyrics Prefs)"]
+    UI["Compose Cockpit UI<br/>(60/40 Split • Taskbar • OLED HUD • Settings • SOS)"]
+    SVC["Unified CockpitForegroundService<br/>(Calibrated GPS • Media • BT • Thermal)"]
+    NAV["5-Engine Routing + 9-Engine Search<br/>(TomTom Live • Valhalla • OSRM • BRouter • Maps Links)"]
+    MED["Media, Lyrics &amp; Call Bridge<br/>(MediaSession • Translations • TTS • Alerts)"]
+    IMU["50Hz Orientation-Aware IMU + OBD-II<br/>(Lean° • &gt;4.5G Crash • ELM327)"]
+    DB["Room DB v4 (MIGRATION_3_4) + DataStore<br/>(Rides • Route History • Garage • Pins • ICE)"]
+    OTA["GitHub OTA Auto-Update + Watch BLE<br/>(Shared Keystore • Latest Release)"]
 
     UI <-->|"StateFlow / MVI"| SVC
     SVC --> NAV
     SVC --> MED
     SVC --> IMU
-    SVC <--> OTA
     SVC <--> DB
+    SVC <--> OTA
 ```
 
 <br/>
 
-<img src="docs/assets/shift_divider.svg" alt="Shift Light Divider" width="100%"/>
+<img src="docs/assets/shift_divider.svg" alt="F1 Shift Light Divider" width="100%"/>
 
 <div align="center">
 
-## Quick Start & Auto-Release APK
+## Quick Start &amp; Optional API Keys
 
 </div>
 
-<div align="center">
-
-| Method | Steps |
+| Method | Instructions |
 | :--- | :--- |
-| **1. Direct APK Install** | Download **`RedLineOS-debug.apk`** from [**GitHub Releases (`latest`)**](https://github.com/theRedDragonEmperor/Red-Line-OS/releases/tag/latest) — rebuilt automatically on every push to `main` via [release-apk.yml](.github/workflows/release-apk.yml) with shared keystore signing. |
-| **2. Build in Android Studio** | Open this folder with **Gradle JDK → Eclipse Temurin 17** (`compileSdk 35`, `minSdk 26`). *(Optional)* Add `GEOAPIFY_API_KEY`, `TOMTOM_API_KEY`, `MAPTILER_API_KEY` to git-ignored `local.properties` — or leave blank for 100% keyless open-source maps & weather. |
+| **1. Direct APK Install** | Grab **`RedLineOS-debug.apk`** from [**GitHub Releases (`latest`)**](https://github.com/theRedDragonEmperor/Red-Line-OS/releases/tag/latest) — rebuilt automatically on every push to `main` via [release-apk.yml](.github/workflows/release-apk.yml) (`prerelease: false`, shared keystore). |
+| **2. Build in Android Studio** | Open this repo with **Gradle JDK → Eclipse Temurin 17** (`compileSdk 35`, `minSdk 26`, Gradle `8.13`, AGP `8.13.2`). |
 
-</div>
+<details>
+<summary><b>Optional API Keys (<code>local.properties</code> / GitHub Secrets) — zero hardcoded keys!</b></summary>
+
+<br/>
+
+Leave any key blank and RedLine OS falls back cleanly to 100% keyless open-source maps, weather &amp; routing:
+
+```properties
+# Optional — git-ignored local.properties (or add as GitHub Actions secrets)
+TOMTOM_API_KEY=         # Enables live-traffic motorcycle routing, thrilling mode & traffic raster layer
+MAPTILER_API_KEY=       # Enables @2x HiDPI retina map tiles
+GEOAPIFY_API_KEY=       # Enhances autocomplete & reverse geocoding
+GOOGLE_PLACES_API_KEY=  # Optional Google Places API (New) search depth
+MAPPLS_API_KEY=         # Optional Mappls (MapmyIndia) Indian POI autosuggest
+```
+
+</details>
 
 <br/>
 
 <div align="center">
 
-<sub>Built with Kotlin • Jetpack Compose • Hilt • MapLibre Native • OSRM • Open-Meteo • Room • DataStore</sub>
+<sub>Built with Kotlin • Jetpack Compose • Hilt • Room • DataStore • Media3 • MapLibre Native • TomTom • Valhalla • OSRM • BRouter • Open-Meteo</sub>
 
 </div>

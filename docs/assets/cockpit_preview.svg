@@ -1,149 +1,269 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 320" width="900" height="320">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 410" width="960" height="410">
   <defs>
-    <linearGradient id="albumArt" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1E0A2E"/>
-      <stop offset="55%" stop-color="#DC2626"/>
-      <stop offset="100%" stop-color="#F97316"/>
+    <linearGradient id="screenBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#07090F"/>
+      <stop offset="100%" stop-color="#0D111A"/>
     </linearGradient>
-    <clipPath id="frameClip">
-      <rect x="16" y="12" width="868" height="296" rx="20"/>
-    </clipPath>
+    <linearGradient id="mapBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0A1220"/>
+      <stop offset="100%" stop-color="#0F1B2E"/>
+    </linearGradient>
+    <linearGradient id="artGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF2A2A" stop-opacity="0.32"/>
+      <stop offset="55%" stop-color="#1E1B4B" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#0D1017" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+    <path id="activeRoutePath" d="M76,264 C118,220 165,244 218,192 C270,142 325,168 386,120 C432,84 475,92 508,68"/>
+    <clipPath id="frameClip"><rect width="960" height="410" rx="22"/></clipPath>
+    <clipPath id="mapClip"><rect x="14" y="14" width="554" height="310" rx="16"/></clipPath>
   </defs>
 
-  <!-- Chassis Bezel -->
-  <rect x="8" y="4" width="884" height="312" rx="26" fill="#121216" stroke="#2A2A34" stroke-width="2"/>
-
   <g clip-path="url(#frameClip)">
-    <!-- Screen Background -->
-    <rect x="16" y="12" width="868" height="296" fill="#070709"/>
+    <rect width="960" height="410" fill="url(#screenBg)"/>
 
-    <!-- LEFT 60% MAP ZONE (x: 16..536) -->
-    <rect x="16" y="12" width="520" height="222" fill="#0B0C10"/>
-    <path d="M16 70 L536 105 M16 165 L536 140 M140 12 L105 234 M380 12 L420 234" stroke="#1C1E26" stroke-width="3" fill="none"/>
-    <path d="M35 215 L255 110 L520 35" stroke="#282B36" stroke-width="6" fill="none"/>
+    <!-- LEFT 60% : LIVE MAPLIBRE NAVIGATION PANE -->
+    <g clip-path="url(#mapClip)">
+      <rect x="14" y="14" width="554" height="310" fill="url(#mapBg)"/>
+      <!-- Subtle map road grid -->
+      <g stroke="#1E293B" stroke-width="1.2" opacity="0.75">
+        <path d="M14,90 L568,90 M14,160 L568,160 M14,230 L568,230 M14,290 L568,290"/>
+        <path d="M110,14 L110,324 M210,14 L210,324 M310,14 L310,324 M410,14 L410,324 M500,14 L500,324"/>
+        <path d="M25,310 L540,42" stroke="#263449" stroke-width="2"/>
+      </g>
 
-    <!-- Active Route Glow + Animated Pulse -->
-    <path d="M250 232 L262 135 L395 75 L515 35" stroke="#FF2A2A" stroke-width="9" stroke-opacity="0.30" stroke-linecap="round" fill="none"/>
-    <path d="M250 232 L262 135 L395 75 L515 35" stroke="#FF2A2A" stroke-width="4" stroke-linecap="round" fill="none" stroke-dasharray="10 6">
-      <animate attributeName="stroke-dashoffset" values="32;0" dur="1.4s" repeatCount="indefinite"/>
-    </path>
+      <!-- Muted traveled path + glowing active route ahead -->
+      <use href="#activeRoutePath" fill="none" stroke="#3B82F6" stroke-width="11" stroke-opacity="0.22" stroke-linecap="round"/>
+      <use href="#activeRoutePath" fill="none" stroke="url(#accentGrad)" stroke-width="4.5" stroke-linecap="round"/>
+      <!-- Animated flowing route energy pulse -->
+      <use href="#activeRoutePath" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"
+           stroke-dasharray="18 220" opacity="0.9">
+        <animate attributeName="stroke-dashoffset" values="240;0" dur="2.6s" repeatCount="indefinite"/>
+      </use>
 
-    <!-- Fuel Pin -->
-    <circle cx="395" cy="75" r="10" fill="#121217" stroke="#22C55E" stroke-width="2"/>
-    <text x="395" y="79" text-anchor="middle" font-size="10">⛽</text>
+      <!-- Sonar turn ripple at next maneuver -->
+      <g transform="translate(386, 120)">
+        <circle r="6" fill="none" stroke="#22D3EE" stroke-width="2">
+          <animate attributeName="r" values="6;28" dur="1.8s" repeatCount="indefinite"/>
+          <animate attributeName="opacity" values="0.9;0" dur="1.8s" repeatCount="indefinite"/>
+        </circle>
+        <circle r="5" fill="#FFFFFF" stroke="#3B82F6" stroke-width="2.5"/>
+      </g>
 
-    <!-- Bike Chevron -->
-    <g transform="translate(256, 178) rotate(8)">
-      <polygon points="0,-13 10,10 0,5 -10,10" fill="#FFFFFF" stroke="#FF2A2A" stroke-width="2"/>
+      <!-- Destination Pin -->
+      <g transform="translate(508, 68)">
+        <circle r="8" fill="#EF4444" stroke="#FFFFFF" stroke-width="2"/>
+        <circle r="14" fill="none" stroke="#EF4444" stroke-width="1.5" opacity="0.6">
+          <animate attributeName="r" values="8;20" dur="1.6s" repeatCount="indefinite"/>
+          <animate attributeName="opacity" values="0.8;0" dur="1.6s" repeatCount="indefinite"/>
+        </circle>
+      </g>
+
+      <!-- Animated Rider Delta Marker racing smoothly along the route -->
+      <g>
+        <animateMotion dur="5.8s" repeatCount="indefinite" rotate="auto">
+          <mpath href="#activeRoutePath"/>
+        </animateMotion>
+        <circle r="13" fill="#3B82F6" fill-opacity="0.28"/>
+        <polygon points="10,0 -7,-6 -3,0 -7,6" fill="#FFFFFF" stroke="#3B82F6" stroke-width="1.6"/>
+      </g>
+
+      <!-- Top HUD Strip -->
+      <g transform="translate(26, 26)">
+        <!-- Turn Banner -->
+        <rect width="218" height="46" rx="11" fill="#0B0E17" fill-opacity="0.92" stroke="#283044"/>
+        <rect x="7" y="7" width="32" height="32" rx="8" fill="#3B82F6"/>
+        <path d="M23,14 L23,31 M23,14 L17,20 M23,14 L29,20" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="48" y="21" fill="#FFFFFF" font-family="system-ui,sans-serif" font-size="14" font-weight="900">350 m</text>
+        <text x="48" y="36" fill="#94A3B8" font-family="system-ui,sans-serif" font-size="9.5" font-weight="700">Turn left onto NH150</text>
+
+        <!-- Route / GPX + End Ride + Limit + Compass -->
+        <g transform="translate(282, 5)">
+          <rect x="0" y="0" width="84" height="36" rx="9" fill="#0B0E17" fill-opacity="0.92" stroke="#283044"/>
+          <text x="42" y="22" text-anchor="middle" fill="#FFFFFF" font-family="system-ui,sans-serif" font-size="10" font-weight="800">Route / GPX</text>
+
+          <rect x="90" y="0" width="70" height="36" rx="9" fill="#2A0B10" stroke="#EF4444" stroke-width="1.2"/>
+          <text x="125" y="22" text-anchor="middle" fill="#FFFFFF" font-family="system-ui,sans-serif" font-size="10" font-weight="900">■ End Ride</text>
+
+          <circle cx="184" cy="18" r="17" fill="#FFFFFF" stroke="#3B82F6" stroke-width="3"/>
+          <text x="184" y="22" text-anchor="middle" fill="#000000" font-family="monospace" font-size="11" font-weight="900">60</text>
+
+          <circle cx="226" cy="18" r="17" fill="#0B0E17" stroke="#3B82F6" stroke-width="1.4"/>
+          <text x="226" y="22" text-anchor="middle" fill="#FFFFFF" font-family="monospace" font-size="8" font-weight="900">AUTO</text>
+        </g>
+      </g>
+
+      <!-- Bottom Map Controls -->
+      <g transform="translate(26, 280)">
+        <rect x="0" y="0" width="128" height="32" rx="9" fill="#0B0E17" fill-opacity="0.92" stroke="#283044"/>
+        <text x="14" y="20" fill="#F59E0B" font-family="system-ui,sans-serif" font-size="11" font-weight="900">▲</text>
+        <text x="38" y="20" fill="#38BDF8" font-family="system-ui,sans-serif" font-size="11" font-weight="900">●</text>
+        <text x="64" y="20" fill="#22C55E" font-family="system-ui,sans-serif" font-size="11" font-weight="900">⛽</text>
+        <text x="92" y="20" fill="#94A3B8" font-family="monospace" font-size="9" font-weight="800">PIN</text>
+
+        <rect x="366" y="0" width="164" height="32" rx="9" fill="#0B0E17" fill-opacity="0.92" stroke="#283044"/>
+        <text x="382" y="20" fill="#E2E8F0" font-family="system-ui,sans-serif" font-size="10" font-weight="800">Stealth</text>
+        <text x="434" y="20" fill="#38BDF8" font-family="system-ui,sans-serif" font-size="10" font-weight="800">●</text>
+        <text x="454" y="20" fill="#FFFFFF" font-family="system-ui,sans-serif" font-size="10" font-weight="900">◎ Recenter</text>
+      </g>
+
+      <rect x="14" y="14" width="554" height="310" rx="16" fill="none" stroke="#232B3E" stroke-width="1.5"/>
     </g>
 
-    <!-- Turn Banner -->
-    <rect x="30" y="24" width="188" height="48" rx="11" fill="#121217" stroke="#26262F"/>
-    <rect x="38" y="32" width="32" height="32" rx="8" fill="#FF2A2A"/>
-    <path d="M51 41 L59 48 L51 55" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-    <text x="80" y="45" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="15" font-weight="800">350 m</text>
-    <text x="80" y="61" fill="#9CA3AF" font-family="system-ui, sans-serif" font-size="10.5">Right onto NH-48</text>
+    <!-- RIGHT 40% : MEDIA DECK + LIVE LYRICS + EQUALIZER -->
+    <g transform="translate(580, 14)">
+      <rect width="366" height="310" rx="16" fill="url(#artGlow)" stroke="#232B3E" stroke-width="1.5"/>
 
-    <!-- Tactical Brightness Pill (Left-Center) -->
-    <rect x="26" y="88" width="26" height="92" rx="10" fill="#121217" stroke="#26262F"/>
-    <text x="39" y="102" text-anchor="middle" font-size="9">☀️</text>
-    <rect x="35" y="108" width="8" height="54" rx="4" fill="#1A1A22" stroke="#26262F"/>
-    <rect x="35" y="118" width="8" height="44" rx="4" fill="#FF2A2A"/>
-    <rect x="35" y="118" width="8" height="4" rx="2" fill="#FFFFFF"/>
-    <text x="39" y="173" text-anchor="middle" fill="#9CA3AF" font-family="monospace" font-size="7.5" font-weight="700">82%</text>
+      <!-- Source Pill & Quick Deck Controls -->
+      <rect x="16" y="14" width="128" height="24" rx="7" fill="#0B0E17" stroke="#283044"/>
+      <circle cx="29" cy="26" r="3.5" fill="#22C55E">
+        <animate attributeName="opacity" values="1;0.3;1" dur="1.4s" repeatCount="indefinite"/>
+      </circle>
+      <text x="40" y="30" fill="#FFFFFF" font-family="monospace" font-size="9.5" font-weight="900">AUTO • MOCHY</text>
 
-    <!-- Speed Limit + Route Pill -->
-    <rect x="388" y="24" width="90" height="32" rx="10" fill="#121217" stroke="#26262F"/>
-    <text x="433" y="44" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="11" font-weight="700">🔍 Route</text>
-    <circle cx="504" cy="40" r="17" fill="#FFFFFF" stroke="#FF2A2A" stroke-width="3"/>
-    <text x="504" y="44" text-anchor="middle" fill="#000000" font-family="system-ui, sans-serif" font-size="12" font-weight="900">80</text>
+      <!-- Live Animated Equalizer Bars -->
+      <g transform="translate(306, 16)">
+        <rect x="0" y="12" width="4" height="10" rx="2" fill="#22D3EE">
+          <animate attributeName="height" values="4;18;8;20;6;4" dur="0.9s" repeatCount="indefinite"/>
+          <animate attributeName="y" values="18;4;14;2;16;18" dur="0.9s" repeatCount="indefinite"/>
+        </rect>
+        <rect x="8" y="6" width="4" height="16" rx="2" fill="#3B82F6">
+          <animate attributeName="height" values="16;6;20;10;18;16" dur="0.75s" repeatCount="indefinite"/>
+          <animate attributeName="y" values="6;16;2;12;4;6" dur="0.75s" repeatCount="indefinite"/>
+        </rect>
+        <rect x="16" y="10" width="4" height="12" rx="2" fill="#FF2A2A">
+          <animate attributeName="height" values="8;20;5;16;12;8" dur="1.1s" repeatCount="indefinite"/>
+          <animate attributeName="y" values="14;2;17;6;10;14" dur="1.1s" repeatCount="indefinite"/>
+        </rect>
+        <rect x="24" y="14" width="4" height="8" rx="2" fill="#F59E0B">
+          <animate attributeName="height" values="18;5;15;7;20;18" dur="0.85s" repeatCount="indefinite"/>
+          <animate attributeName="y" values="4;17;7;15;2;4" dur="0.85s" repeatCount="indefinite"/>
+        </rect>
+        <rect x="32" y="8" width="4" height="14" rx="2" fill="#22C55E">
+          <animate attributeName="height" values="6;14;20;8;16;6" dur="0.95s" repeatCount="indefinite"/>
+          <animate attributeName="y" values="16;8;2;14;6;16" dur="0.95s" repeatCount="indefinite"/>
+        </rect>
+      </g>
 
-    <!-- Bottom Map Pills -->
-    <rect x="30" y="198" width="66" height="24" rx="8" fill="#121217" stroke="#26262F"/>
-    <text x="63" y="214" text-anchor="middle" fill="#22C55E" font-family="monospace" font-size="10.5" font-weight="700">⛽ 210km</text>
-    <rect x="102" y="198" width="54" height="24" rx="8" fill="#121217" stroke="#26262F"/>
-    <text x="129" y="214" text-anchor="middle" fill="#F59E0B" font-family="monospace" font-size="10.5" font-weight="700">🌅 42m</text>
+      <!-- Spinning Vinyl + Album Art Tile -->
+      <g transform="translate(18, 54)">
+        <g transform="translate(100, 62)">
+          <circle r="50" fill="#0A0A0D" stroke="#26262F" stroke-width="2"/>
+          <circle r="36" fill="none" stroke="#1F1F28" stroke-width="1"/>
+          <circle r="22" fill="none" stroke="#2E2E3A" stroke-width="1"/>
+          <circle cx="0" cy="-36" r="2.2" fill="#3B82F6"/>
+          <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="5.5s" repeatCount="indefinite" additive="sum"/>
+        </g>
+        <rect x="0" y="0" width="124" height="124" rx="16" fill="#18181B" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5"/>
+        <circle cx="62" cy="54" r="28" fill="#FF2A2A" fill-opacity="0.85"/>
+        <text x="62" y="61" text-anchor="middle" fill="#FFFFFF" font-family="system-ui,sans-serif" font-size="22" font-weight="900">R</text>
+        <text x="62" y="106" text-anchor="middle" fill="#E4E4E7" font-family="monospace" font-size="8.5" font-weight="800" letter-spacing="1.5">LIVE COVER</text>
+      </g>
 
-    <rect x="392" y="198" width="62" height="24" rx="8" fill="#121217" stroke="#26262F"/>
-    <text x="423" y="214" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="10" font-weight="700">🗺 Stealth</text>
-    <rect x="460" y="198" width="64" height="24" rx="8" fill="#121217" stroke="#26262F"/>
-    <text x="492" y="214" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="10" font-weight="700">⌖ Center</text>
+      <!-- Track & Synced Lyrics Teaser -->
+      <g transform="translate(198, 74)">
+        <text y="0" fill="#38BDF8" font-family="monospace" font-size="9" font-weight="900" letter-spacing="1.4">SYNCED LYRICS</text>
+        <text y="24" fill="#FFFFFF" font-family="system-ui,sans-serif" font-size="16" font-weight="900">Night Highway</text>
+        <text y="42" fill="#A1A1AA" font-family="system-ui,sans-serif" font-size="11" font-weight="600">RedLine Rider Mix</text>
+        <rect y="56" width="144" height="44" rx="10" fill="#0B0E17" fill-opacity="0.8" stroke="#283044"/>
+        <text x="10" y="75" fill="#FFFFFF" font-family="system-ui,sans-serif" font-size="10.5" font-weight="800">♪ Full throttle past</text>
+        <text x="10" y="90" fill="#71717A" font-family="system-ui,sans-serif" font-size="9.5" font-weight="600">the city glow...</text>
+      </g>
 
-    <!-- RIGHT 40% MEDIA DECK (x: 536..884) -->
-    <rect x="536" y="12" width="348" height="222" fill="#0C0C10"/>
-    <line x1="536" y1="12" x2="536" y2="234" stroke="#26262F"/>
+      <!-- Live Seek Bar -->
+      <g transform="translate(18, 200)">
+        <text y="10" fill="#A1A1AA" font-family="monospace" font-size="9.5" font-weight="700">1:24</text>
+        <rect x="34" y="4" width="262" height="5" rx="2.5" fill="#27272A"/>
+        <rect x="34" y="4" width="110" height="5" rx="2.5" fill="url(#accentGrad)">
+          <animate attributeName="width" values="40;240;40" dur="8s" repeatCount="indefinite"/>
+        </rect>
+        <circle cx="144" cy="6.5" r="5" fill="#FFFFFF">
+          <animate attributeName="cx" values="74;274;74" dur="8s" repeatCount="indefinite"/>
+        </circle>
+        <text x="304" y="10" fill="#A1A1AA" font-family="monospace" font-size="9.5" font-weight="700">3:42</text>
+      </g>
 
-    <!-- Auto Badge + Sena BT -->
-    <rect x="552" y="24" width="114" height="22" rx="7" fill="#121217" stroke="#26262F"/>
-    <circle cx="564" cy="35" r="3.5" fill="#22C55E">
-      <animate attributeName="opacity" values="1;0.3;1" dur="1.4s" repeatCount="indefinite"/>
-    </circle>
-    <text x="573" y="39" fill="#FFFFFF" font-family="monospace" font-size="10" font-weight="700">AUTO • MOCHY</text>
-    <text x="866" y="39" text-anchor="end" fill="#22C55E" font-family="system-ui, sans-serif" font-size="11" font-weight="700">🎧 Sena 50S</text>
+      <!-- Glove-Friendly Transport Controls -->
+      <g transform="translate(18, 226)">
+        <rect x="0" y="0" width="96" height="62" rx="14" fill="#181A22" stroke="#2A2F3E"/>
+        <text x="48" y="37" text-anchor="middle" fill="#FFFFFF" font-size="18" font-weight="900">⏮</text>
 
-    <!-- Album-Art Hero Card -->
-    <rect x="552" y="54" width="316" height="90" rx="14" fill="#121217" stroke="#26262F"/>
-    <rect x="562" y="64" width="54" height="54" rx="10" fill="url(#albumArt)"/>
-    <circle cx="589" cy="86" r="11" fill="#FBBF24"/>
-    <rect x="562" y="96" width="54" height="22" rx="4" fill="#09090B" fill-opacity="0.85"/>
-    <text x="626" y="82" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="14" font-weight="800">Nightcall</text>
-    <text x="626" y="97" fill="#9CA3AF" font-family="system-ui, sans-serif" font-size="10.5">Kavinsky • OutRun</text>
-    <rect x="626" y="106" width="22" height="14" rx="4" fill="#1A1A22" stroke="#26262F"/>
-    <text x="637" y="116" text-anchor="middle" fill="#FFFFFF" font-size="9">🔀</text>
-    <rect x="652" y="106" width="22" height="14" rx="4" fill="#1A1A22" stroke="#26262F"/>
-    <text x="663" y="116" text-anchor="middle" fill="#FFFFFF" font-size="9">🔁</text>
-    <rect x="802" y="106" width="54" height="14" rx="4" fill="#1A1A22" stroke="#26262F"/>
-    <text x="829" y="116" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="9" font-weight="700">≣ Queue</text>
+        <rect x="106" y="0" width="118" height="62" rx="14" fill="#3B82F6"/>
+        <text x="165" y="38" text-anchor="middle" fill="#FFFFFF" font-size="22" font-weight="900">❚❚</text>
 
-    <!-- Seek Progress -->
-    <rect x="562" y="128" width="294" height="4" rx="2" fill="#24242E"/>
-    <rect x="562" y="128" width="165" height="4" rx="2" fill="#FF2A2A">
-      <animate attributeName="width" values="145;210;145" dur="8s" repeatCount="indefinite"/>
-    </rect>
+        <rect x="234" y="0" width="96" height="62" rx="14" fill="#181A22" stroke="#2A2F3E"/>
+        <text x="282" y="37" text-anchor="middle" fill="#FFFFFF" font-size="18" font-weight="900">⏭</text>
+      </g>
+    </g>
 
-    <!-- Transport Buttons -->
-    <rect x="552" y="152" width="98" height="42" rx="11" fill="#1A1A22" stroke="#26262F"/>
-    <text x="601" y="178" text-anchor="middle" fill="#FFFFFF" font-size="15">⏮</text>
-    <rect x="661" y="152" width="98" height="42" rx="11" fill="#FF2A2A"/>
-    <text x="710" y="178" text-anchor="middle" fill="#FFFFFF" font-size="16" font-weight="800">⏸</text>
-    <rect x="770" y="152" width="98" height="42" rx="11" fill="#1A1A22" stroke="#26262F"/>
-    <text x="819" y="178" text-anchor="middle" fill="#FFFFFF" font-size="15">⏭</text>
+    <!-- 2-LAYER OS TASKBAR -->
+    <g transform="translate(0, 336)">
+      <rect width="960" height="74" fill="#101218" stroke="#242936" stroke-width="1"/>
+      <!-- Layer 1 -->
+      <g transform="translate(16, 10)" font-family="monospace" font-size="10" font-weight="800">
+        <rect x="0" y="0" width="92" height="22" rx="6" fill="#191C26" stroke="#292F3F"/>
+        <text x="10" y="14" fill="#94A3B8">SPD</text><text x="34" y="14" fill="#FFFFFF">84 km/h</text>
 
-    <!-- Bottom Media Actions -->
-    <rect x="552" y="200" width="153" height="26" rx="8" fill="#1A1A22" stroke="#26262F"/>
-    <text x="628" y="217" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700">🔊 Nav Voice: ON</text>
-    <rect x="715" y="200" width="153" height="26" rx="8" fill="#1A1A22" stroke="#26262F"/>
-    <text x="791" y="217" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700">↗ Open Mochy</text>
+        <rect x="98" y="0" width="84" height="22" rx="6" fill="#191C26" stroke="#292F3F"/>
+        <text x="108" y="14" fill="#94A3B8">ETA</text><text x="134" y="14" fill="#22C55E">1h 12m</text>
 
-    <!-- BOTTOM 2-LAYER OS TASKBAR (y: 234..308) -->
-    <rect x="16" y="234" width="868" height="74" fill="#121217"/>
-    <line x1="16" y1="234" x2="884" y2="234" stroke="#26262F"/>
-    <line x1="16" y1="266" x2="884" y2="266" stroke="#26262F"/>
+        <rect x="188" y="0" width="86" height="22" rx="6" fill="#191C26" stroke="#292F3F"/>
+        <text x="198" y="14" fill="#94A3B8">LEFT</text><text x="228" y="14" fill="#FFFFFF">64.2 km</text>
 
-    <!-- Layer 1 Telemetry -->
-    <text x="30" y="255" fill="#FFFFFF" font-family="monospace" font-size="16" font-weight="900">92</text>
-    <text x="54" y="255" fill="#FF2A2A" font-family="system-ui, sans-serif" font-size="10.5" font-weight="800">km/h</text>
-    <text x="98" y="255" fill="#9CA3AF" font-family="monospace" font-size="11">ETA <tspan fill="#22C55E" font-weight="700">21:48</tspan>  |  LEFT <tspan fill="#FFFFFF" font-weight="700">18.4 km</tspan>  |  COV <tspan fill="#FFFFFF" font-weight="700">42.6 km</tspan>  |  ALT <tspan fill="#FFFFFF" font-weight="700">640 m</tspan></text>
-    <text x="868" y="255" text-anchor="end" fill="#9CA3AF" font-family="monospace" font-size="11"><tspan fill="#22C55E" font-weight="700">📶 5G  ● GPS</tspan>   21:28 • 🔋 84%</text>
+        <rect x="280" y="0" width="76" height="22" rx="6" fill="#191C26" stroke="#292F3F"/>
+        <text x="290" y="14" fill="#94A3B8">ALT</text><text x="316" y="14" fill="#FFFFFF">474 m</text>
 
-    <!-- Layer 2 Dock + Next Fuel/Hotel + Shortcuts -->
-    <rect x="30" y="273" width="95" height="27" rx="8" fill="#FF2A2A"/>
-    <text x="77" y="291" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="11" font-weight="800">🗺 Nav</text>
-    <rect x="131" y="273" width="95" height="27" rx="8" fill="#1A1A22" stroke="#26262F"/>
-    <text x="178" y="291" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="11" font-weight="600">🎵 Library</text>
-    <rect x="232" y="273" width="95" height="27" rx="8" fill="#1A1A22" stroke="#26262F"/>
-    <text x="279" y="291" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="11" font-weight="600">📊 Rides</text>
+        <rect x="362" y="0" width="96" height="22" rx="6" fill="#191C26" stroke="#292F3F"/>
+        <text x="372" y="14" fill="#94A3B8">WTH</text><text x="398" y="14" fill="#38BDF8">24°C Clear</text>
 
-    <rect x="444" y="273" width="84" height="27" rx="8" fill="#1A1A22" stroke="#26262F"/>
-    <text x="486" y="291" text-anchor="middle" fill="#FFFFFF" font-family="monospace" font-size="11" font-weight="700">⛽ 4.2 km</text>
-    <rect x="534" y="273" width="84" height="27" rx="8" fill="#1A1A22" stroke="#26262F"/>
-    <text x="576" y="291" text-anchor="middle" fill="#FFFFFF" font-family="monospace" font-size="11" font-weight="700">🍽 7.8 km</text>
+        <!-- Right side status + Live Clock with Seconds -->
+        <circle cx="716" cy="11" r="3.5" fill="#22C55E">
+          <animate attributeName="opacity" values="1;0.3;1" dur="1.5s" repeatCount="indefinite"/>
+        </circle>
+        <text x="725" y="14" fill="#22C55E">GPS</text>
+        <text x="756" y="14" fill="#A1A1AA">86%</text>
 
-    <rect x="752" y="273" width="36" height="27" rx="8" fill="#1A1A22" stroke="#26262F"/>
-    <text x="770" y="291" text-anchor="middle" font-size="12">📷</text>
-    <rect x="794" y="273" width="36" height="27" rx="8" fill="#1A1A22" stroke="#26262F"/>
-    <text x="812" y="291" text-anchor="middle" font-size="12">📞</text>
-    <rect x="836" y="273" width="36" height="27" rx="8" fill="#1A1A22" stroke="#26262F"/>
-    <text x="854" y="291" text-anchor="middle" font-size="12">🔦</text>
+        <rect x="788" y="0" width="142" height="22" rx="6" fill="#191C26" stroke="#2E3648"/>
+        <text x="798" y="14" fill="#FFFFFF">23:54:12</text>
+        <text x="854" y="14" fill="#3B82F6">•</text>
+        <text x="864" y="14" fill="#A1A1AA">23 Dec</text>
+      </g>
+
+      <!-- Layer 2 -->
+      <g transform="translate(16, 40)" font-family="system-ui,sans-serif" font-size="10.5" font-weight="800">
+        <rect x="0" y="0" width="116" height="26" rx="8" fill="#191C26" stroke="#292F3F"/>
+        <rect x="26" y="11" width="76" height="4" rx="2" fill="#2C3242"/>
+        <rect x="26" y="11" width="54" height="4" rx="2" fill="#F59E0B"/>
+        <text x="10" y="17" fill="#F59E0B" font-size="10">☀</text>
+
+        <rect x="124" y="0" width="70" height="26" rx="8" fill="#3B82F6"/>
+        <text x="159" y="17" text-anchor="middle" fill="#FFFFFF">▲ Nav</text>
+
+        <rect x="200" y="0" width="78" height="26" rx="8" fill="#191C26" stroke="#292F3F"/>
+        <text x="239" y="17" text-anchor="middle" fill="#CBD5E1">♪ Library</text>
+
+        <rect x="284" y="0" width="74" height="26" rx="8" fill="#191C26" stroke="#292F3F"/>
+        <text x="321" y="17" text-anchor="middle" fill="#CBD5E1">~ Rides</text>
+
+        <!-- Center Notification / BT Battery Chip -->
+        <rect x="370" y="0" width="142" height="26" rx="8" fill="#151924" stroke="#2B3448"/>
+        <text x="382" y="17" fill="#38BDF8" font-family="monospace" font-size="9.5">🌡 34°C  🎧 TWS 82%</text>
+
+        <!-- Right Quick Shortcuts -->
+        <rect x="782" y="0" width="32" height="26" rx="8" fill="#191C26" stroke="#292F3F"/>
+        <text x="798" y="17" text-anchor="middle" fill="#CBD5E1" font-size="11">◉</text>
+        <rect x="820" y="0" width="32" height="26" rx="8" fill="#191C26" stroke="#292F3F"/>
+        <text x="836" y="17" text-anchor="middle" fill="#CBD5E1" font-size="11">✆</text>
+        <rect x="858" y="0" width="32" height="26" rx="8" fill="#191C26" stroke="#292F3F"/>
+        <text x="874" y="17" text-anchor="middle" fill="#CBD5E1" font-size="11">⚡</text>
+        <rect x="896" y="0" width="32" height="26" rx="8" fill="#191C26" stroke="#292F3F"/>
+        <text x="912" y="17" text-anchor="middle" fill="#CBD5E1" font-size="11">⚙</text>
+      </g>
+    </g>
+
+    <rect x="1" y="1" width="958" height="408" rx="21" fill="none" stroke="#252B3B" stroke-width="2"/>
   </g>
 </svg>

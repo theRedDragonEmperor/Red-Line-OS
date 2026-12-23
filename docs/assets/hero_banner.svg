@@ -1,94 +1,206 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 240" width="900" height="240">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" width="960" height="300">
   <defs>
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#050507"/>
-      <stop offset="50%" stop-color="#0B0B10"/>
-      <stop offset="100%" stop-color="#14070A"/>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#030407"/>
+      <stop offset="45%" stop-color="#080A12"/>
+      <stop offset="100%" stop-color="#17060A"/>
     </linearGradient>
-    <linearGradient id="redGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+    <linearGradient id="horizonGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0"/>
+      <stop offset="25%" stop-color="#22D3EE" stop-opacity="0.7"/>
+      <stop offset="50%" stop-color="#FF2A2A" stop-opacity="1"/>
+      <stop offset="75%" stop-color="#F59E0B" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="streakRed" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#FF2A2A" stop-opacity="0"/>
-      <stop offset="50%" stop-color="#FF2A2A" stop-opacity="0.9"/>
+      <stop offset="50%" stop-color="#FF2A2A" stop-opacity="0.95"/>
       <stop offset="100%" stop-color="#FF6B00" stop-opacity="0"/>
     </linearGradient>
-    <pattern id="carbon" width="16" height="16" patternUnits="userSpaceOnUse">
-      <circle cx="4" cy="4" r="1" fill="#FFFFFF" fill-opacity="0.05"/>
-      <circle cx="12" cy="12" r="1" fill="#FF2A2A" fill-opacity="0.08"/>
-    </pattern>
-    <clipPath id="roundBox">
-      <rect width="900" height="240" rx="18"/>
+    <linearGradient id="streakCyan" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#22D3EE" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="coreAura" cx="50%" cy="48%" r="48%">
+      <stop offset="0%" stop-color="#FF2A2A" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#3B82F6" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <clipPath id="card">
+      <rect width="960" height="300" rx="20"/>
     </clipPath>
   </defs>
 
-  <g clip-path="url(#roundBox)">
-    <!-- Background -->
-    <rect width="900" height="240" fill="url(#bgGrad)"/>
-    <rect width="900" height="240" fill="url(#carbon)"/>
+  <g clip-path="url(#card)">
+    <!-- Deep carbon base + pulsing core aura -->
+    <rect width="960" height="300" fill="url(#bg)"/>
+    <ellipse cx="480" cy="150" rx="430" ry="145" fill="url(#coreAura)">
+      <animate attributeName="rx" values="390;460;390" dur="4.2s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0.7;1;0.7" dur="4.2s" repeatCount="indefinite"/>
+    </ellipse>
 
-    <!-- Ambient Glow -->
-    <ellipse cx="450" cy="120" rx="340" ry="95" fill="#FF2A2A" fill-opacity="0.10"/>
+    <!-- Perspective 3D cyber grid floor -->
+    <g stroke="#22D3EE" stroke-opacity="0.18" stroke-width="1">
+      <line x1="480" y1="196" x2="-40" y2="310"/>
+      <line x1="480" y1="196" x2="90" y2="310"/>
+      <line x1="480" y1="196" x2="220" y2="310"/>
+      <line x1="480" y1="196" x2="350" y2="310"/>
+      <line x1="480" y1="196" x2="480" y2="310"/>
+      <line x1="480" y1="196" x2="610" y2="310"/>
+      <line x1="480" y1="196" x2="740" y2="310"/>
+      <line x1="480" y1="196" x2="870" y2="310"/>
+      <line x1="480" y1="196" x2="1000" y2="310"/>
+    </g>
+    <!-- Scrolling perspective horizontal grid scanlines -->
+    <g stroke="#3B82F6" stroke-width="1">
+      <line x1="0" y1="202" x2="960" y2="202" stroke-opacity="0.22">
+        <animate attributeName="y1" values="196;304" dur="2.4s" repeatCount="indefinite"/>
+        <animate attributeName="y2" values="196;304" dur="2.4s" repeatCount="indefinite"/>
+        <animate attributeName="stroke-opacity" values="0.06;0.34;0.08" dur="2.4s" repeatCount="indefinite"/>
+      </line>
+      <line x1="0" y1="202" x2="960" y2="202" stroke-opacity="0.22">
+        <animate attributeName="y1" values="196;304" dur="2.4s" begin="-0.8s" repeatCount="indefinite"/>
+        <animate attributeName="y2" values="196;304" dur="2.4s" begin="-0.8s" repeatCount="indefinite"/>
+        <animate attributeName="stroke-opacity" values="0.06;0.34;0.08" dur="2.4s" begin="-0.8s" repeatCount="indefinite"/>
+      </line>
+      <line x1="0" y1="202" x2="960" y2="202" stroke-opacity="0.22">
+        <animate attributeName="y1" values="196;304" dur="2.4s" begin="-1.6s" repeatCount="indefinite"/>
+        <animate attributeName="y2" values="196;304" dur="2.4s" begin="-1.6s" repeatCount="indefinite"/>
+        <animate attributeName="stroke-opacity" values="0.06;0.34;0.08" dur="2.4s" begin="-1.6s" repeatCount="indefinite"/>
+      </line>
+    </g>
 
-    <!-- Animated Speed Streaks -->
-    <line x1="-200" y1="42" x2="180" y2="42" stroke="url(#redGlow)" stroke-width="2">
-      <animate attributeName="x1" values="-220;920" dur="3.2s" repeatCount="indefinite"/>
-      <animate attributeName="x2" values="120;1260" dur="3.2s" repeatCount="indefinite"/>
+    <!-- Glowing horizon bar -->
+    <rect x="0" y="195" width="960" height="2.5" fill="url(#horizonGlow)" filter="url(#glow)"/>
+
+    <!-- High-speed horizontal laser streaks -->
+    <line x1="-260" y1="30" x2="120" y2="30" stroke="url(#streakRed)" stroke-width="2">
+      <animate attributeName="x1" values="-280;1000" dur="2.6s" repeatCount="indefinite"/>
+      <animate attributeName="x2" values="80;1360" dur="2.6s" repeatCount="indefinite"/>
     </line>
-    <line x1="-300" y1="198" x2="160" y2="198" stroke="url(#redGlow)" stroke-width="2">
-      <animate attributeName="x1" values="920;-260" dur="4.0s" repeatCount="indefinite"/>
-      <animate attributeName="x2" values="1280;100" dur="4.0s" repeatCount="indefinite"/>
+    <line x1="-220" y1="62" x2="80" y2="62" stroke="url(#streakCyan)" stroke-width="1.5">
+      <animate attributeName="x1" values="1020;-260" dur="3.4s" repeatCount="indefinite"/>
+      <animate attributeName="x2" values="1280;0" dur="3.4s" repeatCount="indefinite"/>
+    </line>
+    <line x1="-200" y1="274" x2="220" y2="274" stroke="url(#streakRed)" stroke-width="2">
+      <animate attributeName="x1" values="-300;1040" dur="3.1s" repeatCount="indefinite"/>
+      <animate attributeName="x2" values="120;1460" dur="3.1s" repeatCount="indefinite"/>
     </line>
 
-    <!-- Stylized Ribbon "R" Emblem -->
-    <g transform="translate(212, 64)">
-      <rect x="0" y="0" width="14" height="68" rx="3" fill="#FF2A2A">
-        <animate attributeName="opacity" values="0.85;1;0.85" dur="2.4s" repeatCount="indefinite"/>
+    <!-- Left & Right Animated Arc Tachometer Accents -->
+    <g transform="translate(115, 118)" opacity="0.9">
+      <circle r="54" fill="none" stroke="#1E2432" stroke-width="7"/>
+      <circle r="54" fill="none" stroke="#FF2A2A" stroke-width="7" stroke-linecap="round"
+              stroke-dasharray="260 340" transform="rotate(-210)">
+        <animate attributeName="stroke-dashoffset" values="250;30;85;15;250" dur="3.6s" repeatCount="indefinite"/>
+        <animate attributeName="stroke" values="#3B82F6;#22D3EE;#F59E0B;#FF2A2A;#22C55E;#3B82F6" dur="3.6s" repeatCount="indefinite"/>
+      </circle>
+      <text y="5" text-anchor="middle" fill="#FFFFFF" font-family="monospace" font-size="16" font-weight="900">14K</text>
+      <text y="19" text-anchor="middle" fill="#9CA3AF" font-family="monospace" font-size="8" font-weight="700" letter-spacing="1.5">RPM</text>
+    </g>
+
+    <g transform="translate(845, 118)" opacity="0.9">
+      <circle r="54" fill="none" stroke="#1E2432" stroke-width="7"/>
+      <circle r="54" fill="none" stroke="#22D3EE" stroke-width="7" stroke-linecap="round"
+              stroke-dasharray="220 340" transform="rotate(-210)">
+        <animate attributeName="stroke-dashoffset" values="200;45;110;20;200" dur="3.2s" repeatCount="indefinite"/>
+        <animate attributeName="stroke" values="#22C55E;#22D3EE;#3B82F6;#F59E0B;#22C55E" dur="3.2s" repeatCount="indefinite"/>
+      </circle>
+      <text y="5" text-anchor="middle" fill="#FFFFFF" font-family="monospace" font-size="16" font-weight="900">50Hz</text>
+      <text y="19" text-anchor="middle" fill="#9CA3AF" font-family="monospace" font-size="8" font-weight="700" letter-spacing="1.5">IMU</text>
+    </g>
+
+    <!-- 5-Pod F1 / MotoGP Starting Lights Gantry -->
+    <g transform="translate(358, 22)">
+      <rect x="0" y="0" width="244" height="32" rx="9" fill="#0B0D14" stroke="#262B3A" stroke-width="1.5"/>
+      <circle cx="30" cy="16" r="8.5" fill="#2A090D">
+        <animate attributeName="fill" values="#2A090D;#FF2A2A;#FF2A2A;#FF2A2A;#FF2A2A;#FF2A2A;#22C55E;#2A090D" keyTimes="0;0.1;0.25;0.4;0.55;0.72;0.82;1" dur="4s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="76" cy="16" r="8.5" fill="#2A090D">
+        <animate attributeName="fill" values="#2A090D;#2A090D;#FF2A2A;#FF2A2A;#FF2A2A;#FF2A2A;#22C55E;#2A090D" keyTimes="0;0.1;0.25;0.4;0.55;0.72;0.82;1" dur="4s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="122" cy="16" r="8.5" fill="#2A090D">
+        <animate attributeName="fill" values="#2A090D;#2A090D;#2A090D;#FF2A2A;#FF2A2A;#FF2A2A;#22C55E;#2A090D" keyTimes="0;0.1;0.25;0.4;0.55;0.72;0.82;1" dur="4s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="168" cy="16" r="8.5" fill="#2A090D">
+        <animate attributeName="fill" values="#2A090D;#2A090D;#2A090D;#2A090D;#FF2A2A;#FF2A2A;#22C55E;#2A090D" keyTimes="0;0.1;0.25;0.4;0.55;0.72;0.82;1" dur="4s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="214" cy="16" r="8.5" fill="#2A090D">
+        <animate attributeName="fill" values="#2A090D;#2A090D;#2A090D;#2A090D;#2A090D;#FF2A2A;#22C55E;#2A090D" keyTimes="0;0.1;0.25;0.4;0.55;0.72;0.82;1" dur="4s" repeatCount="indefinite"/>
+      </circle>
+    </g>
+
+    <!-- RGB Chromatic-Split Glitch REDLINE OS Wordmark -->
+    <g transform="translate(0, 6)">
+      <!-- Cyan glitch shadow -->
+      <text x="435" y="130" text-anchor="middle" fill="#22D3EE" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="68" font-weight="900" letter-spacing="8" opacity="0.45">
+        REDLINE
+        <animate attributeName="x" values="435;431;435;438;435;435" keyTimes="0;0.04;0.08;0.12;0.16;1" dur="3.8s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0;0.65;0;0.5;0;0" keyTimes="0;0.04;0.08;0.12;0.16;1" dur="3.8s" repeatCount="indefinite"/>
+      </text>
+      <!-- Red glitch shadow -->
+      <text x="435" y="130" text-anchor="middle" fill="#FF2A2A" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="68" font-weight="900" letter-spacing="8" opacity="0.45">
+        REDLINE
+        <animate attributeName="x" values="435;440;435;432;435;435" keyTimes="0;0.04;0.08;0.12;0.16;1" dur="3.8s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0;0.65;0;0.5;0;0" keyTimes="0;0.04;0.08;0.12;0.16;1" dur="3.8s" repeatCount="indefinite"/>
+      </text>
+      <!-- Crisp foreground wordmark -->
+      <text x="435" y="130" text-anchor="middle" fill="#FFFFFF" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="68" font-weight="900" letter-spacing="8">
+        REDLINE
+      </text>
+      <rect x="632" y="79" width="90" height="54" rx="12" fill="#FF2A2A" filter="url(#glow)">
+        <animate attributeName="fill" values="#FF2A2A;#EF4444;#FF4500;#FF2A2A" dur="2.8s" repeatCount="indefinite"/>
       </rect>
-      <rect x="0" y="0" width="40" height="14" rx="7" fill="#FF2A2A"/>
-      <rect x="0" y="28" width="34" height="12" rx="6" fill="#B91C1C"/>
-      <polygon points="18,36 32,36 46,68 32,68" fill="#FF4500"/>
+      <text x="677" y="118" text-anchor="middle" fill="#FFFFFF" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="34" font-weight="900" letter-spacing="2">OS</text>
     </g>
 
-    <!-- REDLINE OS Title -->
-    <text x="275" y="114" fill="#FFFFFF" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="54" font-weight="900" letter-spacing="6">
-      REDLINE
-    </text>
-    <rect x="574" y="70" width="76" height="46" rx="10" fill="#FF2A2A"/>
-    <text x="612" y="103" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="30" font-weight="900" letter-spacing="2">
-      OS
+    <!-- Subtitle -->
+    <text x="480" y="172" text-anchor="middle" fill="#E5E7EB" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="13.5" font-weight="800" letter-spacing="4">
+      TACTICAL MOTORCYCLE COCKPIT  •  LIVE TRAFFIC  •  50Hz TELEMETRY
     </text>
 
-    <!-- Tagline -->
-    <text x="450" y="150" text-anchor="middle" fill="#D1D5DB" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13.5" font-weight="700" letter-spacing="3.5">
-      MOTORCYCLE COCKPIT OS • OFFLINE NAV • AUTO-DETECT MEDIA • PHONE TELEMETRY
-    </text>
-
-    <!-- Live Status Pills -->
-    <g transform="translate(155, 174)" font-family="monospace" font-size="11" font-weight="700">
-      <rect x="0" y="0" width="132" height="26" rx="7" fill="#121217" stroke="#26262F"/>
-      <circle cx="15" cy="13" r="4" fill="#22C55E">
-        <animate attributeName="opacity" values="1;0.3;1" dur="1.5s" repeatCount="indefinite"/>
+    <!-- Live Status Pills floating over Cyber Grid -->
+    <g transform="translate(88, 222)" font-family="monospace" font-size="11" font-weight="800">
+      <rect x="0" y="0" width="174" height="30" rx="8" fill="#0B0E17" stroke="#263044"/>
+      <circle cx="16" cy="15" r="4" fill="#22C55E">
+        <animate attributeName="opacity" values="1;0.25;1" dur="1.4s" repeatCount="indefinite"/>
       </circle>
-      <text x="26" y="17" fill="#FFFFFF">60/40 COCKPIT</text>
+      <text x="28" y="19" fill="#F8FAFC">TOMTOM LIVE NAV</text>
 
-      <rect x="146" y="0" width="144" height="26" rx="7" fill="#121217" stroke="#26262F"/>
-      <circle cx="161" cy="13" r="4" fill="#FF2A2A">
-        <animate attributeName="opacity" values="1;0.3;1" dur="1.9s" repeatCount="indefinite"/>
+      <rect x="190" y="0" width="186" height="30" rx="8" fill="#0B0E17" stroke="#263044"/>
+      <circle cx="206" cy="15" r="4" fill="#22D3EE">
+        <animate attributeName="opacity" values="1;0.25;1" dur="1.8s" repeatCount="indefinite"/>
       </circle>
-      <text x="172" y="17" fill="#FFFFFF">OFFLINE BROUTER</text>
+      <text x="218" y="19" fill="#F8FAFC">9-ENGINE GEOCODE</text>
 
-      <rect x="304" y="0" width="136" height="26" rx="7" fill="#121217" stroke="#26262F"/>
-      <circle cx="319" cy="13" r="4" fill="#F59E0B">
-        <animate attributeName="opacity" values="1;0.3;1" dur="2.1s" repeatCount="indefinite"/>
+      <rect x="392" y="0" width="182" height="30" rx="8" fill="#0B0E17" stroke="#263044"/>
+      <circle cx="408" cy="15" r="4" fill="#F59E0B">
+        <animate attributeName="opacity" values="1;0.25;1" dur="2.0s" repeatCount="indefinite"/>
       </circle>
-      <text x="330" y="17" fill="#FFFFFF">MOCHY + MEDIA3</text>
+      <text x="420" y="19" fill="#F8FAFC">MEDIA + LIVE LYRICS</text>
 
-      <rect x="454" y="0" width="136" height="26" rx="7" fill="#121217" stroke="#26262F"/>
-      <circle cx="469" cy="13" r="4" fill="#38BDF8">
-        <animate attributeName="opacity" values="1;0.3;1" dur="1.7s" repeatCount="indefinite"/>
+      <rect x="590" y="0" width="194" height="30" rx="8" fill="#0B0E17" stroke="#263044"/>
+      <circle cx="606" cy="15" r="4" fill="#FF2A2A">
+        <animate attributeName="opacity" values="1;0.25;1" dur="1.5s" repeatCount="indefinite"/>
       </circle>
-      <text x="480" y="17" fill="#FFFFFF">IMU + GPS TELEM</text>
+      <text x="618" y="19" fill="#F8FAFC">CRASH SOS + OTA APK</text>
     </g>
 
-    <!-- Outer Hairline Border -->
-    <rect x="1" y="1" width="898" height="238" rx="17" fill="none" stroke="#26262F" stroke-width="2"/>
+    <!-- Corner tactical brackets -->
+    <path d="M18,44 L18,18 L44,18" fill="none" stroke="#FF2A2A" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M916,18 L942,18 L942,44" fill="none" stroke="#22D3EE" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M18,256 L18,282 L44,282" fill="none" stroke="#22D3EE" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M916,282 L942,282 L942,256" fill="none" stroke="#FF2A2A" stroke-width="2.5" stroke-linecap="round"/>
+
+    <!-- Outer Hairline -->
+    <rect x="1" y="1" width="958" height="298" rx="19" fill="none" stroke="#252B3B" stroke-width="2"/>
   </g>
 </svg>
