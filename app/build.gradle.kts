@@ -32,6 +32,8 @@ android {
         buildConfigField("String", "GEOAPIFY_API_KEY", "\"${localKey("GEOAPIFY_API_KEY")}\"")
         buildConfigField("String", "TOMTOM_API_KEY", "\"${localKey("TOMTOM_API_KEY")}\"")
         buildConfigField("String", "MAPTILER_API_KEY", "\"${localKey("MAPTILER_API_KEY")}\"")
+        buildConfigField("String", "GOOGLE_PLACES_API_KEY", "\"${localKey("GOOGLE_PLACES_API_KEY")}\"")
+        buildConfigField("String", "MAPPLS_API_KEY", "\"${localKey("MAPPLS_API_KEY")}\"")
 
         // Bake deterministic Git commit identity into BuildConfig for accurate update checks
         val envSha = System.getenv("BUILD_GIT_SHA") ?: System.getenv("GITHUB_SHA")

@@ -9,6 +9,7 @@ import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.MediaStore
+import android.text.format.DateFormat
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -137,6 +138,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -194,6 +196,8 @@ import com.redline.os.feature.safety.CrashSosOverlay
 import com.redline.os.feature.telemetry.ObdSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -351,8 +355,10 @@ fun CockpitScreen(
         AnimatedContent(
             targetState = showOledHud,
             transitionSpec = {
-                (fadeIn(tween(450)) + scaleIn(initialScale = 0.94f, animationSpec = tween(450))) togetherWith
-                    (fadeOut(tween(450)) + scaleOut(targetScale = 1.04f, animationSpec = tween(450)))
+                (fadeIn(tween(450, easing = FastOutSlowInEasing)) +
+                    scaleIn(initialScale = 0.95f, animationSpec = tween(450, easing = FastOutSlowInEasing))) togetherWith
+                    (fadeOut(tween(380, easing = FastOutSlowInEasing)) +
+                        scaleOut(targetScale = 1.03f, animationSpec = tween(380, easing = FastOutSlowInEasing)))
             },
             label = "oledTransition"
         ) { inOled ->
@@ -1039,7 +1045,14 @@ private fun MapPanelContainer(
                         "Traffic",
                         onToggleTraffic
                     )
-                    AnimatedVisibility(visible = totalPinCount > 0) {
+                    AnimatedVisibility(
+                        visible = totalPinCount > 0,
+                        enter = fadeIn(tween(200, easing = FastOutSlowInEasing)) + scaleIn(
+                            initialScale = 0.85f,
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+                        ),
+                        exit = fadeOut(tween(150, easing = FastOutSlowInEasing)) + scaleOut(targetScale = 0.85f, animationSpec = tween(150))
+                    ) {
                         Row(
                             modifier = Modifier
                                 .height(30.dp)
@@ -1080,14 +1093,18 @@ private fun MapPanelContainer(
                 ) {
                     androidx.compose.animation.AnimatedVisibility(
                         visible = activeAlert != null,
-                        enter = fadeIn(tween(200)) + scaleIn(
-                            initialScale = 0.92f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMedium
-                            )
-                        ),
-                        exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.92f, animationSpec = tween(160))
+                        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                            slideInVertically(tween(240, easing = FastOutSlowInEasing)) { -it / 2 } +
+                            scaleIn(
+                                initialScale = 0.92f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            ),
+                        exit = fadeOut(tween(160, easing = FastOutSlowInEasing)) +
+                            slideOutVertically(tween(160, easing = FastOutSlowInEasing)) { -it / 3 } +
+                            scaleOut(targetScale = 0.92f, animationSpec = tween(160))
                     ) {
                         activeAlert?.let { alert ->
                             val tone = when (alert.severity) {
@@ -1808,8 +1825,11 @@ private fun MediaDeckPanel(
         // Transient floating gesture feedback badge (NEXT / PREV / PLAY / VOL %)
         AnimatedVisibility(
             visible = gestureBadge != null,
-            enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.85f),
-            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.9f),
+            enter = fadeIn(tween(150, easing = FastOutSlowInEasing)) + scaleIn(
+                initialScale = 0.82f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh)
+            ),
+            exit = fadeOut(tween(200, easing = FastOutSlowInEasing)) + scaleOut(targetScale = 0.90f, animationSpec = tween(200)),
             modifier = Modifier.align(Alignment.Center)
         ) {
             Text(
@@ -2292,8 +2312,13 @@ private fun TransportButton(
             AnimatedContent(
                 targetState = icon,
                 transitionSpec = {
-                    (fadeIn(tween(140)) + scaleIn(initialScale = 0.78f, animationSpec = tween(140))) togetherWith
-                        (fadeOut(tween(100)) + scaleOut(targetScale = 0.78f, animationSpec = tween(100)))
+                    (fadeIn(tween(160, easing = FastOutSlowInEasing)) + scaleIn(
+                        initialScale = 0.72f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+                    )) togetherWith (fadeOut(tween(110, easing = FastOutSlowInEasing)) + scaleOut(
+                        targetScale = 0.76f,
+                        animationSpec = tween(110)
+                    ))
                 },
                 label = "transportIcon"
             ) { ic ->
@@ -2333,13 +2358,19 @@ private fun OsTaskbar(
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        // Layer 1: Telemetry & Status Pill Chips (+ optional OBD-II chip)
+        // Layer 1: Telemetry & Status Pill Chips (+ optional OBD-II chip) + Live Clock & Date
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 TelemetryChip(
                     label = if (isOverspeed) "LIMIT" else "SPD",
                     value = "${telemetry.speedKmh.toInt()} km/h",
@@ -2364,6 +2395,7 @@ private fun OsTaskbar(
                     TelemetryChip("OBD", "G${obdSnapshot.gear} • ${obdSnapshot.rpm} • ${obdSnapshot.coolantTempC}°C", c.warning)
                 }
             }
+            Spacer(Modifier.width(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!telemetry.hasCellular) {
                     Text("OFFLINE", color = c.warning, fontSize = 10.sp, fontWeight = FontWeight.Black)
@@ -2372,9 +2404,19 @@ private fun OsTaskbar(
                     if (telemetry.gpsLocked) "● GPS" else "● SEARCH",
                     color = if (telemetry.gpsLocked) c.success else c.warning,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
                 )
-                Text("${telemetry.batteryPct}%", color = c.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "${telemetry.batteryPct}%",
+                    color = c.textSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                TaskbarClockChip()
             }
         }
 
@@ -2528,6 +2570,93 @@ private fun OsTaskbar(
             }
         }
 
+    }
+}
+
+@Composable
+private fun TaskbarClockChip() {
+    val c = LocalRedLineColors.current
+    val context = LocalContext.current
+    var nowMs by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+
+    // Align wakeups strictly to the next second boundary for smooth, zero-drift seconds
+    LaunchedEffect(Unit) {
+        while (true) {
+            val current = System.currentTimeMillis()
+            nowMs = current
+            val msToNextSecond = (1_000L - (current % 1_000L)).coerceAtLeast(100L)
+            kotlinx.coroutines.delay(msToNextSecond + 16L)
+        }
+    }
+
+    // Immediately refresh on manual time, timezone, or date changes
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                nowMs = System.currentTimeMillis()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    val is24Hour = DateFormat.is24HourFormat(context)
+    val timeFormatter = remember(is24Hour) {
+        SimpleDateFormat(if (is24Hour) "HH:mm:ss" else "h:mm:ss a", Locale.US)
+    }
+    val dateFormatter = remember {
+        SimpleDateFormat("EEE, dd MMM", Locale.US)
+    }
+    val secondBucket = nowMs / 1_000L
+    val minuteBucket = nowMs / 60_000L
+    val timeText = remember(secondBucket, timeFormatter) {
+        timeFormatter.format(Date(nowMs))
+    }
+    val dateText = remember(minuteBucket, dateFormatter) {
+        dateFormatter.format(Date(nowMs))
+    }
+
+    Row(
+        modifier = Modifier
+            .background(c.surfaceElevated, RoundedCornerShape(7.dp))
+            .border(1.dp, c.borderHairline, RoundedCornerShape(7.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text(
+            text = timeText,
+            color = c.textPrimary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Black,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = "•",
+            color = c.accent,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Black,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = dateText,
+            color = c.textSecondary,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
@@ -3091,7 +3220,10 @@ private fun SettingsOverlay(
                 AnimatedContent(
                     targetState = activeTab,
                     transitionSpec = {
-                        fadeIn(tween(170, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(120))
+                        (fadeIn(tween(210, easing = FastOutSlowInEasing)) +
+                            slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 20 }) togetherWith
+                            (fadeOut(tween(130, easing = FastOutSlowInEasing)) +
+                                slideOutVertically(tween(130, easing = FastOutSlowInEasing)) { -it / 28 })
                     },
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     label = "settingsTabPane"

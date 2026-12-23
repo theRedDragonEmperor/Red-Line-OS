@@ -1,5 +1,10 @@
 package com.redline.os.feature.cockpit
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.text.format.DateFormat
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -33,6 +38,7 @@ import androidx.compose.material.icons.rounded.UTurnLeft
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -43,10 +49,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.redline.os.core.model.CockpitTelemetryState
 import com.redline.os.feature.telemetry.ObdSnapshot
 import kotlinx.coroutines.delay
@@ -68,17 +77,50 @@ fun OledMinimalHud(
     obdSnapshot: ObdSnapshot? = null,
     onExit: () -> Unit
 ) {
+    val context = LocalContext.current
     val startMs = remember { System.currentTimeMillis() }
     var nowMs by remember { mutableLongStateOf(startMs) }
+
     LaunchedEffect(Unit) {
         while (true) {
-            nowMs = System.currentTimeMillis()
-            delay(1000L)
+            val current = System.currentTimeMillis()
+            nowMs = current
+            val msToNextSecond = (1_000L - (current % 1_000L)).coerceAtLeast(100L)
+            delay(msToNextSecond + 16L)
         }
     }
-    val clockStr = remember(nowMs / 60_000L) {
-        SimpleDateFormat("HH:mm", Locale.US).format(Date(nowMs))
+
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                nowMs = System.currentTimeMillis()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
     }
+
+    val is24Hour = DateFormat.is24HourFormat(context)
+    val timeFormatter = remember(is24Hour) {
+        SimpleDateFormat(if (is24Hour) "HH:mm:ss" else "h:mm:ss a", Locale.US)
+    }
+    val dateFormatter = remember {
+        SimpleDateFormat("EEE, dd MMM", Locale.US)
+    }
+    val timeText = remember(nowMs / 1_000L, timeFormatter) {
+        timeFormatter.format(Date(nowMs))
+    }
+    val dateText = remember(nowMs / 60_000L, dateFormatter) {
+        dateFormatter.format(Date(nowMs))
+    }
+
     val elapsedSec = ((nowMs - startMs) / 1000L).coerceAtLeast(0L)
     val tripTimerStr = remember(elapsedSec) {
         val h = elapsedSec / 3600L
@@ -131,7 +173,42 @@ fun OledMinimalHud(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OledMiniStatusPill(label = "CLK", value = clockStr, valueColor = Color.White)
+                // Taskbar-matched live clock pill (HH:mm:ss • EEE, dd MMM with tnum)
+                Row(
+                    modifier = Modifier
+                        .background(Color(0xFF0A0A0D), RoundedCornerShape(7.dp))
+                        .border(1.dp, Color(0xFF1F1F24), RoundedCornerShape(7.dp))
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = timeText,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Black,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = "•",
+                        color = accentColor,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = dateText,
+                        color = Color(0xFFA1A1AA),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
                 OledMiniStatusPill(label = "TRIP", value = tripTimerStr, valueColor = accentColor)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
