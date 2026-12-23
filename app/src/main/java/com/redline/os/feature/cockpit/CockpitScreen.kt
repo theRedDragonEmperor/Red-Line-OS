@@ -95,7 +95,6 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Traffic
 import androidx.compose.material.icons.rounded.Translate
@@ -159,6 +158,7 @@ import com.redline.os.core.model.BrandAccent
 import com.redline.os.core.model.CockpitAlert
 import com.redline.os.core.model.CockpitTelemetryState
 import com.redline.os.core.model.DuckingMode
+import com.redline.os.core.model.LyricsFontSize
 import com.redline.os.core.model.MapOrientationMode
 import com.redline.os.core.model.MapStyleOption
 import com.redline.os.core.model.MediaUiState
@@ -276,6 +276,11 @@ fun CockpitScreen(
     onTtsVolumeChange: (Int) -> Unit,
     onMusicDuckChange: (Int) -> Unit,
     onTtsSpeechRateChange: (Float) -> Unit,
+    onToggleLyricsWipeFill: () -> Unit,
+    onToggleLyricsBlurDepth: () -> Unit,
+    onToggleLyricsScaleGlow: () -> Unit,
+    onToggleLyricsSpringSlide: () -> Unit,
+    onSelectLyricsFontSize: (LyricsFontSize) -> Unit,
     onBrightnessChange: (Float) -> Unit,
     onSelectThermalChime: (ThermalChimeMode) -> Unit,
     onResetSettings: () -> Unit,
@@ -394,6 +399,7 @@ fun CockpitScreen(
                                     modifier = mod,
                                     media = media,
                                     lyrics = lyrics,
+                                    prefs = prefs,
                                     onPlayPause = onMediaPlayPause,
                                     onNext = onMediaNext,
                                     onPrev = onMediaPrev,
@@ -544,6 +550,11 @@ fun CockpitScreen(
                             onTtsVolumeChange = onTtsVolumeChange,
                             onMusicDuckChange = onMusicDuckChange,
                             onTtsSpeechRateChange = onTtsSpeechRateChange,
+                            onToggleLyricsWipeFill = onToggleLyricsWipeFill,
+                            onToggleLyricsBlurDepth = onToggleLyricsBlurDepth,
+                            onToggleLyricsScaleGlow = onToggleLyricsScaleGlow,
+                            onToggleLyricsSpringSlide = onToggleLyricsSpringSlide,
+                            onSelectLyricsFontSize = onSelectLyricsFontSize,
                             onTestNavChime = onTestNavChime,
                             onTestOverspeedAlert = onTestOverspeedAlert,
                             onTestCall = onTestCall,
@@ -1162,6 +1173,7 @@ private fun MediaDeckPanel(
     modifier: Modifier,
     media: MediaUiState,
     lyrics: LyricsResult,
+    prefs: UserPrefs,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrev: () -> Unit,
@@ -1426,6 +1438,7 @@ private fun MediaDeckPanel(
                     SyncedLyricsStage(
                         media = media,
                         lyrics = lyrics,
+                        prefs = prefs,
                         accent = smoothGlow,
                         onSeekTo = onSeekTo,
                         onRetry = { onRequestLyrics(true) }
@@ -1839,6 +1852,7 @@ private fun DeckModeIcon(
 private fun SyncedLyricsStage(
     media: MediaUiState,
     lyrics: LyricsResult,
+    prefs: UserPrefs,
     accent: Color,
     onSeekTo: (Long) -> Unit,
     onRetry: () -> Unit
@@ -1957,12 +1971,13 @@ private fun SyncedLyricsStage(
                             val distance = kotlin.math.abs(idx - activeIdx)
                             val targetAlpha = when {
                                 isActive -> 1f
+                                !prefs.lyricsBlurDepth -> 0.62f
                                 distance == 1 -> 0.58f
                                 distance == 2 -> 0.30f
                                 else -> 0.16f
                             }
                             val blurDp = when {
-                                isActive -> 0.dp
+                                isActive || !prefs.lyricsBlurDepth -> 0.dp
                                 distance == 1 -> 0.6.dp
                                 distance == 2 -> 1.8.dp
                                 else -> 3.dp
@@ -1972,16 +1987,27 @@ private fun SyncedLyricsStage(
                                 animationSpec = tween(320, easing = FastOutSlowInEasing),
                                 label = "lyricAlpha"
                             )
+                            val targetScale = when {
+                                !prefs.lyricsScaleGlow -> 1f
+                                isActive -> 1.06f
+                                else -> 0.96f
+                            }
                             val animScale by animateFloatAsState(
-                                targetValue = if (isActive) 1.06f else 0.96f,
+                                targetValue = targetScale,
                                 animationSpec = spring(
                                     dampingRatio = 0.65f,
                                     stiffness = 340f
                                 ),
                                 label = "lyricScale"
                             )
+                            val targetOffsetY = when {
+                                !prefs.lyricsSpringSlide -> 0f
+                                isActive -> 0f
+                                idx > activeIdx -> 6f
+                                else -> -4f
+                            }
                             val animOffsetY by animateFloatAsState(
-                                targetValue = if (isActive) 0f else if (idx > activeIdx) 6f else -4f,
+                                targetValue = targetOffsetY,
                                 animationSpec = spring(
                                     dampingRatio = 0.68f,
                                     stiffness = 360f
@@ -1989,12 +2015,19 @@ private fun SyncedLyricsStage(
                                 label = "lyricSlide"
                             )
 
+                            val activeFontSp = prefs.lyricsFontSize.activeSp.sp
+                            val inactiveFontSp = prefs.lyricsFontSize.inactiveSp.sp
+                            val trActiveSp = prefs.lyricsFontSize.translationSp.sp
+                            val trInactiveSp = (prefs.lyricsFontSize.translationSp - 1f).coerceAtLeast(9.5f).sp
+                            val activeLineH = (prefs.lyricsFontSize.activeSp + 4.5f).sp
+                            val inactiveLineH = (prefs.lyricsFontSize.inactiveSp + 4f).sp
+
                             // Compute smooth word-by-word wipe progress for the active line
                             val nextTs = lyrics.syncedLines.getOrNull(idx + 1)?.timestampMs ?: (line.timestampMs + 3500L)
                             val lineSpan = (nextTs - line.timestampMs).coerceAtLeast(800L)
-                            val lineWipe = if (isActive) {
+                            val lineWipe = if (isActive && prefs.lyricsWipeFill) {
                                 ((media.positionMs - line.timestampMs).toFloat() / lineSpan).coerceIn(0f, 1f)
-                            } else 0f
+                            } else 1f
 
                             val translated = when (translationMode) {
                                 1 -> line.translatedText
@@ -2013,7 +2046,7 @@ private fun SyncedLyricsStage(
                                     }
                                     .then(if (blurDp > 0.dp) Modifier.blur(blurDp) else Modifier)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isActive) accent.copy(alpha = 0.14f) else Color.Transparent)
+                                    .background(if (isActive && prefs.lyricsScaleGlow) accent.copy(alpha = 0.14f) else Color.Transparent)
                                     .clickable { onSeekTo(line.timestampMs) }
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -2028,22 +2061,22 @@ private fun SyncedLyricsStage(
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Box {
-                                        // Base readable line
                                         Text(
                                             text = line.text,
-                                            color = if (isActive) Color.White.copy(alpha = 0.50f) else c.textPrimary,
-                                            fontSize = if (isActive) 18.sp else 14.5.sp,
+                                            color = if (isActive) {
+                                                if (prefs.lyricsWipeFill) Color.White.copy(alpha = 0.45f) else Color.White
+                                            } else c.textPrimary,
+                                            fontSize = if (isActive) activeFontSp else inactiveFontSp,
                                             fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                            lineHeight = if (isActive) 22.sp else 19.sp
+                                            lineHeight = if (isActive) activeLineH else inactiveLineH
                                         )
-                                        // Karaoke progress wipe overlay on active line
-                                        if (isActive) {
+                                        if (isActive && prefs.lyricsWipeFill) {
                                             Text(
                                                 text = line.text,
                                                 color = Color.White,
-                                                fontSize = 18.sp,
+                                                fontSize = activeFontSp,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                lineHeight = 22.sp,
+                                                lineHeight = activeLineH,
                                                 modifier = Modifier.drawWithContent {
                                                     clipRect(right = size.width * lineWipe) {
                                                         this@drawWithContent.drawContent()
@@ -2056,10 +2089,10 @@ private fun SyncedLyricsStage(
                                         Text(
                                             text = translated,
                                             color = if (isActive) Color(0xFFBAE6FD) else c.textSecondary,
-                                            fontSize = if (isActive) 12.5.sp else 11.sp,
+                                            fontSize = if (isActive) trActiveSp else trInactiveSp,
                                             fontStyle = FontStyle.Italic,
                                             fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,
-                                            lineHeight = 16.sp
+                                            lineHeight = (prefs.lyricsFontSize.translationSp + 3.5f).sp
                                         )
                                     }
                                 }
@@ -2897,6 +2930,14 @@ private fun MiniIconButton(icon: ImageVector, onClick: () -> Unit) {
     }
 }
 
+private enum class SettingsTab(val label: String, val subtitle: String, val icon: ImageVector) {
+    DISPLAY("Display", "Theme, layout & accent colors", Icons.Rounded.BrightnessMedium),
+    MAP_NAV("Map & Nav", "Rider marker, traffic & speed limit", Icons.Rounded.Navigation),
+    AUDIO_LYRICS("Audio & Lyrics", "Voice ducking, lyrics animations & font", Icons.Rounded.Subtitles),
+    ALERTS("Alerts", "Chimes, hydration, OBD-II & safety", Icons.Rounded.NotificationsActive),
+    SYSTEM("System", "Test bench, updates & diagnostics", Icons.Rounded.Settings)
+}
+
 @Composable
 private fun SettingsOverlay(
     prefs: UserPrefs,
@@ -2917,6 +2958,11 @@ private fun SettingsOverlay(
     onTtsVolumeChange: (Int) -> Unit,
     onMusicDuckChange: (Int) -> Unit,
     onTtsSpeechRateChange: (Float) -> Unit,
+    onToggleLyricsWipeFill: () -> Unit,
+    onToggleLyricsBlurDepth: () -> Unit,
+    onToggleLyricsScaleGlow: () -> Unit,
+    onToggleLyricsSpringSlide: () -> Unit,
+    onSelectLyricsFontSize: (LyricsFontSize) -> Unit,
     onTestNavChime: () -> Unit,
     onTestOverspeedAlert: () -> Unit,
     onTestCall: () -> Unit,
@@ -2927,160 +2973,347 @@ private fun SettingsOverlay(
     onReset: () -> Unit
 ) {
     val c = LocalRedLineColors.current
+    var activeTab by remember { mutableStateOf(SettingsTab.DISPLAY) }
+
     Surface(
         modifier = Modifier.fillMaxSize().padding(bottom = 86.dp),
-        color = c.bgCockpit.copy(alpha = 0.96f)
+        color = c.bgCockpit.copy(alpha = 0.98f)
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("RedLine OS Settings", color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Black)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Clean Top Header Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(c.bgPanel)
+                    .border(1.dp, c.borderHairline)
+                    .padding(horizontal = 20.dp, vertical = 11.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("RedLine OS Settings", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                    Text(activeTab.subtitle, color = c.textSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     MiniPillButton("Reset Defaults", onReset)
                     MiniPillButton("✕ Close", onClose)
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ToggleRow("Sun Daylight Mode", prefs.isDaylight, onToggleDaylight)
-                        ToggleRow("Flip Cockpit (40/60)", prefs.isMapRightFlipped, onToggleFlip)
-                        ToggleRow("Moving Typing Lockout (>10)", prefs.movingLockoutEnabled, onToggleMovingLockout)
-                        ToggleRow("TomTom Live Traffic Layer", prefs.trafficOverlayEnabled, onToggleTraffic)
-                        OptionCardRow("Rider Marker") {
-                            RiderMarkerStyle.entries.forEach { mk ->
-                                ChipChoice(mk.label, prefs.riderMarker == mk) { onSelectRiderMarker(mk) }
-                            }
-                        }
-                        OptionCardRow("Accent") {
-                            BrandAccent.entries.forEach { acc ->
-                                Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(acc.hex))
-                                        .border(if (prefs.brandAccent == acc) 2.dp else 1.dp, if (prefs.brandAccent == acc) Color.White else c.borderHairline, CircleShape)
-                                        .clickable { onSelectAccent(acc) }
-                                )
-                            }
-                        }
-                    }
-
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ToggleRow("Watch Overspeed Vibration", prefs.watchOverspeedVibe, onToggleWatchVibe)
-                        ToggleRow("OBD-II Bike Sync (ELM327)", prefs.obdSyncEnabled, onToggleObdSync)
-                        ToggleRow("Speed Camera & Toll Alerts", prefs.roadAlertsEnabled, onToggleRoadAlerts)
-                        OptionCardRow("Speed Limit") {
-                            listOf(60, 80, 100, 120).forEach { lim ->
-                                ChipChoice("$lim", prefs.overspeedLimitKmh == lim) { onSelectSpeedLimit(lim) }
-                            }
-                        }
-                        OptionCardRow("Thermal Chime") {
-                            ThermalChimeMode.entries.forEach { mode ->
-                                ChipChoice(mode.label, prefs.thermalChimeMode == mode) { onSelectThermalChime(mode) }
-                            }
-                        }
-                        OptionCardRow("Hydration") {
-                            listOf(30, 60, 90, 120).forEach { mins ->
-                                ChipChoice("${mins}m", prefs.hydrationMins == mins) { onSelectHydrationMins(mins) }
-                            }
-                        }
-                    }
-                }
-
-                // Turn-by-Turn Voice & Helmet Intercom Volume Ducking Controls
+            // Main Split Body: Left Sidebar Category Tabs | Right Uniform Card Grid
+            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                // Left Sidebar Tabs
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .background(c.surfaceCard, RoundedCornerShape(12.dp))
-                        .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .width(178.dp)
+                        .fillMaxHeight()
+                        .background(c.bgPanel.copy(alpha = 0.82f))
+                        .border(1.dp, c.borderHairline)
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("VOICE & HELMET INTERCOM DUCKING", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            DuckingMode.entries.forEach { mode ->
-                                ChipChoice(mode.label, prefs.duckingMode == mode) { onSelectDuckingMode(mode) }
-                            }
-                        }
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Voice ${prefs.ttsBalancePct}%", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(72.dp))
-                            TacticalSlider(
-                                value = ((prefs.ttsBalancePct - 20) / 80f).coerceIn(0f, 1f),
-                                accentColor = c.accent,
-                                trackColor = c.surfaceElevated,
-                                onValueChange = { onTtsVolumeChange((20 + it * 80).toInt()) },
-                                modifier = Modifier.weight(1f)
+                    SettingsTab.entries.forEach { tab ->
+                        val selected = activeTab == tab
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) c.accent.copy(alpha = 0.18f) else Color.Transparent)
+                                .border(
+                                    1.dp,
+                                    if (selected) c.accent.copy(alpha = 0.72f) else Color.Transparent,
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .clickable { activeTab = tab }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = if (selected) c.accent else c.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = tab.label,
+                                color = if (selected) Color.White else c.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Duck ${prefs.musicBalancePct}%", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(68.dp))
-                            TacticalSlider(
-                                value = ((prefs.musicBalancePct - 10) / 80f).coerceIn(0f, 1f),
-                                accentColor = Color(0xFF38BDF8),
-                                trackColor = c.surfaceElevated,
-                                onValueChange = { onMusicDuckChange((10 + it * 80).toInt()) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Voice Speed", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(0.85f to "0.85x", 1.0f to "1.0x", 1.15f to "1.15x", 1.3f to "1.3x").forEach { (rate, label) ->
-                                ChipChoice(label, kotlin.math.abs(prefs.ttsSpeechRate - rate) < 0.05f) { onTtsSpeechRateChange(rate) }
-                            }
-                        }
+
+                    Spacer(Modifier.weight(1f))
+
+                    Button(
+                        onClick = onClose,
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accent),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().height(40.dp)
+                    ) {
+                        Text("Done", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp)
                     }
                 }
 
-                // Alerts & Sound Effects Test Bench
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(c.surfaceCard, RoundedCornerShape(12.dp))
-                        .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("TEST & TOOLS", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
-                    ChipChoice("Nav Chime", active = false, onClick = onTestNavChime)
-                    ChipChoice("Overspeed", active = false, onClick = onTestOverspeedAlert)
-                    ChipChoice("Test Call", active = false, onClick = onTestCall)
-                    ChipChoice("Notif", active = false, onClick = onTestNotification)
-                    ChipChoice("Check Updates", active = false, onClick = onCheckUpdates)
-                    ChipChoice("OLED HUD", active = false, onClick = onOpenOledHud)
-                    ChipChoice("Crash SOS", active = true, onClick = onTriggerTestSos)
-                }
-            }
+                // Right Content Pane: Smooth Crossfade between uniform cards per category
+                AnimatedContent(
+                    targetState = activeTab,
+                    transitionSpec = {
+                        fadeIn(tween(170, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(120))
+                    },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    label = "settingsTabPane"
+                ) { tab ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        when (tab) {
+                            SettingsTab.DISPLAY -> {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        ToggleRow("Sun Daylight Mode", prefs.isDaylight, onToggleDaylight)
+                                    }
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        ToggleRow("Flip Cockpit (40/60)", prefs.isMapRightFlipped, onToggleFlip)
+                                    }
+                                }
+                                SettingsSectionCard(title = "BRAND ACCENT THEME") {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        BrandAccent.entries.forEach { acc ->
+                                            val isSelected = prefs.brandAccent == acc
+                                            Row(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(if (isSelected) Color(acc.hex).copy(alpha = 0.22f) else c.surfaceElevated)
+                                                    .border(
+                                                        if (isSelected) 1.5.dp else 1.dp,
+                                                        if (isSelected) Color(acc.hex) else c.borderHairline,
+                                                        RoundedCornerShape(10.dp)
+                                                    )
+                                                    .clickable { onSelectAccent(acc) }
+                                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(16.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color(acc.hex))
+                                                        .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                                )
+                                                Text(
+                                                    acc.label,
+                                                    color = if (isSelected) Color.White else c.textPrimary,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Button(
-                    onClick = onClose,
-                    colors = ButtonDefaults.buttonColors(containerColor = c.accent),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Done", color = Color.White, fontWeight = FontWeight.Bold)
+                            SettingsTab.MAP_NAV -> {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        ToggleRow("TomTom Live Traffic Layer", prefs.trafficOverlayEnabled, onToggleTraffic)
+                                    }
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        ToggleRow("Speed Camera & Toll Alerts", prefs.roadAlertsEnabled, onToggleRoadAlerts)
+                                    }
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        OptionCardRow("Rider Marker") {
+                                            RiderMarkerStyle.entries.forEach { mk ->
+                                                ChipChoice(mk.label, prefs.riderMarker == mk) { onSelectRiderMarker(mk) }
+                                            }
+                                        }
+                                    }
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        OptionCardRow("Speed Limit") {
+                                            listOf(60, 80, 100, 120).forEach { lim ->
+                                                ChipChoice("$lim", prefs.overspeedLimitKmh == lim) { onSelectSpeedLimit(lim) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            SettingsTab.AUDIO_LYRICS -> {
+                                // Card 1: Lyrics Animations & Font Size
+                                SettingsSectionCard(title = "LYRICS ANIMATIONS & FONT SIZE") {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            ToggleRow("Karaoke Wipe Fill", prefs.lyricsWipeFill, onToggleLyricsWipeFill)
+                                        }
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            ToggleRow("Blur / Depth Fade", prefs.lyricsBlurDepth, onToggleLyricsBlurDepth)
+                                        }
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            ToggleRow("Scale & Glow Highlight", prefs.lyricsScaleGlow, onToggleLyricsScaleGlow)
+                                        }
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            ToggleRow("Spring Bounce Slide", prefs.lyricsSpringSlide, onToggleLyricsSpringSlide)
+                                        }
+                                    }
+                                    OptionCardRow("Font Size") {
+                                        LyricsFontSize.entries.forEach { fs ->
+                                            ChipChoice(fs.label, prefs.lyricsFontSize == fs) { onSelectLyricsFontSize(fs) }
+                                        }
+                                    }
+                                }
+
+                                // Card 2: Voice & Helmet Intercom Ducking
+                                SettingsSectionCard(title = "VOICE & HELMET INTERCOM DUCKING") {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Ducking Mode", color = c.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            DuckingMode.entries.forEach { mode ->
+                                                ChipChoice(mode.label, prefs.duckingMode == mode) { onSelectDuckingMode(mode) }
+                                            }
+                                        }
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text("Voice ${prefs.ttsBalancePct}%", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(72.dp))
+                                            TacticalSlider(
+                                                value = ((prefs.ttsBalancePct - 20) / 80f).coerceIn(0f, 1f),
+                                                accentColor = c.accent,
+                                                trackColor = c.surfaceElevated,
+                                                onValueChange = { onTtsVolumeChange((20 + it * 80).toInt()) },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text("Duck ${prefs.musicBalancePct}%", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(68.dp))
+                                            TacticalSlider(
+                                                value = ((prefs.musicBalancePct - 10) / 80f).coerceIn(0f, 1f),
+                                                accentColor = Color(0xFF38BDF8),
+                                                trackColor = c.surfaceElevated,
+                                                onValueChange = { onMusicDuckChange((10 + it * 80).toInt()) },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Voice Speed", color = c.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            listOf(0.85f to "0.85x", 1.0f to "1.0x", 1.15f to "1.15x", 1.3f to "1.3x").forEach { (rate, label) ->
+                                                ChipChoice(label, kotlin.math.abs(prefs.ttsSpeechRate - rate) < 0.05f) { onTtsSpeechRateChange(rate) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            SettingsTab.ALERTS -> {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        ToggleRow("Watch Overspeed Vibration", prefs.watchOverspeedVibe, onToggleWatchVibe)
+                                    }
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        ToggleRow("OBD-II Bike Sync (ELM327)", prefs.obdSyncEnabled, onToggleObdSync)
+                                    }
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        ToggleRow("Moving Typing Lockout (>10)", prefs.movingLockoutEnabled, onToggleMovingLockout)
+                                    }
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        OptionCardRow("Thermal Chime") {
+                                            ThermalChimeMode.entries.forEach { mode ->
+                                                ChipChoice(mode.label, prefs.thermalChimeMode == mode) { onSelectThermalChime(mode) }
+                                            }
+                                        }
+                                    }
+                                }
+                                OptionCardRow("Hydration Reminder") {
+                                    listOf(30, 60, 90, 120).forEach { mins ->
+                                        ChipChoice("${mins}m", prefs.hydrationMins == mins) { onSelectHydrationMins(mins) }
+                                    }
+                                }
+                            }
+
+                            SettingsTab.SYSTEM -> {
+                                SettingsSectionCard(title = "DIAGNOSTICS, UPDATES & TEST BENCH") {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        SettingsActionTile("Nav Chime", "Test turn alert SFX", c.accent, Modifier.weight(1f), onTestNavChime)
+                                        SettingsActionTile("Overspeed Alert", "Test shift beep", Color(0xFFF59E0B), Modifier.weight(1f), onTestOverspeedAlert)
+                                        SettingsActionTile("Test Call", "Preview incoming popup", Color(0xFF22C55E), Modifier.weight(1f), onTestCall)
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        SettingsActionTile("Test Notification", "Preview taskbar toast", Color(0xFF38BDF8), Modifier.weight(1f), onTestNotification)
+                                        SettingsActionTile("Check Updates", "Query GitHub Releases", c.accent, Modifier.weight(1f), onCheckUpdates)
+                                        SettingsActionTile("OLED Minimal HUD", "Open night saver mode", Color(0xFFE4E4E7), Modifier.weight(1f), onOpenOledHud)
+                                    }
+                                    SettingsActionTile("Trigger Test Crash SOS", "Opens countdown overlay safely", Color(0xFFEF4444), Modifier.fillMaxWidth(), onTriggerTestSos)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+}
 
+@Composable
+private fun SettingsSectionCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    val c = LocalRedLineColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(c.surfaceCard, RoundedCornerShape(12.dp))
+            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(title, color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
+        content()
+    }
+}
+
+@Composable
+private fun SettingsActionTile(
+    title: String,
+    subtitle: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val c = LocalRedLineColors.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(c.surfaceElevated)
+            .border(1.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, color = c.textSecondary, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

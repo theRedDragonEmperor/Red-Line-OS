@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 /**
  * Smooth 60-120fps Radial 15s Crash SOS Takeover + Sonar Radar Wave + Medical ICE Card.
@@ -106,7 +107,7 @@ fun CrashSosOverlay(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                if (sent) "SOS DISPATCHED • GPS SENT" else "IMPACT DETECTED (>${String.format("%.1f", impactG)}G)",
+                if (sent) "SOS DISPATCHED • GPS SENT" else "IMPACT DETECTED (>${String.format(Locale.US, "%.1f", impactG)}G)",
                 color = ringColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Black,

@@ -88,6 +88,18 @@ enum class DuckingMode(val label: String) {
     OFF("Off")
 }
 
+enum class LyricsFontSize(
+    val label: String,
+    val activeSp: Float,
+    val inactiveSp: Float,
+    val translationSp: Float
+) {
+    COMPACT("Compact", 14.5f, 12.5f, 10.5f),
+    NORMAL("Normal", 17f, 14f, 12f),
+    LARGE("Large", 19.5f, 15.5f, 13f),
+    XL("XL", 22.5f, 17.5f, 14.5f)
+}
+
 data class UserPrefs(
     val isMapRightFlipped: Boolean = false,
     val isDaylight: Boolean = false,
@@ -107,6 +119,11 @@ data class UserPrefs(
     val ttsBalancePct: Int = 100,
     val ttsSpeechRate: Float = 1.0f,
     val duckingMode: DuckingMode = DuckingMode.DUCK_SOFT,
+    val lyricsWipeFill: Boolean = true,
+    val lyricsBlurDepth: Boolean = true,
+    val lyricsScaleGlow: Boolean = true,
+    val lyricsSpringSlide: Boolean = true,
+    val lyricsFontSize: LyricsFontSize = LyricsFontSize.NORMAL,
     val roadAlertsEnabled: Boolean = true,
     val trafficOverlayEnabled: Boolean = false,
     val smartMoodEnabled: Boolean = false,

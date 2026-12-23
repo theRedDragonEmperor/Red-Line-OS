@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.redline.os.core.model.BrandAccent
 import com.redline.os.core.model.DuckingMode
+import com.redline.os.core.model.LyricsFontSize
 import com.redline.os.core.model.MapOrientationMode
 import com.redline.os.core.model.MapStyleOption
 import com.redline.os.core.model.RiderMarkerStyle
@@ -48,6 +49,11 @@ class UserPreferencesRepository @Inject constructor(
         val TTS_BALANCE = intPreferencesKey("tts_balance_pct")
         val TTS_RATE = floatPreferencesKey("tts_speech_rate")
         val DUCKING_MODE = stringPreferencesKey("ducking_mode")
+        val LYRICS_WIPE_FILL = booleanPreferencesKey("lyrics_wipe_fill")
+        val LYRICS_BLUR_DEPTH = booleanPreferencesKey("lyrics_blur_depth")
+        val LYRICS_SCALE_GLOW = booleanPreferencesKey("lyrics_scale_glow")
+        val LYRICS_SPRING_SLIDE = booleanPreferencesKey("lyrics_spring_slide")
+        val LYRICS_FONT_SIZE = stringPreferencesKey("lyrics_font_size")
         val ROAD_ALERTS = booleanPreferencesKey("road_alerts_enabled")
         val TRAFFIC_OVERLAY = booleanPreferencesKey("traffic_overlay_enabled")
         val SMART_MOOD = booleanPreferencesKey("smart_mood_enabled")
@@ -76,6 +82,11 @@ class UserPreferencesRepository @Inject constructor(
             ttsBalancePct = p[Keys.TTS_BALANCE] ?: 100,
             ttsSpeechRate = p[Keys.TTS_RATE] ?: 1.0f,
             duckingMode = runCatching { DuckingMode.valueOf(p[Keys.DUCKING_MODE] ?: "") }.getOrDefault(DuckingMode.DUCK_SOFT),
+            lyricsWipeFill = p[Keys.LYRICS_WIPE_FILL] ?: true,
+            lyricsBlurDepth = p[Keys.LYRICS_BLUR_DEPTH] ?: true,
+            lyricsScaleGlow = p[Keys.LYRICS_SCALE_GLOW] ?: true,
+            lyricsSpringSlide = p[Keys.LYRICS_SPRING_SLIDE] ?: true,
+            lyricsFontSize = runCatching { LyricsFontSize.valueOf(p[Keys.LYRICS_FONT_SIZE] ?: "") }.getOrDefault(LyricsFontSize.NORMAL),
             roadAlertsEnabled = p[Keys.ROAD_ALERTS] ?: true,
             trafficOverlayEnabled = p[Keys.TRAFFIC_OVERLAY] ?: false,
             smartMoodEnabled = p[Keys.SMART_MOOD] ?: false,
@@ -103,6 +114,11 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setTtsBalancePct(value: Int) = context.redLineDataStore.edit { it[Keys.TTS_BALANCE] = value.coerceIn(20, 100) }
     suspend fun setTtsSpeechRate(value: Float) = context.redLineDataStore.edit { it[Keys.TTS_RATE] = value.coerceIn(0.75f, 1.4f) }
     suspend fun setDuckingMode(value: DuckingMode) = context.redLineDataStore.edit { it[Keys.DUCKING_MODE] = value.name }
+    suspend fun setLyricsWipeFill(value: Boolean) = context.redLineDataStore.edit { it[Keys.LYRICS_WIPE_FILL] = value }
+    suspend fun setLyricsBlurDepth(value: Boolean) = context.redLineDataStore.edit { it[Keys.LYRICS_BLUR_DEPTH] = value }
+    suspend fun setLyricsScaleGlow(value: Boolean) = context.redLineDataStore.edit { it[Keys.LYRICS_SCALE_GLOW] = value }
+    suspend fun setLyricsSpringSlide(value: Boolean) = context.redLineDataStore.edit { it[Keys.LYRICS_SPRING_SLIDE] = value }
+    suspend fun setLyricsFontSize(value: LyricsFontSize) = context.redLineDataStore.edit { it[Keys.LYRICS_FONT_SIZE] = value.name }
     suspend fun setRoadAlertsEnabled(value: Boolean) = context.redLineDataStore.edit { it[Keys.ROAD_ALERTS] = value }
     suspend fun setTrafficOverlay(value: Boolean) = context.redLineDataStore.edit { it[Keys.TRAFFIC_OVERLAY] = value }
     suspend fun setSmartMood(value: Boolean) = context.redLineDataStore.edit { it[Keys.SMART_MOOD] = value }

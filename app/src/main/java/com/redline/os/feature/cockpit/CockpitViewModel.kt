@@ -23,6 +23,7 @@ import com.redline.os.core.model.BrandAccent
 import com.redline.os.core.model.CockpitAlert
 import com.redline.os.core.model.CockpitTelemetryState
 import com.redline.os.core.model.DuckingMode
+import com.redline.os.core.model.LyricsFontSize
 import com.redline.os.core.model.MapOrientationMode
 import com.redline.os.core.model.MapStyleOption
 import com.redline.os.core.model.MediaUiState
@@ -963,6 +964,21 @@ class CockpitViewModel @Inject constructor(
             _roadAlertNodes.value = roadAlertRepo.loadCachedNodes()
         }
         showAlert("ROAD ALERTS", if (next) "Cameras & Tolls ON" else "Cameras & Tolls OFF", AlertSeverity.INFO)
+    }
+    fun toggleLyricsWipeFill() = viewModelScope.launch {
+        prefsRepo.setLyricsWipeFill(!prefs.value.lyricsWipeFill)
+    }
+    fun toggleLyricsBlurDepth() = viewModelScope.launch {
+        prefsRepo.setLyricsBlurDepth(!prefs.value.lyricsBlurDepth)
+    }
+    fun toggleLyricsScaleGlow() = viewModelScope.launch {
+        prefsRepo.setLyricsScaleGlow(!prefs.value.lyricsScaleGlow)
+    }
+    fun toggleLyricsSpringSlide() = viewModelScope.launch {
+        prefsRepo.setLyricsSpringSlide(!prefs.value.lyricsSpringSlide)
+    }
+    fun setLyricsFontSize(size: LyricsFontSize) = viewModelScope.launch {
+        prefsRepo.setLyricsFontSize(size)
     }
     fun resetSettings() = viewModelScope.launch {
         prefsRepo.resetDefaults()
