@@ -33,23 +33,31 @@ jobs:
             echo "MAPTILER_API_KEY=${{ secrets.MAPTILER_API_KEY }}"
           } > local.properties
 
-      - name: Restore shared debug keystore (prevents update signature conflicts)
+      - name: Restore shared debug keystore (required for conflict-free updates)
+        id: ks
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            mkdir -p "$HOME/.android"
-            if printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]"' | base64 --decode > "$HOME/.android/debug.keystore" 2>/dev/null; then
-              chmod 600 "$HOME/.android/debug.keystore"
-              echo "Restored shared debug.keystore from GitHub Secrets:"
-              keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
-            else
-              rm -f "$HOME/.android/debug.keystore"
-              echo "::warning::DEBUG_KEYSTORE_BASE64 is not valid base64 — falling back to ephemeral debug keystore."
-            fi
-          else
-            echo "::warning::DEBUG_KEYSTORE_BASE64 secret is not set! CI will generate a random debug keystore."
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::error::Secret DEBUG_KEYSTORE_BASE64 is EMPTY or MISSING! Check repo Settings -> Secrets and variables -> Actions -> Repository secrets (exact name: DEBUG_KEYSTORE_BASE64)."
+            exit 1
           fi
+          echo "DEBUG_KEYSTORE_BASE64 length: ${#DEBUG_KEYSTORE_BASE64} chars"
+          if ! printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]"' | base64 --decode > "$GITHUB_WORKSPACE/ci-debug.keystore"; then
+            echo "::error::DEBUG_KEYSTORE_BASE64 failed base64 decoding! Re-copy it with: [Convert]::ToBase64String([IO.File]::ReadAllBytes(\"\$env:USERPROFILE\.android\debug.keystore\")) | Set-Clipboard"
+            exit 1
+          fi
+          chmod 600 "$GITHUB_WORKSPACE/ci-debug.keystore"
+          mkdir -p "$HOME/.android"
+          cp "$GITHUB_WORKSPACE/ci-debug.keystore" "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          KEY_SHA256=$(keytool -list -v -keystore "$GITHUB_WORKSPACE/ci-debug.keystore" -storepass android -alias androiddebugkey | awk -F'SHA256: ' '/SHA256:/{gsub(/:/,"",$2); print tolower($2); exit}')
+          if [ -z "$KEY_SHA256" ]; then
+            echo "::error::Restored ci-debug.keystore is invalid or alias androiddebugkey / password android failed!"
+            exit 1
+          fi
+          echo "Restored shared debug keystore SHA256: $KEY_SHA256"
+          echo "sig_sha256=$KEY_SHA256" >> "$GITHUB_OUTPUT"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -57,8 +65,16 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Rename APK for release
-        run: cp app/build/outputs/apk/debug/app-debug.apk RedLineOS-debug.apk
+      - name: Rename APK & verify APK signing cert
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk RedLineOS-debug.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          APK_SIG=$("$APKSIGNER" verify --print-certs RedLineOS-debug.apk | awk -F'digest: ' '/SHA-256 digest:/{print tolower($2); exit}')
+          echo "Built APK SHA256: $APK_SIG"
+          if [ "$APK_SIG" != "${{ steps.ks.outputs.sig_sha256 }}" ]; then
+            echo "::error::Built APK signature ($APK_SIG) does NOT match restored keystore (${{ steps.ks.outputs.sig_sha256 }})!"
+            exit 1
+          fi
 
       - name: Read commit timestamp
         id: meta
@@ -73,6 +89,11 @@ jobs:
             Automated build from commit `${{ github.sha }}` on `main`.
             Download **`RedLineOS-debug.apk`** below to install on your Android device.
             <!-- commit_ts:${{ steps.meta.outputs.commit_ts }} -->
+            <!-- sig_sha256:${{ steps.ks.outputs.sig_sha256 }} -->
           prerelease: true
           make_latest: "true"
           files: RedLineOS-debug.apk
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$GITHUB_WORKSPACE/ci-debug.keystore" "$HOME/.android/debug.keystore"

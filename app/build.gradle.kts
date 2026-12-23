@@ -50,6 +50,18 @@ android {
         buildConfigField("long", "BUILD_COMMIT_TIME_MS", "${gitCommitTimeMs}L")
     }
 
+    signingConfigs {
+        getByName("debug") {
+            val ciKeystore = rootProject.file("ci-debug.keystore")
+            if (ciKeystore.exists()) {
+                storeFile = ciKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -61,6 +73,7 @@ android {
         }
         debug {
             applicationIdSuffix = ""
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

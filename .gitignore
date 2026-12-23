@@ -21,6 +21,8 @@ captures/
 Thumbs.db
 *.log
 
-# Local API Keys (never commit!)
+# Local API Keys & Keystores (never commit!)
 *.env
+*.keystore
+*.jks
 docs/prototypes/local_keys.js
