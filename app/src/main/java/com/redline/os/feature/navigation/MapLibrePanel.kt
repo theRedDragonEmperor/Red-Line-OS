@@ -136,6 +136,7 @@ fun MapLibreMapView(
     LaunchedEffect(mapInstance, styleOption) {
         val map = mapInstance ?: return@LaunchedEffect
         if (loadedStyleOption == styleOption && loadedStyle != null) return@LaunchedEffect
+        loadedStyle = null
         map.setStyle(Style.Builder().fromJson(buildStyleJson(styleOption))) { style ->
             loadedStyle = style
             loadedStyleOption = styleOption
@@ -923,34 +924,50 @@ private fun buildStyleJson(option: MapStyleOption): String {
         MapStyleOption.SATELLITE -> "#12231B"
         MapStyleOption.DAYLIGHT -> "#EEF1F5"
     }
-    val tileUrl = if (mtKey.isNotBlank()) {
+    // Always specify exact per-provider maxzoom so MapLibre cleanly overzooms instead of showing blank tiles!
+    val (tileUrls, maxZoom) = if (mtKey.isNotBlank()) {
         when (option) {
-            MapStyleOption.STEALTH -> "https://api.maptiler.com/maps/streets-v2-dark/256/{z}/{x}/{y}.png?key=$mtKey"
-            MapStyleOption.TERRAIN -> "https://api.maptiler.com/maps/topo-v2/256/{z}/{x}/{y}.png?key=$mtKey"
-            MapStyleOption.SATELLITE -> "https://api.maptiler.com/maps/hybrid/256/{z}/{x}/{y}.jpg?key=$mtKey"
-            MapStyleOption.DAYLIGHT -> "https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key=$mtKey"
+            MapStyleOption.STEALTH -> listOf("https://api.maptiler.com/maps/streets-v2-dark/256/{z}/{x}/{y}.png?key=$mtKey") to 18
+            MapStyleOption.TERRAIN -> listOf("https://api.maptiler.com/maps/topo-v2/256/{z}/{x}/{y}.png?key=$mtKey") to 18
+            MapStyleOption.SATELLITE -> listOf("https://api.maptiler.com/maps/hybrid/256/{z}/{x}/{y}.jpg?key=$mtKey") to 18
+            MapStyleOption.DAYLIGHT -> listOf("https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key=$mtKey") to 18
         }
     } else {
         when (option) {
-            MapStyleOption.STEALTH -> "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
-            MapStyleOption.TERRAIN -> "https://a.tile.opentopomap.org/{z}/{x}/{y}.png"
-            MapStyleOption.SATELLITE -> "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-            MapStyleOption.DAYLIGHT -> "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
+            // Esri Dark Gray Base stops at z=16 (z=17 returns blank "Map data not yet available" tiles)
+            MapStyleOption.STEALTH -> listOf(
+                "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+            ) to 16
+            // Multi-subdomain OpenTopoMap avoids single-host throttling; caps cleanly at z=17
+            MapStyleOption.TERRAIN -> listOf(
+                "https://a.tile.opentopomap.org/{z}/{x}/{y}.png",
+                "https://b.tile.opentopomap.org/{z}/{x}/{y}.png",
+                "https://c.tile.opentopomap.org/{z}/{x}/{y}.png"
+            ) to 17
+            MapStyleOption.SATELLITE -> listOf(
+                "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+            ) to 17
+            MapStyleOption.DAYLIGHT -> listOf(
+                "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
+            ) to 18
         }
     }
+    val tilesJson = tileUrls.joinToString(",") { "\"$it\"" }
     return """
         {
           "version": 8,
           "sources": {
             "base": {
               "type": "raster",
-              "tiles": ["$tileUrl"],
-              "tileSize": 256
+              "tiles": [$tilesJson],
+              "tileSize": 256,
+              "minzoom": 0,
+              "maxzoom": $maxZoom
             }
           },
           "layers": [
             { "id": "bg", "type": "background", "paint": { "background-color": "$bgColor" } },
-            { "id": "base-layer", "type": "raster", "source": "base" }
+            { "id": "base-layer", "type": "raster", "source": "base", "paint": { "raster-fade-duration": 180 } }
           ]
         }
     """.trimIndent()
