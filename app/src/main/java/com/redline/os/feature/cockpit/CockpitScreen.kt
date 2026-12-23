@@ -2349,7 +2349,13 @@ private fun OsTaskbar(
                     TelemetryChip("ETA", telemetry.etaText, c.success)
                     TelemetryChip("LEFT", String.format(Locale.US, "%.1f km", telemetry.distLeftKm), c.textPrimary)
                 } else {
-                    TelemetryChip("LEAN", "${telemetry.leanDeg.toInt()}°", c.textPrimary)
+                    val absLean = kotlin.math.abs(telemetry.leanDeg)
+                    val leanChipColor = when {
+                        absLean >= 30f -> c.danger
+                        absLean >= 10f -> c.warning
+                        else -> c.textPrimary
+                    }
+                    TelemetryChip("LEAN", "${telemetry.leanDeg.toInt()}°", leanChipColor)
                 }
                 TelemetryChip("COV", String.format(Locale.US, "%.1f km", telemetry.coveredKm), c.textPrimary)
                 TelemetryChip("ALT", "${telemetry.altitudeM} m", c.textPrimary)

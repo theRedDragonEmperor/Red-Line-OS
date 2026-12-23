@@ -84,7 +84,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: "RedLine OS — Latest Build (${{ github.sha }})"
+          name: "RedLine OS"
           body: |
             Automated build from commit `${{ github.sha }}` on `main`.
             Download **`RedLineOS-debug.apk`** below to install on your Android device.
