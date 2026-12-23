@@ -1,6 +1,7 @@
 package com.redline.os.feature.navigation
 
 import android.util.Log
+import com.redline.os.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -15,14 +16,16 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Multi-Engine 100% Open-Source Keyless Routing Repository:
- * 1. Valhalla Motorcycle (valhalla1.openstreetmap.de) — TRUE motorcycle costing with
+ * 5-Engine Hybrid Live-Traffic + Open-Source Keyless Routing Repository:
+ * 1. TomTom Live-Traffic Motorcycle (when BuildConfig.TOMTOM_API_KEY is set) — real Indian
+ *    traffic=true jam-aware ETA, NH/SH road numbers, travelMode=motorcycle & thrilling twisty mode.
+ * 2. Valhalla Motorcycle (valhalla1.openstreetmap.de) — TRUE motorcycle costing with
  *    use_highways / use_trails profiles for FASTEST, TWISTY & GRAVEL + polyline6 maneuvers.
- * 2. FOSSGIS OSRM Mirror (routing.openstreetmap.de/routed-car) — fast German OSM mirror.
- * 3. Project OSRM (router.project-osrm.org) — global OSRM server with alternates=3.
- * 4. BRouter (brouter.de) — open-source fastbike / car-eco / trekker GeoJSON fallback.
+ * 3. FOSSGIS OSRM Mirror (routing.openstreetmap.de/routed-car) — fast German OSM mirror.
+ * 4. Project OSRM (router.project-osrm.org) — global OSRM server with alternates=3.
+ * 5. BRouter (brouter.de) — open-source fastbike / car-eco / trekker GeoJSON fallback.
  *
- * Automatic failover guarantees a route even when any single public demo server is throttled.
+ * Automatic failover guarantees a route even when any single server is throttled or offline.
  */
 @Singleton
 class OsrmRoutingRepository @Inject constructor() {
@@ -33,19 +36,31 @@ class OsrmRoutingRepository @Inject constructor() {
         destLabel: String,
         profile: RouteProfile
     ): RouteResult? = withContext(Dispatchers.IO) {
-        val attempts: List<Pair<String, () -> RouteResult?>> = when (profile) {
-            RouteProfile.TWISTY, RouteProfile.GRAVEL -> listOf(
-                "Valhalla" to { fetchValhalla(origin, destination, destLabel, profile) },
-                "FOSSGIS-OSRM" to { fetchOsrm(FOSSGIS_OSRM_BASE, origin, destination, destLabel, profile) },
-                "Project-OSRM" to { fetchOsrm(PROJECT_OSRM_BASE, origin, destination, destLabel, profile) },
-                "BRouter" to { fetchBRouter(origin, destination, destLabel, profile) }
-            )
-            RouteProfile.FASTEST -> listOf(
-                "FOSSGIS-OSRM" to { fetchOsrm(FOSSGIS_OSRM_BASE, origin, destination, destLabel, profile) },
-                "Valhalla" to { fetchValhalla(origin, destination, destLabel, profile) },
-                "Project-OSRM" to { fetchOsrm(PROJECT_OSRM_BASE, origin, destination, destLabel, profile) },
-                "BRouter" to { fetchBRouter(origin, destination, destLabel, profile) }
-            )
+        val ttKey = BuildConfig.TOMTOM_API_KEY
+        val attempts: List<Pair<String, () -> RouteResult?>> = buildList {
+            when (profile) {
+                RouteProfile.FASTEST -> {
+                    if (ttKey.isNotBlank()) add("TomTom-Live" to { fetchTomTom(origin, destination, destLabel, profile, ttKey) })
+                    add("FOSSGIS-OSRM" to { fetchOsrm(FOSSGIS_OSRM_BASE, origin, destination, destLabel, profile) })
+                    add("Valhalla" to { fetchValhalla(origin, destination, destLabel, profile) })
+                    add("Project-OSRM" to { fetchOsrm(PROJECT_OSRM_BASE, origin, destination, destLabel, profile) })
+                    add("BRouter" to { fetchBRouter(origin, destination, destLabel, profile) })
+                }
+                RouteProfile.TWISTY -> {
+                    if (ttKey.isNotBlank()) add("TomTom-Thrilling" to { fetchTomTom(origin, destination, destLabel, profile, ttKey) })
+                    add("Valhalla" to { fetchValhalla(origin, destination, destLabel, profile) })
+                    add("FOSSGIS-OSRM" to { fetchOsrm(FOSSGIS_OSRM_BASE, origin, destination, destLabel, profile) })
+                    add("Project-OSRM" to { fetchOsrm(PROJECT_OSRM_BASE, origin, destination, destLabel, profile) })
+                    add("BRouter" to { fetchBRouter(origin, destination, destLabel, profile) })
+                }
+                RouteProfile.GRAVEL -> {
+                    add("Valhalla" to { fetchValhalla(origin, destination, destLabel, profile) })
+                    if (ttKey.isNotBlank()) add("TomTom-Thrilling" to { fetchTomTom(origin, destination, destLabel, profile, ttKey) })
+                    add("FOSSGIS-OSRM" to { fetchOsrm(FOSSGIS_OSRM_BASE, origin, destination, destLabel, profile) })
+                    add("Project-OSRM" to { fetchOsrm(PROJECT_OSRM_BASE, origin, destination, destLabel, profile) })
+                    add("BRouter" to { fetchBRouter(origin, destination, destLabel, profile) })
+                }
+            }
         }
 
         for ((name, call) in attempts) {
@@ -56,6 +71,98 @@ class OsrmRoutingRepository @Inject constructor() {
             }
         }
         null
+    }
+
+    /** TomTom Routing API with real live traffic delays, NH/SH road numbers & motorcycle profile. */
+    private fun fetchTomTom(
+        origin: GeoPoint,
+        destination: GeoPoint,
+        destLabel: String,
+        profile: RouteProfile,
+        key: String
+    ): RouteResult? {
+        val routeType = if (profile == RouteProfile.FASTEST) "fastest" else "thrilling"
+        val extra = if (routeType == "thrilling") "&hilliness=normal&windingness=normal" else ""
+        val urlStr = "https://api.tomtom.com/routing/1/calculateRoute/" +
+            "${origin.lat},${origin.lng}:${destination.lat},${destination.lng}/json" +
+            "?key=$key&traffic=true&travelMode=motorcycle&instructionsType=text&routeType=$routeType$extra"
+        val body = httpGet(urlStr) ?: return null
+        return runCatching {
+            val rt = JSONObject(body).optJSONArray("routes")?.optJSONObject(0) ?: return@runCatching null
+            val leg = rt.optJSONArray("legs")?.optJSONObject(0) ?: return@runCatching null
+            val ptsArr = leg.optJSONArray("points") ?: return@runCatching null
+            val pts = buildList(ptsArr.length()) {
+                for (i in 0 until ptsArr.length()) {
+                    val p = ptsArr.optJSONObject(i) ?: continue
+                    val lat = p.optDouble("latitude", Double.NaN)
+                    val lng = p.optDouble("longitude", Double.NaN)
+                    if (!lat.isNaN() && !lng.isNaN()) add(GeoPoint(lat, lng))
+                }
+            }
+            if (pts.size < 2) return@runCatching null
+
+            val instrArr = rt.optJSONObject("guidance")?.optJSONArray("instructions")
+            val steps = buildList {
+                if (instrArr != null) {
+                    var prevOffset = 0.0
+                    for (i in 0 until instrArr.length()) {
+                        val ins = instrArr.optJSONObject(i) ?: continue
+                        val offset = ins.optDouble("routeOffsetInMeters", prevOffset)
+                        val deltaM = (offset - prevOffset).coerceAtLeast(0.0)
+                        prevOffset = offset
+                        val pObj = ins.optJSONObject("point")
+                        val mp = if (pObj != null) {
+                            val lat = pObj.optDouble("latitude", Double.NaN)
+                            val lng = pObj.optDouble("longitude", Double.NaN)
+                            if (!lat.isNaN() && !lng.isNaN()) GeoPoint(lat, lng) else null
+                        } else null
+                        val maneuverRaw = ins.optString("maneuver", "FOLLOW").lowercase(Locale.US)
+                        val type = when {
+                            maneuverRaw.contains("depart") -> "depart"
+                            maneuverRaw.contains("arrive") -> "arrive"
+                            maneuverRaw.contains("roundabout") -> "roundabout"
+                            maneuverRaw.contains("fork") -> "fork"
+                            maneuverRaw.contains("merge") -> "merge"
+                            maneuverRaw.contains("turn") -> "turn"
+                            else -> "continue"
+                        }
+                        val modifier = when {
+                            maneuverRaw.contains("sharp_left") -> "sharp left"
+                            maneuverRaw.contains("sharp_right") -> "sharp right"
+                            maneuverRaw.contains("left") -> "left"
+                            maneuverRaw.contains("right") -> "right"
+                            maneuverRaw.contains("uturn") -> "uturn"
+                            else -> ""
+                        }
+                        val text = ins.optString("message").ifBlank { "Continue ahead" }
+                        add(
+                            TurnStep(
+                                instruction = text,
+                                distanceMeters = deltaM,
+                                maneuverType = type,
+                                modifier = modifier,
+                                maneuverPoint = mp
+                            )
+                        )
+                    }
+                }
+            }
+
+            val summary = rt.optJSONObject("summary")
+            val distKm = ((summary?.optDouble("lengthInMeters", 0.0) ?: 0.0) / 1000.0)
+                .takeIf { it > 0.0 } ?: (haversineKm(origin, destination) * 1.22)
+            val durMins = ((summary?.optDouble("travelTimeInSeconds", 0.0) ?: 0.0) / 60.0)
+                .toInt().coerceAtLeast(1)
+
+            RouteResult(
+                destinationLabel = destLabel,
+                coordinates = pts,
+                distanceKm = distKm,
+                durationMinutes = durMins,
+                steps = steps,
+                profile = profile
+            )
+        }.getOrNull()
     }
 
     /** Open-source Valhalla with true motorcycle costing & polyline6 turn geometry. */

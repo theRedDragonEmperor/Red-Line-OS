@@ -46,6 +46,11 @@ class GeocodingRepository @Inject constructor() {
             // Instant offline support for pasted GPS coordinates (e.g. "17.3297, 76.8343")
             parseCoordinates(q)?.let { return@withContext listOf(it) }
 
+            // Direct support for pasted Google Maps / WhatsApp location links (including short links)
+            if (looksLikeMapsUrl(q)) {
+                resolveGoogleMapsLink(q)?.let { return@withContext listOf(it) }
+            }
+
             val googleKey = BuildConfig.GOOGLE_PLACES_API_KEY
             val mapplsKey = BuildConfig.MAPPLS_API_KEY
             val tomtomKey = BuildConfig.TOMTOM_API_KEY
@@ -114,6 +119,57 @@ class GeocodingRepository @Inject constructor() {
         if (lat !in -90.0..90.0 || lng !in -180.0..180.0) return null
         val label = String.format(Locale.US, "Pin (%.5f, %.5f)", lat, lng)
         return PlaceSuggestion(displayLabel = label, shortName = label, point = GeoPoint(lat, lng))
+    }
+
+    private fun looksLikeMapsUrl(raw: String): Boolean {
+        val low = raw.lowercase(Locale.US)
+        return low.contains("maps.app.goo.gl") ||
+            low.contains("goo.gl/maps") ||
+            low.contains("google.com/maps") ||
+            low.contains("maps.google.") ||
+            low.startsWith("geo:")
+    }
+
+    private fun resolveGoogleMapsLink(raw: String): PlaceSuggestion? {
+        extractCoordsFromUrl(raw)?.let { return it }
+        // Follow short-link HTTP redirect (maps.app.goo.gl -> full google.com/maps URL)
+        val expanded = runCatching {
+            val conn = (URL(raw).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 4500
+                readTimeout = 4500
+                setRequestProperty("User-Agent", "Mozilla/5.0")
+            }
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) conn.getHeaderField("Location") else null
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+        if (!expanded.isNullOrBlank()) {
+            extractCoordsFromUrl(expanded)?.let { return it }
+        }
+        return null
+    }
+
+    private fun extractCoordsFromUrl(url: String): PlaceSuggestion? {
+        val patterns = listOf(GMAPS_3D_4D_REGEX, GMAPS_AT_REGEX, GMAPS_Q_REGEX, GEO_URI_REGEX)
+        for (re in patterns) {
+            val m = re.find(url) ?: continue
+            val lat = m.groupValues[1].toDoubleOrNull() ?: continue
+            val lng = m.groupValues[2].toDoubleOrNull() ?: continue
+            if (lat in -90.0..90.0 && lng in -180.0..180.0) {
+                val placeName = GMAPS_PLACE_REGEX.find(url)?.groupValues?.get(1)
+                    ?.let { runCatching { java.net.URLDecoder.decode(it.replace('+', ' '), "UTF-8") }.getOrNull() }
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() && it.length <= 60 }
+                    ?: String.format(Locale.US, "Maps Pin (%.5f, %.5f)", lat, lng)
+                val label = String.format(Locale.US, "%s • %.5f, %.5f", placeName, lat, lng)
+                return PlaceSuggestion(displayLabel = label, shortName = placeName, point = GeoPoint(lat, lng))
+            }
+        }
+        return null
     }
 
     private fun dedupeAndRank(
@@ -503,5 +559,10 @@ class GeocodingRepository @Inject constructor() {
     companion object {
         private const val MAX_RESULTS = 15
         private val COORD_REGEX = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$""")
+        private val GMAPS_3D_4D_REGEX = Regex("""!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)""")
+        private val GMAPS_AT_REGEX = Regex("""@(-?\d+\.\d+),(-?\d+\.\d+)""")
+        private val GMAPS_Q_REGEX = Regex("""[?&](?:q|query|ll)=(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)""", RegexOption.IGNORE_CASE)
+        private val GEO_URI_REGEX = Regex("""geo:(-?\d+\.\d+),(-?\d+\.\d+)""", RegexOption.IGNORE_CASE)
+        private val GMAPS_PLACE_REGEX = Regex("""/maps/place/([^/?@]+)""")
     }
 }

@@ -193,7 +193,7 @@ fun RouteLauncherOverlay(
                         fontWeight = FontWeight.Black
                     )
                     Text(
-                        "VALHALLA • OSRM • BROUTER",
+                        "TOMTOM LIVE • VALHALLA • OSRM",
                         color = c.accent,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Black,
@@ -291,7 +291,7 @@ fun RouteLauncherOverlay(
                 onValueChange = { if (!typingLocked) onQueryChange(it) },
                 enabled = !typingLocked,
                 singleLine = true,
-                placeholder = { Text("Search city, place or ghat...", color = c.textSecondary, fontSize = 13.sp) },
+                placeholder = { Text("Search place, lat,lng or Google Maps link...", color = c.textSecondary, fontSize = 12.sp) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(18.dp)) },
                 trailingIcon = {
                     Row(
