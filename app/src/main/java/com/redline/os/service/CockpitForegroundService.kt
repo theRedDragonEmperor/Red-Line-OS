@@ -7,6 +7,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHeadset
 import android.bluetooth.BluetoothManager
@@ -40,14 +41,17 @@ import com.redline.os.R
 import com.redline.os.core.database.RedLineRepository
 import com.redline.os.core.database.UserPreferencesRepository
 import com.redline.os.core.model.BtDeviceBattery
+import com.redline.os.core.model.BtDeviceType
 import com.redline.os.core.model.CockpitTelemetryState
 import com.redline.os.feature.media.MediaBridgeController
 import com.redline.os.feature.watch.WatchCompanionBridge
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -82,6 +86,9 @@ class CockpitForegroundService : Service() {
     private var lastLocation: Location? = null
     private var thermalListener: PowerManager.OnThermalStatusChangedListener? = null
     private var lastThermalTransitionMs = 0L
+    private var idleShutdownJob: Job? = null
+    private var btPollJob: Job? = null
+    @Volatile private var uiInForeground = true
 
     private val btBatteryCache = ConcurrentHashMap<String, Int>()
 
@@ -251,6 +258,13 @@ class CockpitForegroundService : Service() {
         mediaBridge.startObserving()
         watchBridge.startBleGattServer()
         refreshConnectedBtDevices()
+        // Periodically refresh connected BT device battery levels (paused in background & stopped on shutdown)
+        btPollJob = serviceScope.launch {
+            while (true) {
+                delay(30_000L)
+                if (uiInForeground) refreshConnectedBtDevices()
+            }
+        }
         startLocationUpdates()
     }
 
@@ -289,37 +303,69 @@ class CockpitForegroundService : Service() {
                 devicesByAddr[it.address] = it
             }
 
-            // Fallback: check bonded devices that report isConnected() via reflection
+            val isConnMethod = cachedIsConnectedMethod ?: runCatching {
+                BluetoothDevice::class.java.getMethod("isConnected")
+            }.getOrNull()?.also { cachedIsConnectedMethod = it }
+            val getBatMethod = cachedGetBatteryMethod ?: runCatching {
+                BluetoothDevice::class.java.getMethod("getBatteryLevel")
+            }.getOrNull()?.also { cachedGetBatteryMethod = it }
+
+            // Fallback: check bonded devices that report isConnected() via cached reflection handle
             val bonded = bluetoothManager?.adapter?.bondedDevices.orEmpty()
             for (d in bonded) {
                 if (devicesByAddr.containsKey(d.address)) continue
-                val connected = runCatching {
-                    val m = d.javaClass.getMethod("isConnected")
-                    m.invoke(d) as? Boolean == true
-                }.getOrDefault(false)
+                val connected = if (isConnMethod != null) {
+                    runCatching { isConnMethod.invoke(d) as? Boolean == true }.getOrDefault(false)
+                } else false
                 if (connected) devicesByAddr[d.address] = d
             }
 
             val list = devicesByAddr.values.map { d ->
-                val reflectedBat = runCatching {
-                    val m = d.javaClass.getMethod("getBatteryLevel")
-                    (m.invoke(d) as? Int)?.takeIf { it in 0..100 }
-                }.getOrNull()
+                val reflectedBat = if (getBatMethod != null) {
+                    runCatching {
+                        (getBatMethod.invoke(d) as? Int)?.takeIf { it in 0..100 }
+                    }.getOrNull()
+                } else null
                 val bat = reflectedBat ?: btBatteryCache[d.address] ?: -1
                 if (reflectedBat != null) btBatteryCache[d.address] = reflectedBat
                 BtDeviceBattery(
                     address = d.address,
                     name = (d.name ?: "BT Device").trim(),
-                    batteryPct = bat
+                    batteryPct = bat,
+                    deviceType = classifyBtDevice(d)
                 )
             }.sortedByDescending { it.batteryPct >= 0 }
 
-            _telemetry.update {
-                it.copy(
-                    btDevices = list,
-                    btHelmetConnected = list.isNotEmpty()
-                )
+            val hasBt = list.isNotEmpty()
+            _telemetry.update { cur ->
+                if (cur.btDevices == list && cur.btHelmetConnected == hasBt) cur
+                else cur.copy(btDevices = list, btHelmetConnected = hasBt)
             }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun classifyBtDevice(device: BluetoothDevice): BtDeviceType {
+        val nameLow = (device.name ?: "").lowercase()
+        when {
+            BT_INTERCOM_KEYS.any { it in nameLow } -> return BtDeviceType.INTERCOM
+            BT_EARBUDS_KEYS.any { it in nameLow } -> return BtDeviceType.EARBUDS
+            BT_WATCH_KEYS.any { it in nameLow } -> return BtDeviceType.WATCH
+            BT_HEADPHONES_KEYS.any { it in nameLow } -> return BtDeviceType.HEADPHONES
+            BT_SPEAKER_KEYS.any { it in nameLow } -> return BtDeviceType.SPEAKER
+            BT_CAR_KEYS.any { it in nameLow } ->
+                return BtDeviceType.CAR
+        }
+        val cls = runCatching { device.bluetoothClass?.deviceClass }.getOrNull() ?: return BtDeviceType.GENERIC
+        return when (cls) {
+            BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES -> BtDeviceType.HEADPHONES
+            BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET,
+            BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE -> BtDeviceType.EARBUDS
+            BluetoothClass.Device.WEARABLE_WRIST_WATCH -> BtDeviceType.WATCH
+            BluetoothClass.Device.AUDIO_VIDEO_LOUDSPEAKER,
+            BluetoothClass.Device.AUDIO_VIDEO_PORTABLE_AUDIO -> BtDeviceType.SPEAKER
+            BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO -> BtDeviceType.CAR
+            else -> BtDeviceType.GENERIC
         }
     }
 
@@ -435,9 +481,61 @@ class CockpitForegroundService : Service() {
         }
     }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_UI_FOREGROUND -> onUiForeground()
+            ACTION_UI_BACKGROUND -> onUiBackground()
+            ACTION_STOP_NOW -> performCleanShutdown()
+        }
+        // Never silently respawn after idle shutdown to avoid background battery drain
+        return START_NOT_STICKY
+    }
+
+    /** Called by MainActivity when app returns to screen — cancels pending 5-min auto-shutdown. */
+    fun onUiForeground() {
+        uiInForeground = true
+        idleShutdownJob?.cancel()
+        idleShutdownJob = null
+    }
+
+    /** Called by MainActivity when app closes/minimizes — shuts down all GPS/BLE/listeners after 2 min. */
+    fun onUiBackground() {
+        uiInForeground = false
+        scheduleIdleShutdown()
+    }
+
+    private fun scheduleIdleShutdown() {
+        idleShutdownJob?.cancel()
+        idleShutdownJob = serviceScope.launch {
+            delay(IDLE_SHUTDOWN_MS)
+            if (!uiInForeground) {
+                performCleanShutdown()
+            }
+        }
+    }
+
+    private fun performCleanShutdown() {
+        runCatching { fusedClient.removeLocationUpdates(locationCallback) }
+        runCatching { watchBridge.stop() }
+        runCatching { mediaBridge.stopObserving() }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // App swiped away from Recents — schedule full clean shutdown after 2 minutes idle
+        uiInForeground = false
+        scheduleIdleShutdown()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onDestroy() {
+        idleShutdownJob?.cancel()
+        idleShutdownJob = null
+        btPollJob?.cancel()
+        btPollJob = null
         runCatching { fusedClient.removeLocationUpdates(locationCallback) }
         runCatching { unregisterReceiver(noisyReceiver) }
         runCatching { unregisterReceiver(btReceiver) }
@@ -460,7 +558,21 @@ class CockpitForegroundService : Service() {
     companion object {
         const val CHANNEL_ID = "redline_cockpit_channel"
         const val NOTIF_ID = 1001
+        const val ACTION_UI_FOREGROUND = "com.redline.os.action.UI_FOREGROUND"
+        const val ACTION_UI_BACKGROUND = "com.redline.os.action.UI_BACKGROUND"
+        const val ACTION_STOP_NOW = "com.redline.os.action.STOP_NOW"
+        const val IDLE_SHUTDOWN_MS = 2 * 60_000L // 2 minutes idle -> full shutdown to save battery
         private const val ACTION_BT_BATTERY_LEVEL_CHANGED = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
         private const val EXTRA_BT_BATTERY_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL"
+
+        @Volatile private var cachedIsConnectedMethod: java.lang.reflect.Method? = null
+        @Volatile private var cachedGetBatteryMethod: java.lang.reflect.Method? = null
+
+        private val BT_INTERCOM_KEYS = listOf("sena", "cardo", "intercom", "helmet", "bluarmor", "lexin", "parani")
+        private val BT_EARBUDS_KEYS = listOf("buds", "airpods", "tws", "earbud", "pods", "airdopes", "neckband", "earphone", "bullet")
+        private val BT_WATCH_KEYS = listOf("watch", "band", "fit", "garmin", "amazfit", "wear", "galaxy watch", "gt ")
+        private val BT_HEADPHONES_KEYS = listOf("headphone", "headset", "wh-", "xm4", "xm5", "bose", "qc", "studio", "over-ear", "marshal")
+        private val BT_SPEAKER_KEYS = listOf("speaker", "jbl", "boom", "soundbar", "flip", "charge", "marshall", "stone")
+        private val BT_CAR_KEYS = listOf("car", "auto", "sync", "uconnect", "multimedia", "infotainment")
     }
 }

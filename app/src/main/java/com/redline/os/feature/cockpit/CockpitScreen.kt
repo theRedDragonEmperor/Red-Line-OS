@@ -77,8 +77,11 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeviceThermostat
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Earbuds
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material.icons.rounded.Mic
@@ -94,15 +97,19 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Traffic
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -148,6 +155,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.palette.graphics.Palette
 import coil.compose.AsyncImage
+import com.redline.os.BuildConfig
 import com.redline.os.core.database.BikeProfileEntity
 import com.redline.os.core.database.DocumentVaultEntity
 import com.redline.os.core.database.FuelLogEntity
@@ -162,8 +170,11 @@ import com.redline.os.core.database.VoiceMemoEntity
 import com.redline.os.core.model.ActiveTab
 import com.redline.os.core.model.AlertSeverity
 import com.redline.os.core.model.BrandAccent
+import com.redline.os.core.model.BtDeviceType
+import com.redline.os.core.model.CityZonePrompt
 import com.redline.os.core.model.CockpitAlert
 import com.redline.os.core.model.CockpitTelemetryState
+import com.redline.os.core.model.CompletedRideBanner
 import com.redline.os.core.model.DuckingMode
 import com.redline.os.core.model.LiveRideStats
 import com.redline.os.core.model.LyricsFontSize
@@ -243,6 +254,9 @@ fun CockpitScreen(
     roadAlertNodes: List<RoadAlertNode>,
     fuelStops: List<FuelStop>,
     liveRideStats: LiveRideStats,
+    testOverspeedActive: Boolean,
+    cityZonePrompt: CityZonePrompt?,
+    completedRideBanner: CompletedRideBanner?,
     updateState: UpdateUiState,
     iceCard: IceCardEntity,
     isRideRecording: Boolean,
@@ -281,9 +295,13 @@ fun CockpitScreen(
     onToggleOrientation: () -> Unit,
     onToggleFlip: () -> Unit,
     onToggleDaylight: () -> Unit,
-    onToggleNightRedVision: () -> Unit,
     onSelectAccent: (BrandAccent) -> Unit,
     onSelectSpeedLimit: (Int) -> Unit,
+    onCycleSpeedLimit: () -> Unit,
+    onApplyCityZoneLimit: (Int) -> Unit,
+    onDismissCityZone: () -> Unit,
+    onShareCompletedRide: () -> Unit,
+    onDismissCompletedRide: () -> Unit,
     onSelectHydrationMins: (Int) -> Unit,
     onToggleNavMute: () -> Unit,
     onToggleWatchVibe: () -> Unit,
@@ -347,7 +365,8 @@ fun CockpitScreen(
 ) {
     val c = LocalRedLineColors.current
     val context = LocalContext.current
-    val isOverspeed = telemetry.speedKmh > prefs.overspeedLimitKmh
+    val isOverspeed = prefs.overspeedLimitKmh > 0 && telemetry.gpsLocked && telemetry.speedKmh > prefs.overspeedLimitKmh
+    val showOverspeedFlash = (isOverspeed || testOverspeedActive) && activeSosImpactG == null
     val activeBike = bikes.firstOrNull { it.id == prefs.activeBikeId } ?: bikes.firstOrNull()
     var torchOn by remember { mutableStateOf(false) }
 
@@ -373,6 +392,7 @@ fun CockpitScreen(
                     telemetry = telemetry,
                     accentColor = c.accent,
                     isThermalAuto = isThermalAuto,
+                    overspeedLimitKmh = prefs.overspeedLimitKmh,
                     obdSnapshot = if (prefs.obdSyncEnabled) obdSnapshot else null,
                     onExit = onCloseOledHud
                 )
@@ -407,6 +427,7 @@ fun CockpitScreen(
                                     onToggleStylePicker = onToggleStylePicker,
                                     onOpenRouteLauncher = onOpenRouteLauncher,
                                     onEndRoute = onEndRoute,
+                                    onCycleSpeedLimit = onCycleSpeedLimit,
                                     onSelectMapStyle = onSelectMapStyle,
                                     onToggleOrientation = onToggleOrientation,
                                     onToggleNavMute = onToggleNavMute,
@@ -568,7 +589,6 @@ fun CockpitScreen(
                             prefs = prefs,
                             onClose = onToggleSettings,
                             onToggleDaylight = onToggleDaylight,
-                            onToggleNightRedVision = onToggleNightRedVision,
                             onToggleFlip = onToggleFlip,
                             onSelectAccent = onSelectAccent,
                             onSelectRiderMarker = onSelectRiderMarker,
@@ -629,21 +649,142 @@ fun CockpitScreen(
             }
         }
 
-        // Night Red-Vision Phosphor Overlay (protects night vision without blocking touches)
-        if (prefs.nightRedVision) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xFF7F0000).copy(alpha = 0.28f))
+        // Full-screen flashing overspeed takeover (flashes every 5s with chime until speed <= limit, or during Test)
+        if (showOverspeedFlash) {
+            OverspeedFlashOverlay(
+                speedKmh = if (isOverspeed) telemetry.speedKmh else (prefs.overspeedLimitKmh + 12f),
+                limitKmh = prefs.overspeedLimitKmh
             )
         }
 
-        // Full-screen flashing overspeed takeover (flashes every 5s with chime until speed returns <= limit)
-        if (isOverspeed && activeSosImpactG == null) {
-            OverspeedFlashOverlay(
-                speedKmh = telemetry.speedKmh,
-                limitKmh = prefs.overspeedLimitKmh
-            )
+        // City Exit / Entry Announcement + Safety Reminder + 1-Tap Suggested Speed Limit
+        AnimatedVisibility(
+            visible = cityZonePrompt != null && !showOverspeedFlash && activeSosImpactG == null,
+            enter = fadeIn(tween(240, easing = FastOutSlowInEasing)) + slideInVertically(tween(280, easing = FastOutSlowInEasing)) { -it },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 62.dp, start = 16.dp, end = 16.dp)
+        ) {
+            cityZonePrompt?.let { prompt ->
+                val tone = if (prompt.isExitingCity) c.warning else Color(0xFF38BDF8)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(c.bgCockpit.copy(alpha = 0.96f))
+                        .border(1.5.dp, tone.copy(alpha = 0.85f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = if (prompt.isExitingCity) Icons.Rounded.TwoWheeler else Icons.Rounded.Place,
+                        contentDescription = null,
+                        tint = tone,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = if (prompt.isExitingCity) "LEAVING ${prompt.cityName.uppercase(Locale.US)} • HIGHWAY MODE"
+                            else "WELCOME TO ${prompt.cityName.uppercase(Locale.US)}",
+                            color = tone,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.sp
+                        )
+                        Text(
+                            text = prompt.safetyTip,
+                            color = c.textPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(tone)
+                            .clickable { onApplyCityZoneLimit(prompt.suggestedLimitKmh) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Set ${prompt.suggestedLimitKmh}",
+                            color = Color.Black,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Dismiss",
+                        tint = c.textSecondary,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable(onClick = onDismissCityZone)
+                    )
+                }
+            }
+        }
+
+        // Completed Ride Summary Floating Card (with 1-tap Share Card shortcut)
+        AnimatedVisibility(
+            visible = completedRideBanner != null && activeSosImpactG == null,
+            enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.92f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)),
+            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.94f),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 92.dp, start = 20.dp, end = 20.dp)
+        ) {
+            completedRideBanner?.let { b ->
+                val mins = (b.elapsedSec / 60L).coerceAtLeast(0L)
+                val secs = (b.elapsedSec % 60L).coerceAtLeast(0L)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(c.bgCockpit.copy(alpha = 0.97f))
+                        .border(1.5.dp, c.success.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = c.success, modifier = Modifier.size(26.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(b.title.uppercase(Locale.US), color = c.success, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                        Text(
+                            String.format(
+                                Locale.US,
+                                "%.1f km • Max %.0f • Avg %.0f • Lean %.0f° • %d:%02d",
+                                b.distanceKm, b.maxSpeedKmh, b.avgSpeedKmh, b.peakLeanDeg, mins, secs
+                            ),
+                            color = c.textPrimary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = TextStyle(fontFeatureSettings = "tnum")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(c.accent)
+                            .clickable(onClick = onShareCompletedRide)
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Share Ride Card", tint = Color.White, modifier = Modifier.size(14.dp))
+                        Text("Share", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                    }
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Dismiss summary",
+                        tint = c.textSecondary,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable(onClick = onDismissCompletedRide)
+                    )
+                }
+            }
         }
 
         AnimatedVisibility(
@@ -692,6 +833,7 @@ private fun MapPanelContainer(
     onToggleStylePicker: () -> Unit,
     onOpenRouteLauncher: () -> Unit,
     onEndRoute: () -> Unit,
+    onCycleSpeedLimit: () -> Unit,
     onSelectMapStyle: (MapStyleOption) -> Unit,
     onToggleOrientation: () -> Unit,
     onToggleNavMute: () -> Unit,
@@ -826,12 +968,14 @@ private fun MapPanelContainer(
                             Text("End Ride", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
                         }
                     }
+                    val badgeOverspeed = prefs.overspeedLimitKmh > 0 && telemetry.gpsLocked && telemetry.speedKmh > prefs.overspeedLimitKmh
                     Box(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
                             .background(Color.White)
-                            .border(3.dp, c.accent, CircleShape),
+                            .border(3.dp, if (badgeOverspeed) c.danger else c.accent, CircleShape)
+                            .clickable(onClick = onCycleSpeedLimit),
                         contentAlignment = Alignment.Center
                     ) {
                         Text("${prefs.overspeedLimitKmh}", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 12.sp)
@@ -2566,7 +2710,16 @@ private fun OsTaskbar(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
-                                        Icon(Icons.Rounded.BluetoothConnected, contentDescription = dev.name, tint = batColor, modifier = Modifier.size(13.dp))
+                                        val btIcon = when (dev.deviceType) {
+                                            BtDeviceType.EARBUDS -> Icons.Rounded.Earbuds
+                                            BtDeviceType.HEADPHONES -> Icons.Rounded.Headphones
+                                            BtDeviceType.INTERCOM -> Icons.Rounded.TwoWheeler
+                                            BtDeviceType.WATCH -> Icons.Rounded.Watch
+                                            BtDeviceType.SPEAKER -> Icons.Rounded.Speaker
+                                            BtDeviceType.CAR -> Icons.Rounded.DirectionsCar
+                                            BtDeviceType.GENERIC -> Icons.Rounded.BluetoothConnected
+                                        }
+                                        Icon(btIcon, contentDescription = dev.name, tint = batColor, modifier = Modifier.size(13.dp))
                                         Text(
                                             dev.name.take(12),
                                             color = c.textPrimary,
@@ -2575,14 +2728,13 @@ private fun OsTaskbar(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        if (dev.batteryPct >= 0) {
-                                            Text(
-                                                "${dev.batteryPct}%",
-                                                color = batColor,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Black
-                                            )
-                                        }
+                                        Text(
+                                            if (dev.batteryPct >= 0) "${dev.batteryPct}%" else "--%",
+                                            color = batColor,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Black,
+                                            style = TextStyle(fontFeatureSettings = "tnum")
+                                        )
                                     }
                                     }
                                 }
@@ -3132,7 +3284,6 @@ private fun SettingsOverlay(
     prefs: UserPrefs,
     onClose: () -> Unit,
     onToggleDaylight: () -> Unit,
-    onToggleNightRedVision: () -> Unit,
     onToggleFlip: () -> Unit,
     onSelectAccent: (BrandAccent) -> Unit,
     onSelectRiderMarker: (RiderMarkerStyle) -> Unit,
@@ -3280,7 +3431,6 @@ private fun SettingsOverlay(
                                         ToggleRow("Flip Cockpit (40/60)", prefs.isMapRightFlipped, onToggleFlip)
                                     }
                                 }
-                                ToggleRow("Night Red-Vision Mode (Phosphor)", prefs.nightRedVision, onToggleNightRedVision)
                                 SettingsSectionCard(title = "BRAND ACCENT THEME") {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -3471,6 +3621,81 @@ private fun SettingsOverlay(
                                         SettingsActionTile("OLED Minimal HUD", "Open night saver mode", Color(0xFFE4E4E7), Modifier.weight(1f), onOpenOledHud)
                                     }
                                     SettingsActionTile("Trigger Test Crash SOS", "Opens countdown overlay safely", Color(0xFFEF4444), Modifier.fillMaxWidth(), onTriggerTestSos)
+                                }
+
+                                // Minimal About Section: App Version + Developer Credentials only
+                                val aboutCtx = LocalContext.current
+                                val shortSha = remember { BuildConfig.BUILD_GIT_SHA.take(7) }
+                                val versionLabel = remember {
+                                    buildString {
+                                        append("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                                        if (shortSha.isNotBlank()) append(" • $shortSha")
+                                    }
+                                }
+                                SettingsSectionCard(title = "ABOUT") {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    "RedLine OS",
+                                                    color = c.textPrimary,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Black
+                                                )
+                                                Text(
+                                                    versionLabel,
+                                                    color = c.accent,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                                )
+                                            }
+                                            Text(
+                                                "Built by @theRedDragonEmperor",
+                                                color = c.textSecondary,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(c.surfaceElevated)
+                                                .border(1.dp, c.borderHairline, RoundedCornerShape(9.dp))
+                                                .clickable {
+                                                    runCatching {
+                                                        val intent = Intent(
+                                                            Intent.ACTION_VIEW,
+                                                            Uri.parse("https://github.com/theRedDragonEmperor/Red-Line-OS")
+                                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                        aboutCtx.startActivity(intent)
+                                                    }
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                "GitHub",
+                                                color = Color.White,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                            Text(
+                                                "↗",
+                                                color = c.accent,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Black
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

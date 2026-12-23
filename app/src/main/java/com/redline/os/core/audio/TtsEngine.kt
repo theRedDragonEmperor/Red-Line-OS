@@ -3,6 +3,7 @@ package com.redline.os.core.audio
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -11,10 +12,12 @@ import com.redline.os.core.model.ThermalChimeMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.PI
@@ -39,6 +42,8 @@ class TtsEngine @Inject constructor(
     private val audioFocusManager: AudioFocusManager
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val activeDuckedUtterances = ConcurrentHashMap.newKeySet<String>()
+    private val duckTimeoutJobs = ConcurrentHashMap<String, Job>()
     private var tts: TextToSpeech? = null
     private var ready = false
     private var lastOverspeedChimeMs = 0L
@@ -60,9 +65,10 @@ class TtsEngine @Inject constructor(
                 tts?.setSpeechRate(speechRate)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) = Unit
-                    override fun onDone(utteranceId: String?) = audioFocusManager.abandonDuckFocus()
+                    override fun onDone(utteranceId: String?) = finishUtterance(utteranceId)
                     @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) = audioFocusManager.abandonDuckFocus()
+                    override fun onError(utteranceId: String?) = finishUtterance(utteranceId)
+                    override fun onError(utteranceId: String?, errorCode: Int) = finishUtterance(utteranceId)
                 })
             } else {
                 Log.w(TAG, "TextToSpeech init failed with status=$status")
@@ -70,12 +76,38 @@ class TtsEngine @Inject constructor(
         }
     }
 
-    private fun speakWithParams(text: String, utteranceId: String) {
+    private fun finishUtterance(utteranceId: String?) {
+        if (utteranceId == null) return
+        duckTimeoutJobs.remove(utteranceId)?.cancel()
+        if (activeDuckedUtterances.remove(utteranceId)) {
+            audioFocusManager.abandonDuckFocus()
+        }
+    }
+
+    private fun speakWithParams(text: String, utteranceId: String, hasDuckToken: Boolean): Boolean {
+        val useNotifStream = audioFocusManager.canUseSeparateAnnouncementStream()
         val params = android.os.Bundle().apply {
             putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, voiceVolume)
+            putInt(
+                TextToSpeech.Engine.KEY_PARAM_STREAM,
+                if (useNotifStream) AudioManager.STREAM_NOTIFICATION else AudioManager.STREAM_MUSIC
+            )
+        }
+        if (hasDuckToken) {
+            activeDuckedUtterances.add(utteranceId)
+            // Safety net: if OEM TTS engine silently drops callback, never leave music ducked forever
+            duckTimeoutJobs[utteranceId] = scope.launch {
+                delay(18_000L)
+                finishUtterance(utteranceId)
+            }
         }
         tts?.setSpeechRate(speechRate)
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
+        val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId) ?: TextToSpeech.ERROR
+        if (result != TextToSpeech.SUCCESS) {
+            finishUtterance(utteranceId)
+            return false
+        }
+        return true
     }
 
     fun speakTurn(text: String, muted: Boolean, urgent: Boolean = false) {
@@ -84,7 +116,8 @@ class TtsEngine @Inject constructor(
             val focused = audioFocusManager.requestDuckFocus()
             if (urgent) playMotoGpTripleChirp() else playPitRadioDoubleBeep()
             if (ready) {
-                speakWithParams(text, "rl_turn_${System.currentTimeMillis()}")
+                val id = "rl_turn_${System.nanoTime()}"
+                speakWithParams(text, id, hasDuckToken = focused)
             } else if (focused) {
                 audioFocusManager.abandonDuckFocus()
             }
@@ -96,7 +129,8 @@ class TtsEngine @Inject constructor(
             val focused = audioFocusManager.requestDuckFocus()
             playPitRadioDoubleBeep()
             if (ready) {
-                speakWithParams("In 200 meters, turn right", "rl_preview_${System.currentTimeMillis()}")
+                val id = "rl_preview_${System.nanoTime()}"
+                speakWithParams("In 200 meters, turn right", id, hasDuckToken = focused)
             } else if (focused) {
                 audioFocusManager.abandonDuckFocus()
             }
@@ -162,6 +196,52 @@ class TtsEngine @Inject constructor(
                     RichTone(523.25, 110, 0.48, harmonic2 = 0.18, decayRate = 8.0)
                 ),
                 duckMusic = false
+            )
+        }
+    }
+
+    /** Crisp ascending motorsport chime when a new ride starts. */
+    fun playRideStartChime() {
+        scope.launch {
+            playRichSequence(
+                listOf(
+                    RichTone(523.25, 85, 0.62, harmonic2 = 0.25, decayRate = 9.0, transientClick = true),
+                    RichTone(0.0, 24, 0.0),
+                    RichTone(659.25, 85, 0.66, harmonic2 = 0.28, decayRate = 8.5, transientClick = true),
+                    RichTone(0.0, 24, 0.0),
+                    RichTone(1046.50, 160, 0.72, harmonic2 = 0.30, harmonic3 = 0.10, decayRate = 5.5)
+                ),
+                duckMusic = true
+            )
+        }
+    }
+
+    /** Celebratory triple-note victory chord when arriving / completing a ride. */
+    fun playRideEndVictoryChime() {
+        scope.launch {
+            playRichSequence(
+                listOf(
+                    RichTone(783.99, 95, 0.64, harmonic2 = 0.26, decayRate = 8.0, transientClick = true),
+                    RichTone(0.0, 22, 0.0),
+                    RichTone(987.77, 95, 0.66, harmonic2 = 0.28, decayRate = 7.5),
+                    RichTone(0.0, 22, 0.0),
+                    RichTone(1318.51, 210, 0.74, harmonic2 = 0.32, harmonic3 = 0.12, decayRate = 4.6)
+                ),
+                duckMusic = true
+            )
+        }
+    }
+
+    /** Clean pit-radio double chirp when crossing a city / highway boundary. */
+    fun playCityBorderChime() {
+        scope.launch {
+            playRichSequence(
+                listOf(
+                    RichTone(587.33, 75, 0.58, harmonic2 = 0.24, decayRate = 9.5, transientClick = true),
+                    RichTone(0.0, 28, 0.0),
+                    RichTone(880.00, 125, 0.64, harmonic2 = 0.28, decayRate = 6.5)
+                ),
+                duckMusic = true
             )
         }
     }
@@ -323,12 +403,16 @@ class TtsEngine @Inject constructor(
 
     private suspend fun playPcmBuffer(pcm: ShortArray, totalMs: Long, duckMusic: Boolean, tag: String) {
         val focused = if (duckMusic) audioFocusManager.requestDuckFocus() else false
+        val useNotifStream = audioFocusManager.canUseSeparateAnnouncementStream()
         var track: AudioTrack? = null
         try {
             track = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setUsage(
+                            if (useNotifStream && duckMusic) AudioAttributes.USAGE_NOTIFICATION_EVENT
+                            else AudioAttributes.USAGE_MEDIA
+                        )
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build()
                 )
@@ -366,7 +450,10 @@ class TtsEngine @Inject constructor(
     }
 
     fun release() {
-        audioFocusManager.abandonDuckFocus()
+        duckTimeoutJobs.values.forEach { it.cancel() }
+        duckTimeoutJobs.clear()
+        activeDuckedUtterances.clear()
+        audioFocusManager.abandonDuckFocus(immediate = true)
         tts?.stop()
         tts?.shutdown()
         tts = null

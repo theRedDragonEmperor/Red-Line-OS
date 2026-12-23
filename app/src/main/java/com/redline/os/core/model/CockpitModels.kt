@@ -53,10 +53,37 @@ data class MediaUiState(
     val queue: List<QueueTrack> = emptyList()
 )
 
+enum class BtDeviceType {
+    EARBUDS,
+    HEADPHONES,
+    INTERCOM,
+    WATCH,
+    SPEAKER,
+    CAR,
+    GENERIC
+}
+
 data class BtDeviceBattery(
     val address: String,
     val name: String,
-    val batteryPct: Int // -1 if device does not report battery
+    val batteryPct: Int, // -1 if device does not report battery
+    val deviceType: BtDeviceType = BtDeviceType.GENERIC
+)
+
+data class CityZonePrompt(
+    val isExitingCity: Boolean,
+    val cityName: String,
+    val suggestedLimitKmh: Int,
+    val safetyTip: String
+)
+
+data class CompletedRideBanner(
+    val title: String,
+    val distanceKm: Double,
+    val maxSpeedKmh: Float,
+    val avgSpeedKmh: Float,
+    val peakLeanDeg: Float,
+    val elapsedSec: Long
 )
 
 data class CockpitTelemetryState(
@@ -129,7 +156,6 @@ data class UserPrefs(
     val lyricsTypewriter: Boolean = false,
     val lyricsTiltFlip: Boolean = true,
     val lyricsFontSize: LyricsFontSize = LyricsFontSize.NORMAL,
-    val nightRedVision: Boolean = false,
     val roadAlertsEnabled: Boolean = true,
     val trafficOverlayEnabled: Boolean = false,
     val smartMoodEnabled: Boolean = false,

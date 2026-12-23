@@ -21,8 +21,10 @@ import com.redline.os.core.database.VoiceMemoEntity
 import com.redline.os.core.model.ActiveTab
 import com.redline.os.core.model.AlertSeverity
 import com.redline.os.core.model.BrandAccent
+import com.redline.os.core.model.CityZonePrompt
 import com.redline.os.core.model.CockpitAlert
 import com.redline.os.core.model.CockpitTelemetryState
+import com.redline.os.core.model.CompletedRideBanner
 import com.redline.os.core.model.DuckingMode
 import com.redline.os.core.model.LiveRideStats
 import com.redline.os.core.model.LyricsFontSize
@@ -203,9 +205,22 @@ class CockpitViewModel @Inject constructor(
     private val _liveRideStats = MutableStateFlow(LiveRideStats())
     val liveRideStats: StateFlow<LiveRideStats> = _liveRideStats.asStateFlow()
 
+    private val _testOverspeedActive = MutableStateFlow(false)
+    val testOverspeedActive: StateFlow<Boolean> = _testOverspeedActive.asStateFlow()
+
+    private val _cityZonePrompt = MutableStateFlow<CityZonePrompt?>(null)
+    val cityZonePrompt: StateFlow<CityZonePrompt?> = _cityZonePrompt.asStateFlow()
+
+    private val _completedRideBanner = MutableStateFlow<CompletedRideBanner?>(null)
+    val completedRideBanner: StateFlow<CompletedRideBanner?> = _completedRideBanner.asStateFlow()
+
     private var speedSumKmh = 0.0
     private var speedSampleCount = 0L
     private var maxLeanDuringRide = 0f
+    private var lastKnownCity: String? = null
+    private var lastCityCheckMs = 0L
+    private var lastCityCheckPoint: GeoPoint? = null
+    private var testOverspeedJob: Job? = null
 
     private var selectedDestinationPoint: GeoPoint? = null
     private var selectedDestinationAddress: String = ""
@@ -224,6 +239,7 @@ class CockpitViewModel @Inject constructor(
     private var sessionStartMs = System.currentTimeMillis()
     private var maxSpeedDuringRide = 0f
     private var rideStartCoveredKm = 0.0
+    private var imuIdleStopJob: Job? = null
 
     init {
         ttsEngine.initialize()
@@ -395,6 +411,52 @@ class CockpitViewModel @Inject constructor(
         ttsEngine.playOverspeedShiftChime(force = true)
         watchBridge.sendHudUpdate(prefs.value.overspeedLimitKmh + 12, _telemetry.value.nextTurnText, overspeed = true)
         showAlert("OVERSPEED ALERT", "Exceeding ${prefs.value.overspeedLimitKmh} km/h limit", AlertSeverity.DANGER)
+        // Also fire the full-screen OverspeedFlashOverlay briefly so Settings test mirrors real riding
+        testOverspeedJob?.cancel()
+        _testOverspeedActive.value = true
+        testOverspeedJob = viewModelScope.launch {
+            delay(5_500L)
+            _testOverspeedActive.value = false
+        }
+    }
+
+    fun cycleOverspeedLimit() {
+        val steps = listOf(40, 50, 60, 80, 100, 120)
+        val cur = prefs.value.overspeedLimitKmh
+        val nextIdx = (steps.indexOfFirst { it >= cur }.takeIf { it >= 0 } ?: 0) + 1
+        val next = steps[nextIdx % steps.size]
+        setOverspeedLimit(next)
+        ttsEngine.playBootGantryBeep(2)
+        showAlert("SPEED LIMIT", "Set to $next km/h", AlertSeverity.INFO)
+    }
+
+    fun dismissCityZonePrompt() {
+        _cityZonePrompt.value = null
+    }
+
+    fun applyCityZoneSpeedLimit(limitKmh: Int) {
+        setOverspeedLimit(limitKmh)
+        _cityZonePrompt.value = null
+        ttsEngine.playBootGantryBeep(3)
+        showAlert("LIMIT UPDATED", "Speed limit set to $limitKmh km/h", AlertSeverity.SUCCESS)
+    }
+
+    fun dismissCompletedRideBanner() {
+        _completedRideBanner.value = null
+    }
+
+    fun shareCompletedRideCard(context: Context) {
+        val b = _completedRideBanner.value ?: return
+        val fakeRide = RideEntity(
+            title = b.title,
+            startedAt = System.currentTimeMillis() - (b.elapsedSec * 1000L),
+            endedAt = System.currentTimeMillis(),
+            distanceMeters = b.distanceKm * 1000.0,
+            durationMovingMs = b.elapsedSec * 1000L,
+            maxSpeedKmh = b.maxSpeedKmh,
+            maxLeanLeftDeg = b.peakLeanDeg
+        )
+        shareRideCard(context, fakeRide)
     }
 
     fun answerIncomingCall() = callBridge.answerCall()
@@ -582,7 +644,7 @@ class CockpitViewModel @Inject constructor(
 
     fun updateTelemetry(state: CockpitTelemetryState) {
         val p = prefs.value
-        val isOver = state.speedKmh > p.overspeedLimitKmh
+        val isOver = p.overspeedLimitKmh > 0 && state.gpsLocked && state.speedKmh > p.overspeedLimitKmh
         if (isOver) {
             ttsEngine.playOverspeedShiftChime()
             if (!wasOverspeed) {
@@ -592,6 +654,9 @@ class CockpitViewModel @Inject constructor(
             ttsEngine.resetOverspeedCooldown()
         }
         wasOverspeed = isOver
+
+        // Check city boundary crossing every >=90s & >=1.5km move while GPS locked
+        maybeCheckCityBoundary(state)
         if (state.speedKmh > 12f) preImpactSpeedKmh = state.speedKmh
         if (state.speedKmh > maxSpeedDuringRide) maxSpeedDuringRide = state.speedKmh
         if (state.speedKmh > 2f) {
@@ -776,6 +841,72 @@ class CockpitViewModel @Inject constructor(
             _originLabel.value = if (!city.isNullOrBlank()) "$city • $latS, $lngS" else "GPS • $latS, $lngS"
         }
         refreshWeather()
+    }
+
+    private fun maybeCheckCityBoundary(state: CockpitTelemetryState) {
+        if (!state.gpsLocked) return
+        val now = System.currentTimeMillis()
+        if (now - lastCityCheckMs < 90_000L) return
+        val cur = GeoPoint(state.latitude, state.longitude)
+        val prevPt = lastCityCheckPoint
+        if (prevPt != null && haversineKm(prevPt, cur) < 1.5) return
+        lastCityCheckMs = now
+        lastCityCheckPoint = cur
+
+        viewModelScope.launch {
+            val detected = geocodingRepo.reverseGeocodeCity(cur)?.trim()
+            val prevCity = lastKnownCity
+            if (prevCity == null) {
+                lastKnownCity = detected
+                return@launch
+            }
+            if (detected.isNullOrBlank() && prevCity.isNotBlank()) {
+                // Exited city limits into highway zone
+                announceCityExit(prevCity)
+                lastKnownCity = ""
+            } else if (!detected.isNullOrBlank() && !detected.equals(prevCity, ignoreCase = true)) {
+                announceCityEntry(detected)
+                lastKnownCity = detected
+            }
+        }
+    }
+
+    private fun announceCityExit(cityName: String) {
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val isNight = hour !in 6..17
+        val safetyTip = if (isNight) {
+            "Check visor, fuel, stay hydrated & use headlamp safely"
+        } else {
+            "Check visor, fuel & stay hydrated for highway ride"
+        }
+        ttsEngine.playCityBorderChime()
+        ttsEngine.speakTurn(
+            "Leaving $cityName. Highway mode active. $safetyTip.",
+            prefs.value.navVoiceMuted,
+            urgent = false
+        )
+        _cityZonePrompt.value = CityZonePrompt(
+            isExitingCity = true,
+            cityName = cityName,
+            suggestedLimitKmh = 80,
+            safetyTip = safetyTip
+        )
+    }
+
+    private fun announceCityEntry(cityName: String) {
+        val safetyTip = "Slow down to city limit, watch pedestrians & traffic"
+        ttsEngine.playCityBorderChime()
+        ttsEngine.speakTurn(
+            "Welcome to $cityName. $safetyTip.",
+            prefs.value.navVoiceMuted,
+            urgent = false
+        )
+        _cityZonePrompt.value = CityZonePrompt(
+            isExitingCity = false,
+            cityName = cityName,
+            suggestedLimitKmh = 50,
+            safetyTip = safetyTip
+        )
     }
 
     private fun refreshWeather() {
@@ -965,6 +1096,7 @@ class CockpitViewModel @Inject constructor(
             speedSumKmh = 0.0
             speedSampleCount = 0L
             maxLeanDuringRide = 0f
+            sessionStartMs = System.currentTimeMillis()
             viewModelScope.launch {
                 val (newId, _) = repo.getOrStartActiveRide(title)
                 if (_activeRoute.value != null && _activeRideId.value == null) {
@@ -973,7 +1105,15 @@ class CockpitViewModel @Inject constructor(
             }
         }
 
-        ttsEngine.speakTurn("$announcementPrefix $turnText", prefs.value.navVoiceMuted, urgent = false)
+        // Ride Start motorsport chime + MotoGP engineer brief (with weather readiness)
+        ttsEngine.playRideStartChime()
+        val wxBrief = _telemetry.value.weatherText.takeIf { it.isNotBlank() && !it.startsWith("--") }
+        val startSpeech = buildString {
+            append("Ride armed, ride safe. ")
+            if (wxBrief != null) append("Weather $wxBrief. ")
+            append("$announcementPrefix $turnText")
+        }
+        ttsEngine.speakTurn(startSpeech, prefs.value.navVoiceMuted, urgent = false)
         showAlert(
             "ROUTE ACTIVE",
             "${String.format(Locale.US, "%.1f km", result.distanceKm)} • ETA $etaStr • REC",
@@ -1003,17 +1143,21 @@ class CockpitViewModel @Inject constructor(
 
     private fun handleDestinationReached(destinationLabel: String) {
         val label = destinationLabel.ifBlank { "your destination" }
-        ttsEngine.speakTurn("You have arrived at $label. Navigation ended.", prefs.value.navVoiceMuted, urgent = true)
         finishAndClearRoute(arrived = true, destinationLabel = label)
     }
 
     private fun finishAndClearRoute(arrived: Boolean, destinationLabel: String?) {
         val activeRecId = _activeRideId.value
+        val prevLabel = destinationLabel?.takeIf { it.isNotBlank() } ?: "Ride"
         // Clear synchronously so starting a new route immediately never attaches to the finishing ride
         _activeRideId.value = null
         val t = _telemetry.value
         val distM = ((t.coveredKm - rideStartCoveredKm).coerceAtLeast(0.0)) * 1000.0
+        val distKm = distM / 1000.0
         val peakSpeed = maxSpeedDuringRide
+        val avgSpeed = if (speedSampleCount > 0L) (speedSumKmh / speedSampleCount).toFloat() else 0f
+        val peakLean = maxLeanDuringRide
+        val elapsedSec = ((System.currentTimeMillis() - sessionStartMs) / 1000L).coerceAtLeast(0L)
         if (activeRecId != null) {
             viewModelScope.launch {
                 val gpxFile = repo.finishRide(activeRecId, distM, peakSpeed, t.latitude, t.longitude)
@@ -1022,6 +1166,25 @@ class CockpitViewModel @Inject constructor(
                 }
             }
         }
+        // Victory chime + full spoken ride stats summary + floating summary card banner
+        ttsEngine.playRideEndVictoryChime()
+        val spokenSummary = buildString {
+            if (arrived) append("You have arrived at $prevLabel. ")
+            append("Ride complete, stats saved. ")
+            append("Distance ${String.format(Locale.US, "%.1f", distKm)} kilometers, ")
+            append("max speed ${peakSpeed.toInt()} km per hour, ")
+            append("average ${avgSpeed.toInt()} km per hour, ")
+            append("peak lean ${peakLean.toInt()} degrees.")
+        }
+        ttsEngine.speakTurn(spokenSummary, prefs.value.navVoiceMuted, urgent = true)
+        _completedRideBanner.value = CompletedRideBanner(
+            title = if (arrived) "Arrived • $prevLabel" else "Ride Complete • $prevLabel",
+            distanceKm = distKm,
+            maxSpeedKmh = peakSpeed,
+            avgSpeedKmh = avgSpeed,
+            peakLeanDeg = peakLean,
+            elapsedSec = elapsedSec
+        )
         _activeRoute.value = null
         _routeProgressIndex.value = 0
         currentStepIndex = 0
@@ -1169,11 +1332,6 @@ class CockpitViewModel @Inject constructor(
     fun toggleLyricsTiltFlip() = viewModelScope.launch {
         prefsRepo.setLyricsTiltFlip(!prefs.value.lyricsTiltFlip)
     }
-    fun toggleNightRedVision() = viewModelScope.launch {
-        val next = !prefs.value.nightRedVision
-        prefsRepo.setNightRedVision(next)
-        showAlert("NIGHT RED-VISION", if (next) "Phosphor red mode ON" else "Normal display restored", AlertSeverity.INFO)
-    }
     fun findNearbyFuelStops() {
         if (_fuelStops.value.isNotEmpty()) {
             _fuelStops.value = emptyList()
@@ -1205,7 +1363,24 @@ class CockpitViewModel @Inject constructor(
         showAlert("SETTINGS RESET", "Restored RedLine OS defaults", AlertSeverity.INFO)
     }
 
+    /** Cancels pending 2-min IMU shutdown and ensures 50 Hz sensor engine is running in foreground. */
+    fun onAppForegrounded() {
+        imuIdleStopJob?.cancel()
+        imuIdleStopJob = null
+        imuEngine.start()
+    }
+
+    /** Stops the 50 Hz IMU sensor engine after 2 minutes in background to save battery. */
+    fun onAppBackgrounded() {
+        imuIdleStopJob?.cancel()
+        imuIdleStopJob = viewModelScope.launch {
+            delay(2 * 60_000L)
+            imuEngine.stop()
+        }
+    }
+
     override fun onCleared() {
+        imuIdleStopJob?.cancel()
         imuEngine.stop()
         ttsEngine.release()
         super.onCleared()

@@ -46,18 +46,29 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: CockpitViewModel by viewModels()
     private var serviceBound = false
+    private var boundService: CockpitForegroundService? = null
+    private var telemetryCollectJob: kotlinx.coroutines.Job? = null
+    private var thermalCollectJob: kotlinx.coroutines.Job? = null
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             val svc = (binder as? CockpitForegroundService.LocalBinder)?.getService() ?: return
-            lifecycleScope.launch {
+            boundService = svc
+            svc.onUiForeground()
+            telemetryCollectJob?.cancel()
+            thermalCollectJob?.cancel()
+            telemetryCollectJob = lifecycleScope.launch {
                 svc.telemetry.collect { state -> viewModel.updateTelemetry(state) }
             }
-            lifecycleScope.launch {
+            thermalCollectJob = lifecycleScope.launch {
                 svc.thermalSevere.collect { severe -> viewModel.onThermalStatusChanged(severe) }
             }
         }
-        override fun onServiceDisconnected(name: ComponentName?) = Unit
+        override fun onServiceDisconnected(name: ComponentName?) {
+            boundService = null
+            telemetryCollectJob?.cancel()
+            thermalCollectJob?.cancel()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,6 +123,9 @@ class MainActivity : ComponentActivity() {
             val roadAlertNodes by viewModel.roadAlertNodes.collectAsState()
             val fuelStops by viewModel.fuelStops.collectAsState()
             val liveRideStats by viewModel.liveRideStats.collectAsStateWithLifecycle()
+            val testOverspeedActive by viewModel.testOverspeedActive.collectAsState()
+            val cityZonePrompt by viewModel.cityZonePrompt.collectAsState()
+            val completedRideBanner by viewModel.completedRideBanner.collectAsState()
             val updateState by viewModel.updateState.collectAsState()
 
             var hasLocation by remember { mutableStateOf(checkLocationGranted()) }
@@ -187,6 +201,9 @@ class MainActivity : ComponentActivity() {
                             roadAlertNodes = roadAlertNodes,
                             fuelStops = fuelStops,
                             liveRideStats = liveRideStats,
+                            testOverspeedActive = testOverspeedActive,
+                            cityZonePrompt = cityZonePrompt,
+                            completedRideBanner = completedRideBanner,
                             updateState = updateState,
                             iceCard = iceCard,
                             isRideRecording = activeRideId != null,
@@ -225,9 +242,13 @@ class MainActivity : ComponentActivity() {
                             onToggleOrientation = viewModel::toggleOrientation,
                             onToggleFlip = viewModel::toggleFlip,
                             onToggleDaylight = viewModel::toggleDaylight,
-                            onToggleNightRedVision = viewModel::toggleNightRedVision,
                             onSelectAccent = viewModel::setAccent,
                             onSelectSpeedLimit = viewModel::setOverspeedLimit,
+                            onCycleSpeedLimit = viewModel::cycleOverspeedLimit,
+                            onApplyCityZoneLimit = viewModel::applyCityZoneSpeedLimit,
+                            onDismissCityZone = viewModel::dismissCityZonePrompt,
+                            onShareCompletedRide = { viewModel.shareCompletedRideCard(this@MainActivity) },
+                            onDismissCompletedRide = viewModel::dismissCompletedRideBanner,
                             onSelectHydrationMins = viewModel::setHydrationMins,
                             onToggleNavMute = viewModel::toggleNavMute,
                             onToggleWatchVibe = viewModel::toggleWatchVibe,
@@ -328,11 +349,30 @@ class MainActivity : ComponentActivity() {
     }.toTypedArray()
 
     private fun startAndBindCockpitService() {
-        if (serviceBound) return
-        val intent = Intent(this, CockpitForegroundService::class.java)
+        val intent = Intent(this, CockpitForegroundService::class.java).apply {
+            action = CockpitForegroundService.ACTION_UI_FOREGROUND
+        }
+        if (serviceBound && boundService != null) {
+            boundService?.onUiForeground()
+            return
+        }
+        if (serviceBound) {
+            runCatching { unbindService(serviceConnection) }
+            serviceBound = false
+        }
         ContextCompat.startForegroundService(this, intent)
         bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
         serviceBound = true
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.onAppForegrounded()
+        if (checkLocationGranted()) {
+            startAndBindCockpitService()
+        } else {
+            boundService?.onUiForeground()
+        }
     }
 
     override fun onResume() {
@@ -347,10 +387,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        // Schedule clean 5-minute shutdown for both 50 Hz IMU & Foreground Service (GPS/BLE/notif)
+        viewModel.onAppBackgrounded()
+        boundService?.onUiBackground()
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        telemetryCollectJob?.cancel()
+        thermalCollectJob?.cancel()
+        if (isFinishing) {
+            boundService?.onUiBackground()
+        }
         if (serviceBound) {
             runCatching { unbindService(serviceConnection) }
             serviceBound = false
+            boundService = null
         }
         super.onDestroy()
     }
