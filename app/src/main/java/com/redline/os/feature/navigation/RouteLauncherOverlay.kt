@@ -39,6 +39,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Place
@@ -68,6 +70,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.redline.os.core.database.RouteHistoryEntity
 import com.redline.os.core.ui.theme.LocalRedLineColors
 
 /**
@@ -81,6 +84,7 @@ fun RouteLauncherOverlay(
     originLabel: String,
     searchQuery: String,
     suggestions: List<PlaceSuggestion>,
+    routeHistory: List<RouteHistoryEntity>,
     selectedProfile: RouteProfile,
     typingLocked: Boolean,
     isRouting: Boolean,
@@ -90,6 +94,9 @@ fun RouteLauncherOverlay(
     onFetchGps: () -> Unit,
     onSelectProfile: (RouteProfile) -> Unit,
     onSelectSuggestion: (PlaceSuggestion) -> Unit,
+    onSelectHistory: (RouteHistoryEntity) -> Unit,
+    onDeleteHistory: (String) -> Unit,
+    onClearHistory: () -> Unit,
     onStartRoute: () -> Unit,
     onImportGpx: (RouteResult) -> Unit,
     onGpxError: (String) -> Unit,
@@ -186,10 +193,11 @@ fun RouteLauncherOverlay(
                         fontWeight = FontWeight.Black
                     )
                     Text(
-                        "OSRM",
+                        "VALHALLA • OSRM • BROUTER",
                         color = c.accent,
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Black,
+                        letterSpacing = 0.6.sp,
                         modifier = Modifier
                             .background(c.accent.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
                             .border(1.dp, c.accent.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
@@ -370,6 +378,7 @@ fun RouteLauncherOverlay(
                 }
 
                 if (suggestions.isNotEmpty()) {
+                    val shownSuggestions = suggestions.take(5)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -377,7 +386,7 @@ fun RouteLauncherOverlay(
                             .background(c.surfaceCard)
                             .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
                     ) {
-                        suggestions.take(5).forEachIndexed { idx, s ->
+                        shownSuggestions.forEachIndexed { idx, s ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -408,8 +417,117 @@ fun RouteLauncherOverlay(
                                     )
                                 }
                             }
-                            if (idx < suggestions.take(5).lastIndex) {
+                            if (idx < shownSuggestions.lastIndex) {
                                 HorizontalDivider(color = c.borderHairline.copy(alpha = 0.5f), thickness = 0.6.dp)
+                            }
+                        }
+                    }
+                } else if (searchQuery.isBlank() && routeHistory.isNotEmpty()) {
+                    val shownHistory = routeHistory.take(8)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(c.surfaceCard)
+                            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(Icons.Rounded.History, contentDescription = null, tint = c.accent, modifier = Modifier.size(14.dp))
+                                Text(
+                                    "FREQUENT & RECENT ROUTES",
+                                    color = c.textSecondary,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 1.sp
+                                )
+                            }
+                            Text(
+                                "Clear",
+                                color = c.danger,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(onClick = onClearHistory)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        HorizontalDivider(color = c.borderHairline.copy(alpha = 0.6f), thickness = 0.7.dp)
+                        shownHistory.forEachIndexed { idx, entry ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        dismissKeyboard()
+                                        onSelectHistory(entry)
+                                    }
+                                    .padding(start = 12.dp, end = 8.dp, top = if (imeVisible) 6.dp else 8.dp, bottom = if (imeVisible) 6.dp else 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .background(c.accent.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                                        .border(1.dp, c.accent.copy(alpha = 0.42f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "${entry.visitCount}×",
+                                        color = c.accent,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        entry.label,
+                                        color = c.textPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        entry.displayAddress,
+                                        color = c.textSecondary,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    entry.profileName,
+                                    color = c.textSecondary,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .background(c.surfaceElevated, RoundedCornerShape(5.dp))
+                                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                                )
+                                Icon(
+                                    Icons.Rounded.Delete,
+                                    contentDescription = "Remove route",
+                                    tint = c.textSecondary,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .clickable { onDeleteHistory(entry.placeKey) }
+                                        .padding(2.dp)
+                                )
+                            }
+                            if (idx < shownHistory.lastIndex) {
+                                HorizontalDivider(color = c.borderHairline.copy(alpha = 0.45f), thickness = 0.6.dp)
                             }
                         }
                     }

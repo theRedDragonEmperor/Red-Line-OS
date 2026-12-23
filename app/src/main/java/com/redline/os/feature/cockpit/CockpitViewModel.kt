@@ -14,6 +14,7 @@ import com.redline.os.core.database.ParkingPinEntity
 import com.redline.os.core.database.RedLineRepository
 import com.redline.os.core.database.RideEntity
 import com.redline.os.core.database.RiderBadgeEntity
+import com.redline.os.core.database.RouteHistoryEntity
 import com.redline.os.core.database.ServiceItemEntity
 import com.redline.os.core.database.UserPreferencesRepository
 import com.redline.os.core.database.VoiceMemoEntity
@@ -118,6 +119,7 @@ class CockpitViewModel @Inject constructor(
     val hazards: StateFlow<List<HazardPinEntity>> = repo.hazards.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val memos: StateFlow<List<VoiceMemoEntity>> = repo.memos.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val parkingPin: StateFlow<ParkingPinEntity?> = repo.parkingPin.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val routeHistory: StateFlow<List<RouteHistoryEntity>> = repo.routeHistory.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val iceCard: StateFlow<IceCardEntity> = repo.iceCard.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), IceCardEntity())
         .let { flow ->
             val out = MutableStateFlow(IceCardEntity())
@@ -206,6 +208,7 @@ class CockpitViewModel @Inject constructor(
     private var maxLeanDuringRide = 0f
 
     private var selectedDestinationPoint: GeoPoint? = null
+    private var selectedDestinationAddress: String = ""
     private var searchDebounceJob: Job? = null
     private var alertDismissJob: Job? = null
     private var wasOverspeed = false
@@ -816,15 +819,42 @@ class CockpitViewModel @Inject constructor(
         _suggestions.value = emptyList()
         _routeError.value = null
         selectedDestinationPoint = null
+        selectedDestinationAddress = ""
     }
 
     fun selectSuggestion(suggestion: PlaceSuggestion) {
         searchDebounceJob?.cancel()
         _searchQuery.value = suggestion.shortName
         selectedDestinationPoint = suggestion.point
+        selectedDestinationAddress = suggestion.displayLabel
         _suggestions.value = emptyList()
         _routeError.value = null
         startRoute()
+    }
+
+    fun startRouteFromHistory(entry: RouteHistoryEntity) {
+        searchDebounceJob?.cancel()
+        _searchQuery.value = entry.label
+        selectedDestinationPoint = GeoPoint(entry.destLat, entry.destLng)
+        selectedDestinationAddress = entry.displayAddress
+        _routeProfile.value = runCatching { RouteProfile.valueOf(entry.profileName) }.getOrDefault(RouteProfile.FASTEST)
+        _suggestions.value = emptyList()
+        _routeError.value = null
+        startRoute()
+    }
+
+    fun deleteRouteHistoryItem(placeKey: String) {
+        viewModelScope.launch {
+            repo.deleteRouteHistory(placeKey)
+            showAlert("REMOVED", "Deleted from frequent routes", AlertSeverity.INFO)
+        }
+    }
+
+    fun clearAllRouteHistory() {
+        viewModelScope.launch {
+            repo.clearRouteHistory()
+            showAlert("HISTORY CLEARED", "Removed saved route history", AlertSeverity.INFO)
+        }
     }
 
     fun selectRouteProfile(profile: RouteProfile) {
@@ -845,13 +875,18 @@ class CockpitViewModel @Inject constructor(
 
         viewModelScope.launch {
             val origin = GeoPoint(_telemetry.value.latitude, _telemetry.value.longitude)
-            val dest = selectedDestinationPoint
-                ?: geocodingRepo.searchPlaces(query, origin).firstOrNull()?.point
-            if (dest == null) {
+            val resolved = if (selectedDestinationPoint != null) {
+                selectedDestinationPoint!! to selectedDestinationAddress.ifBlank { query }
+            } else {
+                val hit = geocodingRepo.searchPlaces(query, origin).firstOrNull()
+                if (hit != null) hit.point to hit.displayLabel else null
+            }
+            if (resolved == null) {
                 _isRouting.value = false
                 _routeError.value = "No matching place found for \"$query\". Check spelling or internet."
                 return@launch
             }
+            val (dest, destAddress) = resolved
             if (haversineKm(origin, dest) * 1000.0 < 25.0) {
                 _isRouting.value = false
                 _routeError.value = "Destination is right at your current location."
@@ -860,9 +895,18 @@ class CockpitViewModel @Inject constructor(
             val result = osrmRepo.fetchRoute(origin, dest, query, _routeProfile.value)
             _isRouting.value = false
             if (result != null) {
+                viewModelScope.launch {
+                    repo.recordDestinationVisit(
+                        label = query,
+                        displayAddress = destAddress,
+                        destLat = dest.lat,
+                        destLng = dest.lng,
+                        profileName = _routeProfile.value.name
+                    )
+                }
                 applyActiveRoute(result, announcementPrefix = "Route ready.")
             } else {
-                _routeError.value = "Could not calculate road route via OSRM. Try again."
+                _routeError.value = "Could not calculate route (Valhalla / OSRM / BRouter). Try again."
             }
         }
     }

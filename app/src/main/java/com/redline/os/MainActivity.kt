@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
             val hazards by viewModel.hazards.collectAsState()
             val memos by viewModel.memos.collectAsState()
             val parkingPin by viewModel.parkingPin.collectAsState()
+            val routeHistory by viewModel.routeHistory.collectAsState()
             val iceCard by viewModel.iceCard.collectAsState()
             val activeRideId by viewModel.activeRideId.collectAsState()
             val lyrics by viewModel.lyricsState.collectAsStateWithLifecycle()
@@ -178,6 +179,7 @@ class MainActivity : ComponentActivity() {
                             hazards = hazards,
                             memos = memos,
                             parkingPin = parkingPin,
+                            routeHistory = routeHistory,
                             lyrics = lyrics,
                             incomingCall = incomingCall,
                             activeNotification = activeNotification,
@@ -198,6 +200,9 @@ class MainActivity : ComponentActivity() {
                             onFetchGps = viewModel::refreshOriginAndWeather,
                             onSelectRouteProfile = viewModel::selectRouteProfile,
                             onSelectSuggestion = viewModel::selectSuggestion,
+                            onSelectHistory = viewModel::startRouteFromHistory,
+                            onDeleteHistory = viewModel::deleteRouteHistoryItem,
+                            onClearHistory = viewModel::clearAllRouteHistory,
                             onStartRoute = viewModel::startRoute,
                             onImportGpx = viewModel::loadGpxRoute,
                             onGpxError = viewModel::reportRouteError,

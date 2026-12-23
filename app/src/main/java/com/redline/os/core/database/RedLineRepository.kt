@@ -32,6 +32,7 @@ class RedLineRepository @Inject constructor(
     val documents: Flow<List<DocumentVaultEntity>> = safetyDao.observeDocuments()
     val parkingPin: Flow<ParkingPinEntity?> = safetyDao.observeParkingPin()
     val iceCard: Flow<IceCardEntity?> = safetyDao.observeIceCard()
+    val routeHistory: Flow<List<RouteHistoryEntity>> = safetyDao.observeRouteHistory()
 
     private val pendingPoints = mutableListOf<TrackPointEntity>()
     private var lastFlushMs = 0L
@@ -82,7 +83,7 @@ class RedLineRepository @Inject constructor(
             val points = rideDao.getTrackPointsForRide(rideId)
             val ride = RideEntity(
                 id = rideId,
-                title = "Ride_${rideId}",
+                title = "Ride_$rideId",
                 startedAt = points.firstOrNull()?.timestamp ?: System.currentTimeMillis(),
                 endedAt = System.currentTimeMillis(),
                 distanceMeters = distMeters,
@@ -110,7 +111,6 @@ class RedLineRepository @Inject constructor(
         withContext(Dispatchers.IO) {
             val delta = (odometerKm - prevOdoKm).takeIf { it > 0.5 }
             val kml = if (delta != null && liters > 0f) (delta / liters).toFloat() else null
-            safetyDao.let { } // explicit keep
             garageDao.insertFuelLog(
                 FuelLogEntity(
                     odometerKm = odometerKm,
@@ -162,5 +162,40 @@ class RedLineRepository @Inject constructor(
 
     suspend fun markServiceDone(item: ServiceItemEntity, currentOdoKm: Int) = withContext(Dispatchers.IO) {
         garageDao.upsertService(item.copy(lastDoneOdoKm = currentOdoKm, lastDoneAt = System.currentTimeMillis()))
+    }
+
+    suspend fun recordDestinationVisit(
+        label: String,
+        displayAddress: String,
+        destLat: Double,
+        destLng: Double,
+        profileName: String
+    ) = withContext(Dispatchers.IO) {
+        val cleanLabel = label.trim().ifBlank { "Destination" }
+        val latBucket = kotlin.math.round(destLat * 650.0).toInt()
+        val lngBucket = kotlin.math.round(destLng * 650.0).toInt()
+        val norm = cleanLabel.lowercase(java.util.Locale.US).replace(Regex("[^a-z0-9]"), "").take(16)
+        val key = "$latBucket:$lngBucket:$norm"
+        val existing = safetyDao.getRouteHistoryByKey(key)
+        safetyDao.upsertRouteHistory(
+            RouteHistoryEntity(
+                placeKey = key,
+                label = cleanLabel,
+                displayAddress = displayAddress.ifBlank { cleanLabel },
+                destLat = destLat,
+                destLng = destLng,
+                profileName = profileName,
+                visitCount = (existing?.visitCount ?: 0) + 1,
+                lastUsedMs = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun deleteRouteHistory(placeKey: String) = withContext(Dispatchers.IO) {
+        safetyDao.deleteRouteHistoryByKey(placeKey)
+    }
+
+    suspend fun clearRouteHistory() = withContext(Dispatchers.IO) {
+        safetyDao.clearRouteHistory()
     }
 }

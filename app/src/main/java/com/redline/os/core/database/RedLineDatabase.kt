@@ -139,6 +139,18 @@ data class IceCardEntity(
     val emergencyContactName: String = "Emergency"
 )
 
+@Entity(tableName = "route_history")
+data class RouteHistoryEntity(
+    @PrimaryKey val placeKey: String,
+    val label: String,
+    val displayAddress: String,
+    val destLat: Double,
+    val destLng: Double,
+    val profileName: String = "FASTEST",
+    val visitCount: Int = 1,
+    val lastUsedMs: Long
+)
+
 @Dao
 interface RideDao {
     @Query("SELECT * FROM rides ORDER BY startedAt DESC")
@@ -248,6 +260,21 @@ interface SafetyDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertIceCard(card: IceCardEntity)
+
+    @Query("SELECT * FROM route_history ORDER BY visitCount DESC, lastUsedMs DESC LIMIT 25")
+    fun observeRouteHistory(): Flow<List<RouteHistoryEntity>>
+
+    @Query("SELECT * FROM route_history WHERE placeKey = :placeKey LIMIT 1")
+    suspend fun getRouteHistoryByKey(placeKey: String): RouteHistoryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRouteHistory(entry: RouteHistoryEntity)
+
+    @Query("DELETE FROM route_history WHERE placeKey = :placeKey")
+    suspend fun deleteRouteHistoryByKey(placeKey: String)
+
+    @Query("DELETE FROM route_history")
+    suspend fun clearRouteHistory()
 }
 
 @Database(
@@ -262,9 +289,10 @@ interface SafetyDao {
         VoiceMemoEntity::class,
         DocumentVaultEntity::class,
         ParkingPinEntity::class,
-        IceCardEntity::class
+        IceCardEntity::class,
+        RouteHistoryEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class RedLineDatabase : RoomDatabase() {

@@ -156,6 +156,7 @@ import com.redline.os.core.database.IceCardEntity
 import com.redline.os.core.database.ParkingPinEntity
 import com.redline.os.core.database.RideEntity
 import com.redline.os.core.database.RiderBadgeEntity
+import com.redline.os.core.database.RouteHistoryEntity
 import com.redline.os.core.database.ServiceItemEntity
 import com.redline.os.core.database.VoiceMemoEntity
 import com.redline.os.core.model.ActiveTab
@@ -234,6 +235,7 @@ fun CockpitScreen(
     hazards: List<HazardPinEntity>,
     memos: List<VoiceMemoEntity>,
     parkingPin: ParkingPinEntity?,
+    routeHistory: List<RouteHistoryEntity>,
     lyrics: LyricsResult,
     incomingCall: IncomingCallState?,
     activeNotification: PhoneNotificationToast?,
@@ -254,6 +256,9 @@ fun CockpitScreen(
     onFetchGps: () -> Unit,
     onSelectRouteProfile: (RouteProfile) -> Unit,
     onSelectSuggestion: (PlaceSuggestion) -> Unit,
+    onSelectHistory: (RouteHistoryEntity) -> Unit,
+    onDeleteHistory: (String) -> Unit,
+    onClearHistory: () -> Unit,
     onStartRoute: () -> Unit,
     onImportGpx: (RouteResult) -> Unit,
     onGpxError: (String) -> Unit,
@@ -533,6 +538,7 @@ fun CockpitScreen(
                             originLabel = originLabel,
                             searchQuery = searchQuery,
                             suggestions = suggestions,
+                            routeHistory = routeHistory,
                             selectedProfile = routeProfile,
                             typingLocked = prefs.movingLockoutEnabled && telemetry.speedKmh > 10f,
                             isRouting = isRouting,
@@ -542,6 +548,9 @@ fun CockpitScreen(
                             onFetchGps = onFetchGps,
                             onSelectProfile = onSelectRouteProfile,
                             onSelectSuggestion = onSelectSuggestion,
+                            onSelectHistory = onSelectHistory,
+                            onDeleteHistory = onDeleteHistory,
+                            onClearHistory = onClearHistory,
                             onStartRoute = onStartRoute,
                             onImportGpx = onImportGpx,
                             onGpxError = onGpxError,

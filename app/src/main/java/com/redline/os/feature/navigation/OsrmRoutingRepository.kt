@@ -1,10 +1,12 @@
 package com.redline.os.feature.navigation
 
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.atan2
@@ -13,8 +15,14 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * 100% open-source, keyless OSRM routing repository with real turn-by-turn steps.
- * Twisty requests alternate scenic routes when available.
+ * Multi-Engine 100% Open-Source Keyless Routing Repository:
+ * 1. Valhalla Motorcycle (valhalla1.openstreetmap.de) — TRUE motorcycle costing with
+ *    use_highways / use_trails profiles for FASTEST, TWISTY & GRAVEL + polyline6 maneuvers.
+ * 2. FOSSGIS OSRM Mirror (routing.openstreetmap.de/routed-car) — fast German OSM mirror.
+ * 3. Project OSRM (router.project-osrm.org) — global OSRM server with alternates=3.
+ * 4. BRouter (brouter.de) — open-source fastbike / car-eco / trekker GeoJSON fallback.
+ *
+ * Automatic failover guarantees a route even when any single public demo server is throttled.
  */
 @Singleton
 class OsrmRoutingRepository @Inject constructor() {
@@ -25,15 +33,126 @@ class OsrmRoutingRepository @Inject constructor() {
         destLabel: String,
         profile: RouteProfile
     ): RouteResult? = withContext(Dispatchers.IO) {
+        val attempts: List<Pair<String, () -> RouteResult?>> = when (profile) {
+            RouteProfile.TWISTY, RouteProfile.GRAVEL -> listOf(
+                "Valhalla" to { fetchValhalla(origin, destination, destLabel, profile) },
+                "FOSSGIS-OSRM" to { fetchOsrm(FOSSGIS_OSRM_BASE, origin, destination, destLabel, profile) },
+                "Project-OSRM" to { fetchOsrm(PROJECT_OSRM_BASE, origin, destination, destLabel, profile) },
+                "BRouter" to { fetchBRouter(origin, destination, destLabel, profile) }
+            )
+            RouteProfile.FASTEST -> listOf(
+                "FOSSGIS-OSRM" to { fetchOsrm(FOSSGIS_OSRM_BASE, origin, destination, destLabel, profile) },
+                "Valhalla" to { fetchValhalla(origin, destination, destLabel, profile) },
+                "Project-OSRM" to { fetchOsrm(PROJECT_OSRM_BASE, origin, destination, destLabel, profile) },
+                "BRouter" to { fetchBRouter(origin, destination, destLabel, profile) }
+            )
+        }
+
+        for ((name, call) in attempts) {
+            val res = call()
+            if (res != null && res.coordinates.size >= 2) {
+                Log.i(TAG, "Route resolved via $name (${profile.name}, ${String.format(Locale.US, "%.1f", res.distanceKm)} km)")
+                return@withContext res
+            }
+        }
+        null
+    }
+
+    /** Open-source Valhalla with true motorcycle costing & polyline6 turn geometry. */
+    private fun fetchValhalla(
+        origin: GeoPoint,
+        destination: GeoPoint,
+        destLabel: String,
+        profile: RouteProfile
+    ): RouteResult? {
+        val (useHighways, useTrails) = when (profile) {
+            RouteProfile.FASTEST -> 1.0 to 0.0
+            RouteProfile.TWISTY -> 0.1 to 0.25
+            RouteProfile.GRAVEL -> 0.05 to 1.0
+        }
+        val payload = JSONObject().apply {
+            put(
+                "locations",
+                org.json.JSONArray()
+                    .put(JSONObject().put("lat", origin.lat).put("lon", origin.lng))
+                    .put(JSONObject().put("lat", destination.lat).put("lon", destination.lng))
+            )
+            put("costing", "motorcycle")
+            put(
+                "costing_options",
+                JSONObject().put(
+                    "motorcycle",
+                    JSONObject()
+                        .put("use_highways", useHighways)
+                        .put("use_trails", useTrails)
+                )
+            )
+            put("units", "kilometers")
+            put("alternates", 0)
+        }
+        val body = httpPostJson(VALHALLA_URL, payload.toString()) ?: return null
+        return runCatching {
+            val trip = JSONObject(body).optJSONObject("trip") ?: return@runCatching null
+            val leg = trip.optJSONArray("legs")?.optJSONObject(0) ?: return@runCatching null
+            val shape = leg.optString("shape")
+            val pts = decodePolyline6(shape)
+            if (pts.size < 2) return@runCatching null
+
+            val maneuvers = leg.optJSONArray("maneuvers")
+            val steps = buildList {
+                if (maneuvers != null) {
+                    for (i in 0 until maneuvers.length()) {
+                        val m = maneuvers.optJSONObject(i) ?: continue
+                        val typeCode = m.optInt("type", 0)
+                        val beginIdx = m.optInt("begin_shape_index", 0).coerceIn(0, pts.lastIndex)
+                        val instr = m.optString("instruction")
+                            .ifBlank { m.optString("verbal_pre_transition_instruction") }
+                            .ifBlank { "Continue ahead" }
+                            .trimEnd('.')
+                        val lenM = m.optDouble("length", 0.0) * 1000.0
+                        add(
+                            TurnStep(
+                                instruction = instr,
+                                distanceMeters = lenM,
+                                maneuverType = mapValhallaType(typeCode),
+                                modifier = mapValhallaModifier(typeCode),
+                                maneuverPoint = pts[beginIdx]
+                            )
+                        )
+                    }
+                }
+            }
+
+            val summary = trip.optJSONObject("summary")
+            val distKm = summary?.optDouble("length", 0.0)?.takeIf { it > 0.0 }
+                ?: (haversineKm(origin, destination) * 1.22)
+            val durMins = ((summary?.optDouble("time", 0.0) ?: 0.0) / 60.0).toInt().coerceAtLeast(1)
+
+            RouteResult(
+                destinationLabel = destLabel,
+                coordinates = pts,
+                distanceKm = distKm,
+                durationMinutes = durMins,
+                steps = steps,
+                profile = profile
+            )
+        }.getOrNull()
+    }
+
+    /** Generic OSRM v5 parser shared by FOSSGIS OSRM mirror & Project OSRM. */
+    private fun fetchOsrm(
+        baseUrl: String,
+        origin: GeoPoint,
+        destination: GeoPoint,
+        destLabel: String,
+        profile: RouteProfile
+    ): RouteResult? {
         val altFlag = if (profile != RouteProfile.FASTEST) "&alternatives=3" else ""
-        val urlStr = "https://router.project-osrm.org/route/v1/driving/" +
-            "${origin.lng},${origin.lat};${destination.lng},${destination.lat}" +
+        val urlStr = "$baseUrl/${origin.lng},${origin.lat};${destination.lng},${destination.lat}" +
             "?overview=full&geometries=geojson&steps=true$altFlag"
+        val body = httpGet(urlStr) ?: return null
 
-        // Single clean retry handles transient 429/503/timeout on public OSRM demo server
-        val body = fetchBody(urlStr) ?: fetchBody(urlStr) ?: return@withContext null
-
-        runCatching {
+        return runCatching {
             val root = JSONObject(body)
             if (root.optString("code") != "Ok") return@runCatching null
             val routes = root.optJSONArray("routes") ?: return@runCatching null
@@ -103,13 +222,154 @@ class OsrmRoutingRepository @Inject constructor() {
         }.getOrNull()
     }
 
-    private fun fetchBody(urlStr: String): String? = runCatching {
+    /** Keyless open-source BRouter fallback (GeoJSON track with distance & ETA). */
+    private fun fetchBRouter(
+        origin: GeoPoint,
+        destination: GeoPoint,
+        destLabel: String,
+        profile: RouteProfile
+    ): RouteResult? {
+        val brouterProf = when (profile) {
+            RouteProfile.FASTEST -> "car-eco"
+            RouteProfile.TWISTY -> "fastbike"
+            RouteProfile.GRAVEL -> "trekker"
+        }
+        val urlStr = "https://brouter.de/brouter?lonlats=${origin.lng},${origin.lat}|${destination.lng},${destination.lat}" +
+            "&profile=$brouterProf&alternativeidx=0&format=geojson"
+        val body = httpGet(urlStr) ?: return null
+
+        return runCatching {
+            val feature = JSONObject(body).optJSONArray("features")?.optJSONObject(0) ?: return@runCatching null
+            val coordsArr = feature.optJSONObject("geometry")?.optJSONArray("coordinates") ?: return@runCatching null
+            val pts = buildList {
+                for (i in 0 until coordsArr.length()) {
+                    val pair = coordsArr.getJSONArray(i)
+                    add(GeoPoint(lat = pair.getDouble(1), lng = pair.getDouble(0)))
+                }
+            }
+            if (pts.size < 2) return@runCatching null
+            val props = feature.optJSONObject("properties")
+            val distM = props?.optString("track-length")?.toDoubleOrNull() ?: 0.0
+            val distKm = (distM / 1000.0).takeIf { it > 0.0 } ?: (haversineKm(origin, destination) * 1.25)
+            // Estimate motorcycle speed (~48 km/h avg) if BRouter returns bicycle timing
+            val rawSec = props?.optString("total-time")?.toDoubleOrNull() ?: 0.0
+            val durMins = if (profile == RouteProfile.FASTEST && rawSec > 0.0) {
+                (rawSec / 60.0).toInt().coerceAtLeast(1)
+            } else {
+                ((distKm / 48.0) * 60.0).toInt().coerceAtLeast(1)
+            }
+            val steps = listOf(
+                TurnStep(
+                    instruction = "Follow route toward $destLabel",
+                    distanceMeters = distKm * 1000.0,
+                    maneuverType = "depart",
+                    modifier = "",
+                    maneuverPoint = pts.first()
+                ),
+                TurnStep(
+                    instruction = "Arrive at $destLabel",
+                    distanceMeters = 0.0,
+                    maneuverType = "arrive",
+                    modifier = "",
+                    maneuverPoint = pts.last()
+                )
+            )
+            RouteResult(
+                destinationLabel = destLabel,
+                coordinates = pts,
+                distanceKm = distKm,
+                durationMinutes = durMins,
+                steps = steps,
+                profile = profile
+            )
+        }.getOrNull()
+    }
+
+    /** Decodes Valhalla's 6-decimal encoded polyline format into [GeoPoint] list. */
+    private fun decodePolyline6(encoded: String): List<GeoPoint> {
+        if (encoded.isEmpty()) return emptyList()
+        val out = ArrayList<GeoPoint>(encoded.length / 4)
+        var index = 0
+        var lat = 0L
+        var lng = 0L
+        while (index < encoded.length) {
+            var b: Int
+            var shift = 0
+            var result = 0L
+            do {
+                if (index >= encoded.length) return out
+                b = encoded[index++].code - 63
+                result = result or ((b and 0x1f).toLong() shl shift)
+                shift += 5
+            } while (b >= 0x20)
+            val dLat = if ((result and 1L) != 0L) (result shr 1).inv() else result shr 1
+            lat += dLat
+
+            shift = 0
+            result = 0L
+            do {
+                if (index >= encoded.length) return out
+                b = encoded[index++].code - 63
+                result = result or ((b and 0x1f).toLong() shl shift)
+                shift += 5
+            } while (b >= 0x20)
+            val dLng = if ((result and 1L) != 0L) (result shr 1).inv() else result shr 1
+            lng += dLng
+
+            out.add(GeoPoint(lat / 1_000_000.0, lng / 1_000_000.0))
+        }
+        return out
+    }
+
+    private fun mapValhallaType(code: Int): String = when (code) {
+        1, 2, 3 -> "depart"
+        4, 5, 6 -> "arrive"
+        9, 10, 11, 12, 13, 14, 15, 16 -> "turn"
+        26, 27 -> "roundabout"
+        18, 19, 20, 21 -> "fork"
+        25 -> "merge"
+        else -> "continue"
+    }
+
+    private fun mapValhallaModifier(code: Int): String = when (code) {
+        9 -> "slight right"
+        10 -> "right"
+        11 -> "sharp right"
+        12 -> "uturn"
+        13 -> "uturn"
+        14 -> "sharp left"
+        15 -> "left"
+        16 -> "slight left"
+        18, 20 -> "right"
+        19, 21 -> "left"
+        else -> ""
+    }
+
+    private fun httpGet(urlStr: String): String? = runCatching {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 9000
-            readTimeout = 12000
+            connectTimeout = 6500
+            readTimeout = 9500
             setRequestProperty("User-Agent", "RedLineOS-Android/0.1")
         }
         try {
+            if (conn.responseCode !in 200..299) null
+            else conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
+
+    private fun httpPostJson(urlStr: String, jsonBody: String): String? = runCatching {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 6500
+            readTimeout = 10000
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            setRequestProperty("User-Agent", "RedLineOS-Android/0.1")
+        }
+        try {
+            conn.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
             if (conn.responseCode !in 200..299) null
             else conn.inputStream.bufferedReader().use { it.readText() }
         } finally {
@@ -139,5 +399,12 @@ class OsrmRoutingRepository @Inject constructor() {
             cos(Math.toRadians(a.lat)) * cos(Math.toRadians(b.lat)) *
             sin(dLon / 2) * sin(dLon / 2)
         return r * 2 * atan2(sqrt(h), sqrt(1 - h))
+    }
+
+    companion object {
+        private const val TAG = "RedLineRouting"
+        private const val VALHALLA_URL = "https://valhalla1.openstreetmap.de/route"
+        private const val FOSSGIS_OSRM_BASE = "https://routing.openstreetmap.de/routed-car/route/v1/driving"
+        private const val PROJECT_OSRM_BASE = "https://router.project-osrm.org/route/v1/driving"
     }
 }
