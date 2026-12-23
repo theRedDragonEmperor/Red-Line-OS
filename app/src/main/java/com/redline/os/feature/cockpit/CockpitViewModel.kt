@@ -214,6 +214,8 @@ class CockpitViewModel @Inject constructor(
     private var currentStepIndex = 0
     private var spoke350mForStep = -1
     private var spoke100mForStep = -1
+    private var routeArrivalHandled = false
+    private var routeStartedAtMs = 0L
     private var lastMoodHighway = false
     private var lastWatchHudKey = ""
     private var sessionStartMs = System.currentTimeMillis()
@@ -677,6 +679,17 @@ class CockpitViewModel @Inject constructor(
             val remainKm = computeRemainingKm(route.coordinates, _routeProgressIndex.value)
             distLeftKm = remainKm
 
+            // Auto-end navigation once the rider arrives within 45m of the destination
+            val destPt = route.coordinates.last()
+            val distToDestM = haversineKm(riderPt, destPt) * 1000.0
+            val startedProgress = _routeProgressIndex.value > 0 ||
+                (System.currentTimeMillis() - routeStartedAtMs > 8_000L)
+            if (!routeArrivalHandled && startedProgress && distToDestM <= 45.0) {
+                routeArrivalHandled = true
+                handleDestinationReached(route.destinationLabel)
+                return
+            }
+
             if (route.steps.isNotEmpty()) {
                 val hasCoords = route.steps.any { it.maneuverPoint != null }
                 val stepIdx = if (hasCoords) {
@@ -871,6 +884,8 @@ class CockpitViewModel @Inject constructor(
         currentStepIndex = startStepIdx
         spoke350mForStep = -1
         spoke100mForStep = -1
+        routeArrivalHandled = false
+        routeStartedAtMs = System.currentTimeMillis()
         _showRouteLauncher.value = false
         val firstStep = result.steps.getOrNull(startStepIdx) ?: result.steps.firstOrNull()
         val origin = GeoPoint(_telemetry.value.latitude, _telemetry.value.longitude)
@@ -895,8 +910,31 @@ class CockpitViewModel @Inject constructor(
                 etaText = etaStr
             )
         }
+        // Auto-start ride recording whenever a new navigation route begins
+        val willAutoRecord = _activeRideId.value == null
+        if (willAutoRecord) {
+            val t = _telemetry.value
+            val ts = java.text.SimpleDateFormat("dd MMM HH:mm", Locale.US).format(java.util.Date())
+            val title = "To ${result.destinationLabel.ifBlank { "Destination" }} • $ts"
+            rideStartCoveredKm = t.coveredKm
+            maxSpeedDuringRide = t.speedKmh
+            speedSumKmh = 0.0
+            speedSampleCount = 0L
+            maxLeanDuringRide = 0f
+            viewModelScope.launch {
+                val (newId, _) = repo.getOrStartActiveRide(title)
+                if (_activeRoute.value != null && _activeRideId.value == null) {
+                    _activeRideId.value = newId
+                }
+            }
+        }
+
         ttsEngine.speakTurn("$announcementPrefix $turnText", prefs.value.navVoiceMuted, urgent = false)
-        showAlert("ROUTE ACTIVE", "${String.format(Locale.US, "%.1f km", result.distanceKm)} • ETA $etaStr", AlertSeverity.SUCCESS)
+        showAlert(
+            "ROUTE ACTIVE",
+            "${String.format(Locale.US, "%.1f km", result.distanceKm)} • ETA $etaStr • REC",
+            AlertSeverity.SUCCESS
+        )
 
         // Sample live weather hazards along the active route + cache OSM speed cameras & tolls
         viewModelScope.launch {
@@ -916,11 +954,37 @@ class CockpitViewModel @Inject constructor(
     }
 
     fun endRoute() {
+        finishAndClearRoute(arrived = false, destinationLabel = _activeRoute.value?.destinationLabel)
+    }
+
+    private fun handleDestinationReached(destinationLabel: String) {
+        val label = destinationLabel.ifBlank { "your destination" }
+        ttsEngine.speakTurn("You have arrived at $label. Navigation ended.", prefs.value.navVoiceMuted, urgent = true)
+        finishAndClearRoute(arrived = true, destinationLabel = label)
+    }
+
+    private fun finishAndClearRoute(arrived: Boolean, destinationLabel: String?) {
+        val activeRecId = _activeRideId.value
+        // Clear synchronously so starting a new route immediately never attaches to the finishing ride
+        _activeRideId.value = null
+        val t = _telemetry.value
+        val distM = ((t.coveredKm - rideStartCoveredKm).coerceAtLeast(0.0)) * 1000.0
+        val peakSpeed = maxSpeedDuringRide
+        if (activeRecId != null) {
+            viewModelScope.launch {
+                val gpxFile = repo.finishRide(activeRecId, distM, peakSpeed, t.latitude, t.longitude)
+                if (arrived && gpxFile != null) {
+                    showAlert("RIDE SAVED", "Exported ${gpxFile.name} & parking pin set", AlertSeverity.SUCCESS)
+                }
+            }
+        }
         _activeRoute.value = null
         _routeProgressIndex.value = 0
         currentStepIndex = 0
         spoke350mForStep = -1
         spoke100mForStep = -1
+        routeArrivalHandled = false
+        routeStartedAtMs = 0L
         selectedDestinationPoint = null
         _routeError.value = null
         _routeWeatherAlert.value = null
@@ -928,12 +992,20 @@ class CockpitViewModel @Inject constructor(
         _telemetry.update {
             it.copy(
                 isRouteActive = false,
+                distLeftKm = 0.0,
+                nextFuelKm = 0.0,
+                nextHotelKm = 0.0,
                 nextTurnText = "Free Ride",
                 nextTurnStreet = "Tap Route / GPX to navigate",
                 etaText = "--:--"
             )
         }
-        showAlert("FREE RIDE", "Route ended", AlertSeverity.INFO)
+        if (arrived) {
+            val destText = destinationLabel?.takeIf { it.isNotBlank() } ?: "destination"
+            showAlert("ARRIVED", if (activeRecId != null) "Reached $destText • Ride saved!" else "Reached $destText • Navigation ended", AlertSeverity.SUCCESS)
+        } else {
+            showAlert("FREE RIDE", if (activeRecId != null) "Ride saved & navigation ended" else "Ride ended", AlertSeverity.INFO)
+        }
     }
 
     fun triggerRecenter() {

@@ -24,11 +24,11 @@ import kotlin.math.sin
 import kotlin.math.tanh
 
 /**
- * Helmet Voice TTS with AudioFocus ducking + studio-grade synthesized motorsport SFX:
+ * Helmet Voice TTS with AudioFocus ducking + synthesized motorsport SFX:
  * - Climbing harmonic MotoGP gantry start beeps (1..5)
- * - Punchy inline-4/V4 superbike rev, quickshift blip & overrun crackle (~1.35s)
+ * - Punchy F1/MotoGP lights-out sub-bass drop
  * - Warm harmonic pit-radio double chime (nav turn) + urgent MotoGP triple chirp
- * - F1 shift-light triple pip (4.5s cooldown gate)
+ * - F1 shift-light triple pip (5.0s cooldown gate)
  * - Thermal saver chimes (Dual / Sonar / Klaxon / Off)
  * - Emergency crash SOS dual-tone beacon pulse
  * - Tactile radar pin-drop & descending pin-clear chimes
@@ -124,7 +124,7 @@ class TtsEngine @Inject constructor(
         }
     }
 
-    /** Dramatic F1/MotoGP lights-out trigger: punchy sub-bass drop + superbike rev & shift blip. */
+    /** Clean F1/MotoGP lights-out trigger: punchy sub-bass drop (no engine rev SFX). */
     fun playLightsOutChime() {
         scope.launch {
             playRichSequence(
@@ -135,7 +135,6 @@ class TtsEngine @Inject constructor(
                 ),
                 duckMusic = false
             )
-            playSuperbikeRevAndBlip()
         }
     }
 
@@ -183,72 +182,6 @@ class TtsEngine @Inject constructor(
                 duckMusic = true
             )
         }
-    }
-
-    /**
-     * Synthesizes a deep superbike rev, quickshift upshift & exhaust crackle (~1.35s)
-     * using multi-harmonic firing orders, airbox intake hiss, sub-bass punch, and tanh saturation.
-     */
-    private suspend fun playSuperbikeRevAndBlip() {
-        val sampleRate = SAMPLE_RATE
-        val durationMs = 1350
-        val totalSamples = (sampleRate * durationMs) / 1000
-        val pcm = ShortArray(totalSamples)
-        var phase = 0.0
-        var subPhase = 0.0
-        var rng = 0x1337BEEFL
-
-        for (i in 0 until totalSamples) {
-            val u = i.toDouble() / totalSamples.toDouble()
-            // Aggressive MotoGP launch RPM contour
-            val baseFreq = when {
-                u < 0.12 -> 72.0 + (u / 0.12) * 52.0                     // deep idle -> rev spool
-                u < 0.40 -> 124.0 + ((u - 0.12) / 0.28) * 216.0          // screaming climb -> 340 Hz
-                u < 0.47 -> 340.0 - ((u - 0.40) / 0.07) * 112.0          // razor quickshift cut
-                u < 0.70 -> 228.0 + ((u - 0.47) / 0.23) * 138.0          // launch pull -> 366 Hz
-                else -> 366.0 - ((u - 0.70) / 0.30) * 210.0              // overrun burble decay
-            }
-
-            phase += (2.0 * PI * baseFreq) / sampleRate
-            subPhase += (2.0 * PI * (baseFreq * 0.5)) / sampleRate
-
-            val rawTone =
-                0.52 * sin(phase) +
-                0.38 * sin(phase * 2.0 + 0.35) +
-                0.24 * sin(phase * 3.0 + 1.05) +
-                0.15 * sin(phase * 4.0 + 0.22) +
-                0.09 * sin(phase * 5.0 + 0.75) +
-                0.18 * sin(subPhase)
-
-            // Filtered exhaust bark & quickshift crackle pops
-            rng = rng * 6364136223846793005L + 1442695040888963407L
-            val white = ((rng ushr 33).toDouble() / Int.MAX_VALUE.toDouble()) - 1.0
-            val crackleEnv = when {
-                u in 0.40..0.48 -> 0.38 * (1.0 - (u - 0.40) / 0.08)
-                u in 0.71..0.90 -> 0.28 * exp(-(u - 0.71) * 10.0)
-                else -> 0.055
-            }
-
-            // Soft tube-style saturation for warm meaty exhaust presence
-            val driven = (rawTone + white * crackleEnv) * 1.85
-            val saturated = tanh(driven)
-
-            // Brief ignition cut gap on quickshift for unmistakable realism
-            val shiftDip = if (u in 0.40..0.425) 0.42 else 1.0
-            val env = when {
-                u < 0.04 -> u / 0.04
-                u < 0.76 -> 0.94
-                else -> (1.0 - (u - 0.76) / 0.24).coerceAtLeast(0.0)
-            } * shiftDip
-
-            val sample = saturated * env * 0.84
-            pcm[i] = (sample * Short.MAX_VALUE)
-                .toInt()
-                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                .toShort()
-        }
-
-        playPcmBuffer(pcm, durationMs.toLong(), duckMusic = true, tag = "superbike rev")
     }
 
     fun resetOverspeedCooldown() {

@@ -51,7 +51,7 @@
 
 | Telemetry, Garage & Safety | Smart OS & Auto-Update |
 | :--- | :--- |
-| **50 Hz Orientation-Aware IMU & Calibrated GPS** — Remapped Accel+Gyro lean angle (`0°` upright in every orientation), stale-seed/jump-guarded high-accuracy GPS, **Live Trip Stats**, `Room` ride/service/fuel logs, & **Ride Summary PNG (`RideSummaryCardExporter`)**. | **Cyber Grid Splash, Live Clock & OLED HUD** — **Cyber Grid Glitch + 5-Pod F1/MotoGP Lights** launch; **live `HH:mm:ss • EEE, dd MMM` (`tnum`) clock** in both **Taskbar** & **OLED HUD**, Trip Timer, Next Turn Progress Bar, Fuel/Rest estimates, & **low-end auto-optimization**. |
+| **50 Hz Orientation-Aware IMU & Calibrated GPS** — Remapped Accel+Gyro lean angle (`0°` upright in every orientation), stale-seed/jump-guarded high-accuracy GPS, **auto-record on route start + auto-end/save/GPX on arrival (`<=45m`) + 1-tap `End Ride`**, `Room` ride/service/fuel logs, & **Ride Summary PNG (`RideSummaryCardExporter`)**. | **Cyber Grid Splash, Live Clock & OLED HUD** — **Cyber Grid Glitch + 5-Pod F1/MotoGP Lights** launch (clean sub-bass lights-out chime); **live `HH:mm:ss • EEE, dd MMM` (`tnum`) clock** in both **Taskbar** & **OLED HUD**, Trip Timer, Next Turn Progress Bar, Fuel/Rest estimates, & **low-end auto-optimization**. |
 | **Radial 15s Crash SOS & ICE Card** — `>4.5G` impact detection, radial countdown arc, `I'M OK` / `CALL 112` / `SEND NOW`, plus **WearOS + Apple Watch BLE** companion. | **In-App GitHub Auto-Update** — `AppUpdateManager` checks standard **`latest` GitHub Releases** (`prerelease: false`) with in-Settings **Checking / Up-to-Date** status popups & shared debug keystore signing. |
 
 </div>

@@ -97,6 +97,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Traffic
@@ -400,6 +401,7 @@ fun CockpitScreen(
                                     onDismissAlert = onDismissAlert,
                                     onToggleStylePicker = onToggleStylePicker,
                                     onOpenRouteLauncher = onOpenRouteLauncher,
+                                    onEndRoute = onEndRoute,
                                     onSelectMapStyle = onSelectMapStyle,
                                     onToggleOrientation = onToggleOrientation,
                                     onToggleNavMute = onToggleNavMute,
@@ -680,6 +682,7 @@ private fun MapPanelContainer(
     onDismissAlert: () -> Unit,
     onToggleStylePicker: () -> Unit,
     onOpenRouteLauncher: () -> Unit,
+    onEndRoute: () -> Unit,
     onSelectMapStyle: (MapStyleOption) -> Unit,
     onToggleOrientation: () -> Unit,
     onToggleNavMute: () -> Unit,
@@ -790,6 +793,29 @@ private fun MapPanelContainer(
                     ) {
                         Icon(Icons.Rounded.Search, contentDescription = "Route", tint = c.accent, modifier = Modifier.size(14.dp))
                         Text("Route / GPX", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    AnimatedVisibility(
+                        visible = telemetry.isRouteActive,
+                        enter = fadeIn(tween(200, easing = FastOutSlowInEasing)) + scaleIn(
+                            initialScale = 0.88f,
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+                        ),
+                        exit = fadeOut(tween(150, easing = FastOutSlowInEasing)) + scaleOut(targetScale = 0.88f, animationSpec = tween(150))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(c.danger.copy(alpha = 0.18f))
+                                .border(1.dp, c.danger.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
+                                .clickable(onClick = onEndRoute)
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Stop, contentDescription = "End Ride", tint = c.danger, modifier = Modifier.size(15.dp))
+                            Text("End Ride", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+                        }
                     }
                     Box(
                         modifier = Modifier
