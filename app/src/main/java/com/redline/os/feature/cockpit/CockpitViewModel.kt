@@ -189,6 +189,9 @@ class CockpitViewModel @Inject constructor(
     private val _activeRideId = MutableStateFlow<Long?>(null)
     val activeRideId: StateFlow<Long?> = _activeRideId.asStateFlow()
 
+    private var lastTrackPointMs: Long = 0L
+    private var lastTrackBearingDeg: Float = -1f
+
     private val _lyricsState = MutableStateFlow(LyricsResult(trackKey = ""))
     val lyricsState: StateFlow<LyricsResult> = _lyricsState.asStateFlow()
     private var lyricsFetchJob: Job? = null
@@ -580,11 +583,18 @@ class CockpitViewModel @Inject constructor(
         }
     }
 
-    fun exportRideGpx(ride: RideEntity) {
+    fun exportRideGpx(context: Context, ride: RideEntity) {
         viewModelScope.launch {
-            val file = repo.exportRideToGpx(ride)
+            val activeBike = bikes.value.firstOrNull { it.id == prefs.value.activeBikeId } ?: bikes.value.firstOrNull()
+            val bikeLabel = activeBike?.let { "${it.name} (${it.plate})" }
+            val file = repo.exportRideToGpx(ride, bikeLabel)
             if (file != null) {
-                showAlert("GPX EXPORTED", file.name, AlertSeverity.SUCCESS)
+                val shared = com.redline.os.feature.navigation.GpxExporter.shareGpxFile(context, file, ride.title)
+                showAlert(
+                    if (shared) "SHARING GPX" else "GPX EXPORTED",
+                    file.name,
+                    AlertSeverity.SUCCESS
+                )
             } else {
                 showAlert("NO GPS TRACK", "Need at least 2 TrackPoints to export GPX", AlertSeverity.WARNING)
             }
@@ -720,11 +730,29 @@ class CockpitViewModel @Inject constructor(
             watchBridge.sendHudUpdate(hudSpeed, hudTurn, hudVibe)
         }
 
-        // 10s batched TrackPoint persistence while recording
+        // Adaptive high-precision TrackPoint recording:
+        // every 2.5s while moving, or on >=12° corner turn (min 1s gap), or 10s heartbeat when parked
         val rideId = _activeRideId.value
         if (rideId != null && state.gpsLocked) {
-            viewModelScope.launch {
-                repo.bufferTrackPoint(rideId, state.latitude, state.longitude, state.altitudeM, state.speedKmh, _telemetry.value.leanDeg)
+            val nowMs = System.currentTimeMillis()
+            val elapsed = nowMs - lastTrackPointMs
+            val bearingDelta = if (lastTrackBearingDeg >= 0f) {
+                val raw = kotlin.math.abs(state.bearingDeg - lastTrackBearingDeg)
+                if (raw > 180f) 360f - raw else raw
+            } else 180f
+            val shouldRecord = when {
+                lastTrackPointMs == 0L -> true
+                state.speedKmh > 2f && bearingDelta >= 12f && elapsed >= 1_000L -> true
+                state.speedKmh > 2f && elapsed >= 2_500L -> true
+                elapsed >= 10_000L -> true
+                else -> false
+            }
+            if (shouldRecord) {
+                lastTrackPointMs = nowMs
+                lastTrackBearingDeg = state.bearingDeg
+                viewModelScope.launch {
+                    repo.bufferTrackPoint(rideId, state.latitude, state.longitude, state.altitudeM, state.speedKmh, _telemetry.value.leanDeg)
+                }
             }
         }
 
@@ -1159,8 +1187,12 @@ class CockpitViewModel @Inject constructor(
         val peakLean = maxLeanDuringRide
         val elapsedSec = ((System.currentTimeMillis() - sessionStartMs) / 1000L).coerceAtLeast(0L)
         if (activeRecId != null) {
+            lastTrackPointMs = 0L
+            lastTrackBearingDeg = -1f
+            val activeBike = bikes.value.firstOrNull { it.id == prefs.value.activeBikeId } ?: bikes.value.firstOrNull()
+            val bikeLabel = activeBike?.let { "${it.name} (${it.plate})" }
             viewModelScope.launch {
-                val gpxFile = repo.finishRide(activeRecId, distM, peakSpeed, t.latitude, t.longitude)
+                val gpxFile = repo.finishRide(activeRecId, distM, peakSpeed, t.latitude, t.longitude, bikeLabel)
                 if (arrived && gpxFile != null) {
                     showAlert("RIDE SAVED", "Exported ${gpxFile.name} & parking pin set", AlertSeverity.SUCCESS)
                 }

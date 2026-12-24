@@ -295,7 +295,7 @@ class MainActivity : ComponentActivity() {
                             onMarkServiceDone = viewModel::markServiceDone,
                             onLogFuel = viewModel::logFuel,
                             onToggleRideRecording = viewModel::toggleRideRecording,
-                            onExportRideGpx = viewModel::exportRideGpx,
+                            onExportRideGpx = { ride -> viewModel.exportRideGpx(this@MainActivity, ride) },
                             onShareRideCard = { ride -> viewModel.shareRideCard(this@MainActivity, ride) },
                             onSaveIceCard = viewModel::saveIceCard,
                             onMediaPlayPause = viewModel.mediaBridge::playPause,

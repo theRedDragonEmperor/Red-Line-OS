@@ -469,11 +469,15 @@ fun GarageScreen(
                                                 .padding(horizontal = 7.dp, vertical = 3.dp)
                                         )
                                         Text(
-                                            ".GPX",
+                                            "Share .GPX",
                                             color = c.accent,
                                             fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.clickable { onExportRideGpx(r) }
+                                            fontWeight = FontWeight.Black,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(c.accent.copy(alpha = 0.14f))
+                                                .clickable { onExportRideGpx(r) }
+                                                .padding(horizontal = 7.dp, vertical = 3.dp)
                                         )
                                     }
                                 }

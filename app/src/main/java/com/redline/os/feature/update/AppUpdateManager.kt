@@ -20,8 +20,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
+import java.util.Base64
+import javax.net.ssl.HttpsURLConnection
 import java.time.Instant
 import java.util.Locale
 import javax.inject.Inject
@@ -161,8 +164,12 @@ class AppUpdateManager @Inject constructor(
     suspend fun downloadAndInstall(info: AppUpdateInfo) = withContext(Dispatchers.IO) {
         _state.value = UpdateUiState.Downloading(0, info)
         runCatching {
+            requireTrustedHttpsUrl(info.downloadUrl, "update APK")
             val outDir = File(context.cacheDir, "updates").apply { mkdirs() }
             val outFile = File(outDir, "RedLineOS-update.apk")
+            if (outFile.canonicalFile.parentFile != outDir.canonicalFile) {
+                throw SecurityException("Invalid update destination path.")
+            }
             if (outFile.exists()) outFile.delete()
 
             val conn = (URL(info.downloadUrl).openConnection() as HttpURLConnection).apply {
@@ -171,28 +178,45 @@ class AppUpdateManager @Inject constructor(
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", "RedLineOS-Android")
             }
-            if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("Download failed (HTTP ${conn.responseCode})")
-            }
+            try {
+                if (conn.responseCode !in 200..299) {
+                    throw IllegalStateException("Download failed (HTTP ${conn.responseCode})")
+                }
+                // Verify final destination URL after any HTTPS redirects stayed on trusted GitHub hosts
+                requireTrustedHttpsUrl(conn.url.toString(), "redirected update APK")
+                verifyPinnedCertificate(conn, "update APK")
 
-            val total = conn.contentLengthLong.takeIf { it > 0 } ?: info.sizeBytes
-            var downloaded = 0L
-            conn.inputStream.use { input ->
-                outFile.outputStream().use { output ->
-                    val buf = ByteArray(16 * 1024)
-                    while (true) {
-                        val read = input.read(buf)
-                        if (read == -1) break
-                        output.write(buf, 0, read)
-                        downloaded += read
-                        if (total > 0) {
-                            val pct = ((downloaded * 100) / total).toInt().coerceIn(0, 100)
-                            _state.value = UpdateUiState.Downloading(pct, info)
+                val declaredLength = conn.contentLengthLong
+                if (declaredLength > MAX_APK_BYTES) {
+                    throw SecurityException("Update APK exceeds maximum allowed size.")
+                }
+
+                val total = declaredLength.takeIf { it > 0 } ?: info.sizeBytes
+                var downloaded = 0L
+                conn.inputStream.use { input ->
+                    outFile.outputStream().use { output ->
+                        val buf = ByteArray(16 * 1024)
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read == -1) break
+                            downloaded += read
+                            if (downloaded > MAX_APK_BYTES) {
+                                throw SecurityException("Update download exceeded safe size limit.")
+                            }
+                            output.write(buf, 0, read)
+                            if (total > 0) {
+                                val pct = ((downloaded * 100) / total).toInt().coerceIn(0, 100)
+                                _state.value = UpdateUiState.Downloading(pct, info)
+                            }
                         }
                     }
                 }
+            } catch (t: Throwable) {
+                runCatching { outFile.delete() }
+                throw t
+            } finally {
+                conn.disconnect()
             }
-            conn.disconnect()
 
             val canInstall = context.packageManager.canRequestPackageInstalls()
             if (!canInstall) {
@@ -214,6 +238,7 @@ class AppUpdateManager @Inject constructor(
                     return@runCatching
                 }
                 is ApkCheck.Invalid -> {
+                    runCatching { outFile.delete() }
                     _state.value = UpdateUiState.Error(check.reason, silent = false)
                     return@runCatching
                 }
@@ -265,6 +290,7 @@ class AppUpdateManager @Inject constructor(
     }
 
     private fun fetchLatestTagReleaseJson(): JSONObject? {
+        requireTrustedHttpsUrl(ROLLING_TAG_API, "GitHub release API")
         val conn = (URL(ROLLING_TAG_API).openConnection() as HttpURLConnection).apply {
             connectTimeout = 6000
             readTimeout = 8000
@@ -273,13 +299,70 @@ class AppUpdateManager @Inject constructor(
         }
         return try {
             if (conn.responseCode !in 200..299) null
-            else JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+            else {
+                requireTrustedHttpsUrl(conn.url.toString(), "redirected GitHub release API")
+                verifyPinnedCertificate(conn, "GitHub release API")
+                JSONObject(readBoundedText(conn))
+            }
         } finally {
             conn.disconnect()
         }
     }
 
+    private fun requireTrustedHttpsUrl(rawUrl: String, label: String) {
+        val uri = runCatching { URI(rawUrl) }.getOrNull()
+            ?: throw SecurityException("Invalid $label URL.")
+        if (!"https".equals(uri.scheme, ignoreCase = true)) {
+            throw SecurityException("Blocked non-HTTPS $label URL.")
+        }
+        val host = uri.host?.lowercase(Locale.US).orEmpty()
+        if (host !in TRUSTED_UPDATE_HOSTS) {
+            throw SecurityException("Untrusted $label host: $host")
+        }
+    }
+
+    private fun readBoundedText(conn: HttpURLConnection): String {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8 * 1024)
+        conn.inputStream.use { input ->
+            while (true) {
+                val n = input.read(buf)
+                if (n == -1) break
+                if (out.size() + n > MAX_JSON_BYTES) {
+                    throw SecurityException("Update metadata exceeded safe size limit.")
+                }
+                out.write(buf, 0, n)
+            }
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
+    /**
+     * Certificate pinning against GitHub's verified Root & Intermediate CAs (Sectigo E36/E46 +
+     * ISRG Root X1/YR/YR2) so routine leaf renewals stay seamless while rogue CAs/MITM proxies
+     * are immediately rejected.
+     */
+    private fun verifyPinnedCertificate(conn: HttpURLConnection, label: String) {
+        val https = conn as? HttpsURLConnection
+            ?: throw SecurityException("Blocked non-HTTPS connection for $label.")
+        val certs = runCatching { https.serverCertificates }.getOrNull().orEmpty()
+        if (certs.isEmpty()) {
+            throw SecurityException("Missing TLS certificate chain for $label.")
+        }
+        val md = MessageDigest.getInstance("SHA-256")
+        val matched = certs.any { cert ->
+            val digest = md.digest(cert.encoded)
+            val b64 = Base64.getEncoder().encodeToString(digest)
+            md.reset()
+            b64 in PINNED_GITHUB_CA_SHA256
+        }
+        if (!matched) {
+            throw SecurityException("TLS certificate pin mismatch for $label (possible MITM).")
+        }
+    }
+
     private fun fetchFirstReleaseFromList(): JSONObject? {
+        requireTrustedHttpsUrl(RELEASES_LIST_API, "GitHub releases list API")
         val conn = (URL(RELEASES_LIST_API).openConnection() as HttpURLConnection).apply {
             connectTimeout = 6000
             readTimeout = 8000
@@ -288,7 +371,11 @@ class AppUpdateManager @Inject constructor(
         }
         return try {
             if (conn.responseCode !in 200..299) null
-            else JSONArray(conn.inputStream.bufferedReader().use { it.readText() }).optJSONObject(0)
+            else {
+                requireTrustedHttpsUrl(conn.url.toString(), "redirected GitHub releases list API")
+                verifyPinnedCertificate(conn, "GitHub releases list API")
+                JSONArray(readBoundedText(conn)).optJSONObject(0)
+            }
         } finally {
             conn.disconnect()
         }
@@ -406,6 +493,22 @@ class AppUpdateManager @Inject constructor(
         private const val KEY_LAST_INSTALLED_FP = "last_installed_fingerprint"
         private const val KEY_PENDING_FP = "pending_install_fingerprint"
         private const val KEY_PENDING_UPDATE_TIME = "pending_install_update_time"
+        private const val MAX_APK_BYTES = 200L * 1024L * 1024L // 200 MB hard cap
+        private const val MAX_JSON_BYTES = 2 * 1024 * 1024 // 2 MB metadata cap
+        private val TRUSTED_UPDATE_HOSTS = setOf(
+            "api.github.com",
+            "github.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com"
+        )
+        // Verified live CA DER SHA-256 pins (Sectigo E36/E46 + Let's Encrypt YR2 / Root YR / ISRG Root X1)
+        private val PINNED_GITHUB_CA_SHA256 = setOf(
+            "hz8LqA46wiJlbf0EFYzBXCkn1C1dBfAd7kpH60OpFt8=", // Sectigo Public Server Auth CA DV E36 (exp 2036)
+            "yQ8m8PsbQBiyIidRm1yitT4spbO+XPGO/hvvRzgMU4M=", // Sectigo Public Server Auth Root E46 (exp 2046)
+            "I4uFoAmcZblwR31XJPGh1HXOUFjP/k76hzOJm9uGPEc=", // Let's Encrypt YR2 (exp 2028)
+            "ByY50LFA1b/64WrZw/bMYIYEBiH1HuYabUaokVwHz3Y=", // ISRG Root YR (exp 2032)
+            "lrzsBiZJdvN0YHeazyjFp8/oo8Cq4RqP/O4FwL3fCMY="  // ISRG Root X1 (exp 2035)
+        )
         private val FULL_SHA_REGEX = Regex("""\b([0-9a-fA-F]{40})\b""")
         private val PARENS_SHORT_SHA_REGEX = Regex("""\(([0-9a-fA-F]{7,39})\)""")
         private val COMMIT_TS_REGEX = Regex("""commit_ts:(\d{9,12})""")

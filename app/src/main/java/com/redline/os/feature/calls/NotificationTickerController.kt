@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -40,7 +41,7 @@ class NotificationTickerController @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var dismissJob: Job? = null
-    private val appLabelCache = mutableMapOf<String, String>()
+    private val appLabelCache = ConcurrentHashMap<String, String>()
 
     private val _activeNotification = MutableStateFlow<PhoneNotificationToast?>(null)
     val activeNotification: StateFlow<PhoneNotificationToast?> = _activeNotification.asStateFlow()
@@ -143,7 +144,7 @@ class NotificationTickerController @Inject constructor(
                 pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
             }.getOrDefault("Notice")
         }
-        appLabelCache[pkg] = resolved
+        if (appLabelCache.size < 128) appLabelCache[pkg] = resolved
         return resolved
     }
 

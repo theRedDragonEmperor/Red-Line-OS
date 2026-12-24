@@ -129,11 +129,13 @@ class CallBridgeController @Inject constructor(
         val previous = _incomingCall.value
         val isNewRinging = !isOngoing && previous?.key != sbn.key
 
-        Log.d(
-            TAG,
-            "Call posted pkg=${sbn.packageName} caller=$callerName ongoing=$isOngoing " +
-                "hasAns=${answerIntent != null} hasDec=${declineIntent != null} sim=$isSimCall"
-        )
+        if (com.redline.os.BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "Call posted pkg=${sbn.packageName} ongoing=$isOngoing " +
+                    "hasAns=${answerIntent != null} hasDec=${declineIntent != null} sim=$isSimCall"
+            )
+        }
 
         _incomingCall.value = IncomingCallState(
             key = sbn.key,
@@ -155,7 +157,7 @@ class CallBridgeController @Inject constructor(
         sbn ?: return
         val current = _incomingCall.value ?: return
         if (!current.isSimulated && current.key == sbn.key) {
-            Log.d(TAG, "Call removed key=${sbn.key}")
+            if (com.redline.os.BuildConfig.DEBUG) Log.d(TAG, "Call removed")
             _incomingCall.value = null
         }
     }
@@ -171,7 +173,7 @@ class CallBridgeController @Inject constructor(
         // For SIM calls, try TelecomManager directly if PendingIntent fails or is missing
         val intentOk = sendPendingIntentSafely(current.answerIntent, "answer")
         val telecomOk = if (!intentOk || current.isSimCall) tryAcceptViaTelecom() else false
-        Log.d(TAG, "answerCall intentOk=$intentOk telecomOk=$telecomOk")
+        if (com.redline.os.BuildConfig.DEBUG) Log.d(TAG, "answerCall intentOk=$intentOk telecomOk=$telecomOk")
 
         if (intentOk || telecomOk) {
             _incomingCall.value = current.copy(isOngoing = true)
@@ -188,7 +190,7 @@ class CallBridgeController @Inject constructor(
 
         val intentOk = sendPendingIntentSafely(current.declineIntent, "decline")
         val telecomOk = if (!intentOk || current.isSimCall) tryEndViaTelecom() else false
-        Log.d(TAG, "declineOrEndCall intentOk=$intentOk telecomOk=$telecomOk")
+        if (com.redline.os.BuildConfig.DEBUG) Log.d(TAG, "declineOrEndCall intentOk=$intentOk telecomOk=$telecomOk")
 
         _incomingCall.value = null
     }

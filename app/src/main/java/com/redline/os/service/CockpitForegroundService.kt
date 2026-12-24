@@ -125,13 +125,22 @@ class CockpitForegroundService : Service() {
             val loc = result.lastLocation ?: return
             val prev = lastLocation
             // Reject wildly inaccurate cell-tower / multipath jumps once we already have a crisp fix
-            if (prev != null && prev.accuracy in 1f..35f && loc.hasAccuracy() && loc.accuracy > 65f) {
+            if (prev != null && prev.accuracy in 1f..35f && loc.hasAccuracy() && loc.accuracy > 95f) {
                 return
             }
             val distM = if (prev != null) prev.distanceTo(loc) else 0f
-            val speedMs = if (loc.hasSpeed() && loc.speed >= 0.55f) loc.speed else 0f
-            val accurateForOdo = !loc.hasAccuracy() || loc.accuracy <= 35f
-            val addedKm = if (prev != null && accurateForOdo && speedMs > 0.6f && distM in 2.5f..250f) {
+            // Low-latency real-time GPS Doppler speed (snaps crisply to 0 when braking to a stop)
+            val rawSpeedMs = when {
+                loc.hasSpeed() -> loc.speed.coerceAtLeast(0f)
+                prev != null -> {
+                    val dtSec = ((loc.time - prev.time) / 1000f)
+                    if (dtSec in 0.2f..3.5f && distM < 180f) distM / dtSec else 0f
+                }
+                else -> 0f
+            }
+            val speedMs = if (rawSpeedMs >= 0.45f && rawSpeedMs <= 100f) rawSpeedMs else 0f
+            val accurateForOdo = !loc.hasAccuracy() || loc.accuracy <= 40f
+            val addedKm = if (prev != null && accurateForOdo && speedMs > 0.6f && distM in 2.0f..250f) {
                 distM.toDouble() / 1000.0
             } else 0.0
             val heading = when {
@@ -438,10 +447,12 @@ class CockpitForegroundService : Service() {
                     }
                 }
         }
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
-            .setMinUpdateIntervalMillis(750L)
-            .setMinUpdateDistanceMeters(1.5f)
-            .setWaitForAccurateLocation(true)
+        // High-frequency, zero-batching GPS request for crisp, low-latency motorcycle speedometer response
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 500L)
+            .setMinUpdateIntervalMillis(250L)
+            .setMinUpdateDistanceMeters(0f)
+            .setMaxUpdateDelayMillis(0L)
+            .setWaitForAccurateLocation(false)
             .build()
         runCatching {
             fusedClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())

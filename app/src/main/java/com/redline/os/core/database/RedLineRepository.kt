@@ -62,7 +62,7 @@ class RedLineRepository @Inject constructor(
                     leanDeg = leanDeg
                 )
             )
-            if (forceFlush || now - lastFlushMs >= 10_000L || pendingPoints.size >= 10) {
+            if (forceFlush || now - lastFlushMs >= 8_000L || pendingPoints.size >= 8) {
                 val batch = pendingPoints.toList()
                 pendingPoints.clear()
                 lastFlushMs = now
@@ -74,7 +74,14 @@ class RedLineRepository @Inject constructor(
         }
     }
 
-    suspend fun finishRide(rideId: Long, distMeters: Double, maxSpeedKmh: Float, lastLat: Double, lastLng: Double): File? =
+    suspend fun finishRide(
+        rideId: Long,
+        distMeters: Double,
+        maxSpeedKmh: Float,
+        lastLat: Double,
+        lastLng: Double,
+        bikeLabel: String? = null
+    ): File? =
         withContext(Dispatchers.IO) {
             val batch = synchronized(pendingPoints) {
                 pendingPoints.toList().also { pendingPoints.clear() }
@@ -89,16 +96,16 @@ class RedLineRepository @Inject constructor(
                 distanceMeters = distMeters,
                 maxSpeedKmh = maxSpeedKmh
             )
-            val file = if (points.size >= 2) GpxExporter.exportRide(context, ride, points) else null
+            val file = if (points.size >= 2) GpxExporter.exportRide(context, ride, points, bikeLabel) else null
             rideDao.finishRide(rideId, System.currentTimeMillis(), distMeters, maxSpeedKmh, file?.absolutePath)
             saveParkingPin(lastLat, lastLng, "Last Ride End")
             file
         }
 
-    suspend fun exportRideToGpx(ride: RideEntity): File? = withContext(Dispatchers.IO) {
+    suspend fun exportRideToGpx(ride: RideEntity, bikeLabel: String? = null): File? = withContext(Dispatchers.IO) {
         val points = rideDao.getTrackPointsForRide(ride.id)
         if (points.size < 2) return@withContext null
-        val file = GpxExporter.exportRide(context, ride, points) ?: return@withContext null
+        val file = GpxExporter.exportRide(context, ride, points, bikeLabel) ?: return@withContext null
         rideDao.updateRideGpx(ride.id, file.absolutePath)
         file
     }
