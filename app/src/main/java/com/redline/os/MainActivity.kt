@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+        handleIncomingIntent(intent)
 
         setContent {
             val prefs by viewModel.prefs.collectAsState()
@@ -403,8 +404,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(incoming: Intent?) {
+        incoming ?: return
+        val raw = when (incoming.action) {
+            Intent.ACTION_VIEW -> incoming.dataString
+            Intent.ACTION_SEND -> if (incoming.type?.startsWith("text/") == true) {
+                incoming.getStringExtra(Intent.EXTRA_TEXT)
+            } else null
+            else -> null
+        }?.trim()?.take(1024)
+        if (!raw.isNullOrBlank()) {
+            viewModel.handleIncomingMapLink(raw)
+        }
+    }
+
     override fun onStop() {
-        // Schedule clean 5-minute shutdown for both 50 Hz IMU & Foreground Service (GPS/BLE/notif)
+        // Schedule clean 2-minute shutdown for both 50 Hz IMU & Foreground Service (GPS/BLE/notif)
         viewModel.onAppBackgrounded()
         boundService?.onUiBackground()
         super.onStop()

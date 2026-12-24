@@ -241,6 +241,12 @@ class CockpitViewModel @Inject constructor(
     private var spoke100mForStep = -1
     private var routeArrivalHandled = false
     private var routeStartedAtMs = 0L
+    private var activeDestinationPoint: GeoPoint? = null
+    private var activeDestinationLabel: String = ""
+    private var isRerouting = false
+    private var offRouteFixCount = 0
+    private var lastRerouteAtMs = 0L
+    private var rerouteJob: Job? = null
     private var lastMoodHighway = false
     private var lastWatchHudKey = ""
     private var sessionStartMs = System.currentTimeMillis()
@@ -832,7 +838,7 @@ class CockpitViewModel @Inject constructor(
             distLeftKm = remainKm
 
             // Auto-end navigation once the rider arrives within 45m of the destination
-            val destPt = route.coordinates.last()
+            val destPt = activeDestinationPoint ?: route.coordinates.last()
             val distToDestM = haversineKm(riderPt, destPt) * 1000.0
             val startedProgress = _routeProgressIndex.value > 0 ||
                 (System.currentTimeMillis() - routeStartedAtMs > 8_000L)
@@ -840,6 +846,23 @@ class CockpitViewModel @Inject constructor(
                 routeArrivalHandled = true
                 handleDestinationReached(route.destinationLabel)
                 return
+            }
+
+            // Automatic Off-Route Re-Routing:
+            // Computes true perpendicular distance to nearby route segments; confirms across
+            // 3 consecutive GPS ticks (>65m moving or >110m stationary) with 12s cooldown.
+            val nowMs = System.currentTimeMillis()
+            val offRouteM = distanceToRouteMeters(route.coordinates, riderPt, nearIdx)
+            val isOffThreshold = if (state.speedKmh > 6f) 65.0 else 110.0
+            val cooldownOk = (nowMs - routeStartedAtMs > 10_000L) && (nowMs - lastRerouteAtMs > 12_000L)
+            if (state.gpsLocked && !isRerouting && cooldownOk && distToDestM > 70.0 && offRouteM > isOffThreshold) {
+                offRouteFixCount++
+                if (offRouteFixCount >= 3) {
+                    offRouteFixCount = 0
+                    triggerAutoReroute(riderPt, destPt, activeDestinationLabel.ifBlank { route.destinationLabel })
+                }
+            } else if (offRouteM <= isOffThreshold * 0.75) {
+                offRouteFixCount = 0
             }
 
             if (route.steps.isNotEmpty()) {
@@ -904,6 +927,61 @@ class CockpitViewModel @Inject constructor(
             total += haversineKm(coords[i - 1], coords[i])
         }
         return total
+    }
+
+    /**
+     * Computes true shortest perpendicular distance (in meters) from [point] to the
+     * nearest route segment around [hintIdx], avoiding false vertex-only errors on long roads.
+     */
+    private fun distanceToRouteMeters(coords: List<GeoPoint>, point: GeoPoint, hintIdx: Int): Double {
+        if (coords.size < 2) return Double.MAX_VALUE
+        val start = (hintIdx - 12).coerceAtLeast(0)
+        val end = (hintIdx + 12).coerceAtMost(coords.lastIndex - 1)
+        var minDist = Double.MAX_VALUE
+        for (i in start..end) {
+            val d = pointToSegmentMeters(point, coords[i], coords[i + 1])
+            if (d < minDist) minDist = d
+        }
+        return minDist
+    }
+
+    private fun pointToSegmentMeters(p: GeoPoint, a: GeoPoint, b: GeoPoint): Double {
+        val latScale = 111_320.0
+        val lngScale = 111_320.0 * cos(Math.toRadians(p.lat))
+        val ax = (a.lng - p.lng) * lngScale
+        val ay = (a.lat - p.lat) * latScale
+        val bx = (b.lng - p.lng) * lngScale
+        val by = (b.lat - p.lat) * latScale
+        val abx = bx - ax
+        val aby = by - ay
+        val lenSq = abx * abx + aby * aby
+        if (lenSq < 1e-6) return sqrt(ax * ax + ay * ay)
+        val t = (-(ax * abx + ay * aby) / lenSq).coerceIn(0.0, 1.0)
+        val cx = ax + t * abx
+        val cy = ay + t * aby
+        return sqrt(cx * cx + cy * cy)
+    }
+
+    private fun triggerAutoReroute(origin: GeoPoint, dest: GeoPoint, label: String) {
+        isRerouting = true
+        lastRerouteAtMs = System.currentTimeMillis()
+        rerouteJob?.cancel()
+        showAlert("REROUTING", "Off path — recalculating route...", AlertSeverity.WARNING)
+        ttsEngine.speakTurn("Off route. Rerouting.", prefs.value.navVoiceMuted, urgent = false)
+        rerouteJob = viewModelScope.launch {
+            val newRoute = runCatching {
+                osrmRepo.fetchRoute(origin, dest, label, _routeProfile.value)
+            }.getOrNull()
+            isRerouting = false
+            if (newRoute != null && _activeRoute.value != null) {
+                applyActiveRoute(newRoute, announcementPrefix = "New route ready.")
+                showAlert(
+                    "NEW ROUTE LOCKED",
+                    String.format(Locale.US, "%.1f km • ETA %dh %02dm", newRoute.distanceKm, newRoute.durationMinutes / 60, newRoute.durationMinutes % 60),
+                    AlertSeverity.SUCCESS
+                )
+            }
+        }
     }
 
     private fun haversineKm(a: GeoPoint, b: GeoPoint): Double {
@@ -1136,9 +1214,42 @@ class CockpitViewModel @Inject constructor(
         _routeError.value = message
     }
 
+    /** Resolves an incoming Google Maps, Mappls, mmi.in, WhatsApp, or geo: link and starts navigation. */
+    fun handleIncomingMapLink(rawText: String) {
+        val text = rawText.trim().take(1024)
+        if (text.isBlank()) return
+        viewModelScope.launch {
+            showAlert("OPENING LINK", "Resolving shared map location...", AlertSeverity.INFO)
+            val origin = GeoPoint(_telemetry.value.latitude, _telemetry.value.longitude)
+            val resolved = geocodingRepo.resolveMapLinkPublic(text, origin)
+            if (resolved == null) {
+                _searchQuery.value = text.take(120)
+                _showRouteLauncher.value = true
+                _routeError.value = "Could not extract location from link. Try searching by name."
+                showAlert("LINK FAILED", "Could not read coordinates from link", AlertSeverity.WARNING)
+                return@launch
+            }
+            _searchQuery.value = resolved.shortName
+            selectedDestinationPoint = resolved.point
+            selectedDestinationAddress = resolved.displayLabel
+            _suggestions.value = emptyList()
+            _routeError.value = null
+            if (!_telemetry.value.gpsLocked) {
+                _showRouteLauncher.value = true
+                showAlert("WAIT FOR GPS", "Destination loaded: ${resolved.shortName}", AlertSeverity.WARNING)
+                return@launch
+            }
+            startRoute()
+        }
+    }
+
     private fun applyActiveRoute(result: RouteResult, announcementPrefix: String) {
         _activeRoute.value = result
         _routeProgressIndex.value = 0
+        activeDestinationPoint = result.coordinates.lastOrNull()
+        activeDestinationLabel = result.destinationLabel
+        offRouteFixCount = 0
+        isRerouting = false
         val startStepIdx = if (result.steps.size > 1 && result.steps[0].maneuverType == "depart") 1 else 0
         currentStepIndex = startStepIdx
         spoke350mForStep = -1
@@ -1281,6 +1392,11 @@ class CockpitViewModel @Inject constructor(
         )
         _activeRoute.value = null
         _routeProgressIndex.value = 0
+        activeDestinationPoint = null
+        activeDestinationLabel = ""
+        offRouteFixCount = 0
+        isRerouting = false
+        rerouteJob?.cancel()
         currentStepIndex = 0
         spoke350mForStep = -1
         spoke100mForStep = -1
