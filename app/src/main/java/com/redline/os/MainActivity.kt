@@ -401,6 +401,8 @@ private class CockpitCallbacks(
     val onNotify: (String, String) -> Unit = { title, msg ->
         viewModel.showAlert(title, msg, AlertSeverity.INFO)
     }
+    val onOpenFeedback: () -> Unit = { viewModel.openFeedback() }
+    val onCloseFeedback: () -> Unit = { viewModel.closeFeedback() }
 }
 
 /** Extracted from MainActivity.onCreate to keep Compose bytecode compact and fast. */
@@ -429,6 +431,7 @@ private fun CockpitScreenHost(
     val activeAlert by viewModel.activeAlert.collectAsState()
     val activeSosImpactG by viewModel.activeSosImpactG.collectAsState()
     val sosDispatchStatus by viewModel.sosDispatchStatus.collectAsState()
+    val showFeedbackDialog by viewModel.showFeedbackDialog.collectAsState()
     val localPlayerState by viewModel.localPlayer.state.collectAsStateWithLifecycle()
     val showOledHud by viewModel.showOledHud.collectAsState()
     val isThermalAuto by viewModel.isThermalAuto.collectAsState()
@@ -480,6 +483,8 @@ private fun CockpitScreenHost(
         activeSosImpactG = activeSosImpactG,
         sosDispatchStatus = sosDispatchStatus,
         localPlayerState = localPlayerState,
+        feedbackRepository = viewModel.feedbackRepository,
+        showFeedbackDialog = showFeedbackDialog,
         showOledHud = showOledHud,
         isThermalAuto = isThermalAuto,
         hydrationDue = hydrationDue,
@@ -628,5 +633,7 @@ private fun CockpitScreenHost(
         onLocalPrev = cb.onLocalPrev,
         onLocalSeekBy = cb.onLocalSeekBy,
         onNotify = cb.onNotify,
+        onOpenFeedback = cb.onOpenFeedback,
+        onCloseFeedback = cb.onCloseFeedback,
     )
 }

@@ -32,6 +32,8 @@ android {
         buildConfigField("String", "GEOAPIFY_API_KEY", "\"${localKey("GEOAPIFY_API_KEY")}\"")
         buildConfigField("String", "TOMTOM_API_KEY", "\"${localKey("TOMTOM_API_KEY")}\"")
         buildConfigField("String", "MAPTILER_API_KEY", "\"${localKey("MAPTILER_API_KEY")}\"")
+        buildConfigField("String", "FEEDBACK_ENDPOINT_URL", "\"${localKey("FEEDBACK_ENDPOINT_URL")}\"")
+        buildConfigField("String", "GITHUB_FEEDBACK_TOKEN", "\"${localKey("GITHUB_FEEDBACK_TOKEN")}\"")
         buildConfigField("String", "GOOGLE_PLACES_API_KEY", "\"${localKey("GOOGLE_PLACES_API_KEY")}\"")
         buildConfigField("String", "MAPPLS_API_KEY", "\"${localKey("MAPPLS_API_KEY")}\"")
 

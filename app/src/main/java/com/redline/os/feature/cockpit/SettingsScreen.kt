@@ -102,7 +102,7 @@ enum class SettingsTab(
     AUDIO_LYRICS("Audio & Lyrics", "Helmet voice ducking, lyrics FX & font", Icons.Rounded.Subtitles, 11),
     ALERTS("Alerts", "Chimes, hydration, OBD-II & safety", Icons.Rounded.NotificationsActive, 5),
     WATCH("Watch", "WearOS & Apple Watch sync, preview & pairing", Icons.Rounded.Watch, 7),
-    SYSTEM("System", "Test bench, updates, OLED HUD & about", Icons.Rounded.Settings, 8)
+    SYSTEM("System", "Test bench, updates, feedback & about", Icons.Rounded.Settings, 9)
 }
 
 /**
@@ -159,6 +159,7 @@ fun SettingsOverlay(
     onCheckUpdates: () -> Unit,
     onOpenOledHud: () -> Unit,
     onTriggerTestSos: () -> Unit,
+    onOpenFeedback: () -> Unit = {},
     onReset: () -> Unit
 ) {
     val c = LocalRedLineColors.current
@@ -405,6 +406,7 @@ fun SettingsOverlay(
                             addIf("update github check version", "Check Updates", "Query latest GitHub release APK", SettingsTab.SYSTEM, null, onCheckUpdates)
                             addIf("oled minimal hud night saver", "OLED Minimal HUD", "Open pure-black battery/thermal saver mode", SettingsTab.SYSTEM, null, onOpenOledHud)
                             addIf("sos crash test emergency", "Trigger Test Crash SOS", "Safely preview countdown overlay", SettingsTab.SYSTEM, null, onTriggerTestSos)
+                            addIf("feedback bug report feature suggestion issue", "Send Feedback / Report Bug", "Submit bugs, ideas & UI feedback", SettingsTab.SYSTEM, null, onOpenFeedback)
                             addIf("about version credits github", "About RedLine OS", "Version ${BuildConfig.VERSION_NAME} • @theRedDragonEmperor", SettingsTab.SYSTEM, null) { searchQuery = ""; activeTab = SettingsTab.SYSTEM }
                         }
                     }
@@ -842,25 +844,42 @@ fun SettingsOverlay(
                                                 Text("Built by @theRedDragonEmperor", color = c.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                             }
                                             Row(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(ui.controlCorner))
-                                                    .background(c.surfaceElevated)
-                                                    .border(ui.borderWidth, c.borderHairline, RoundedCornerShape(ui.controlCorner))
-                                                    .clickable {
-                                                        runCatching {
-                                                            val intent = Intent(
-                                                                Intent.ACTION_VIEW,
-                                                                "https://github.com/theRedDragonEmperor/Red-Line-OS".toUri()
-                                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                            aboutCtx.startActivity(intent)
-                                                        }
-                                                    }
-                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text("GitHub", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-                                                Text("↗", color = c.accent, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                                                Row(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(ui.controlCorner))
+                                                        .background(c.accent.copy(alpha = 0.16f))
+                                                        .border(ui.borderWidth, c.accent.copy(alpha = 0.72f), RoundedCornerShape(ui.controlCorner))
+                                                        .clickable(onClick = onOpenFeedback)
+                                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Text("Send Feedback / Report Bug", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                                                }
+                                                Row(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(ui.controlCorner))
+                                                        .background(c.surfaceElevated)
+                                                        .border(ui.borderWidth, c.borderHairline, RoundedCornerShape(ui.controlCorner))
+                                                        .clickable {
+                                                            runCatching {
+                                                                val intent = Intent(
+                                                                    Intent.ACTION_VIEW,
+                                                                    "https://github.com/theRedDragonEmperor/Red-Line-OS".toUri()
+                                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                                aboutCtx.startActivity(intent)
+                                                            }
+                                                        }
+                                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Text("GitHub", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                                                    Text("↗", color = c.accent, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                                                }
                                             }
                                         }
                                     }

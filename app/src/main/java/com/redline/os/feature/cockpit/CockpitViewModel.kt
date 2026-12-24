@@ -104,7 +104,8 @@ class CockpitViewModel @Inject constructor(
     private val imuEngine: ImuTelemetryEngine,
     private val obdManager: ObdElm327Manager,
     private val watchBridge: WatchCompanionBridge,
-    private val updateManager: AppUpdateManager
+    private val updateManager: AppUpdateManager,
+    val feedbackRepository: com.redline.os.feature.feedback.FeedbackRepository
 ) : ViewModel() {
 
     val prefs: StateFlow<UserPrefs> = prefsRepo.prefs.stateIn(
@@ -189,6 +190,9 @@ class CockpitViewModel @Inject constructor(
     private val _sosDispatchStatus = MutableStateFlow<String?>(null)
     val sosDispatchStatus: StateFlow<String?> = _sosDispatchStatus.asStateFlow()
     private var sosDispatchedForCurrentCrash = false
+
+    private val _showFeedbackDialog = MutableStateFlow(false)
+    val showFeedbackDialog: StateFlow<Boolean> = _showFeedbackDialog.asStateFlow()
 
     private val _isThermalAuto = MutableStateFlow(false)
     val isThermalAuto: StateFlow<Boolean> = _isThermalAuto.asStateFlow()
@@ -478,6 +482,14 @@ class CockpitViewModel @Inject constructor(
             res.summary,
             if (res.sentDirectCount > 0 || res.openedComposer) AlertSeverity.SUCCESS else AlertSeverity.DANGER,
         )
+    }
+
+    fun openFeedback() {
+        _showFeedbackDialog.value = true
+    }
+
+    fun closeFeedback() {
+        _showFeedbackDialog.value = false
     }
 
     fun deleteRide(ride: RideEntity) = viewModelScope.launch {

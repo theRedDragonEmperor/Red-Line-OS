@@ -241,6 +241,8 @@ fun CockpitScreen(
     activeSosImpactG: Float?,
     sosDispatchStatus: String? = null,
     localPlayerState: com.redline.os.feature.media.LocalPlayerState = com.redline.os.feature.media.LocalPlayerState(),
+    feedbackRepository: com.redline.os.feature.feedback.FeedbackRepository? = null,
+    showFeedbackDialog: Boolean = false,
     showOledHud: Boolean,
     isThermalAuto: Boolean,
     hydrationDue: Boolean,
@@ -388,7 +390,9 @@ fun CockpitScreen(
     onLocalNext: () -> Unit = {},
     onLocalPrev: () -> Unit = {},
     onLocalSeekBy: (Long) -> Unit = {},
-    onNotify: (String, String) -> Unit = { _, _ -> }
+    onNotify: (String, String) -> Unit = { _, _ -> },
+    onOpenFeedback: () -> Unit = {},
+    onCloseFeedback: () -> Unit = {}
 ) {
     val c = LocalRedLineColors.current
     val context = LocalContext.current
@@ -668,8 +672,23 @@ fun CockpitScreen(
                             onCheckUpdates = onCheckUpdates,
                             onOpenOledHud = onOpenOledHud,
                             onTriggerTestSos = onTriggerTestSos,
+                            onOpenFeedback = onOpenFeedback,
                             onReset = onResetSettings
                         )
+                    }
+
+                    // In-app Feedback / Bug Report Dialog (overlays Settings cleanly, respects 86.dp bottom taskbar)
+                    AnimatedVisibility(
+                        visible = showFeedbackDialog && feedbackRepository != null,
+                        enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220, easing = FastOutSlowInEasing)),
+                        exit = fadeOut(tween(150))
+                    ) {
+                        feedbackRepository?.let { repo ->
+                            com.redline.os.feature.feedback.FeedbackDialog(
+                                feedbackRepo = repo,
+                                onClose = onCloseFeedback
+                            )
+                        }
                     }
 
                     // GitHub Auto-Update Popup (Checking / UpToDate / Available / Downloading / ReadyToInstall / Manual Error)
