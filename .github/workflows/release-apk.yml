@@ -33,6 +33,7 @@ jobs:
             echo "MAPTILER_API_KEY=${{ secrets.MAPTILER_API_KEY }}"
             echo "GOOGLE_PLACES_API_KEY=${{ secrets.GOOGLE_PLACES_API_KEY }}"
             echo "MAPPLS_API_KEY=${{ secrets.MAPPLS_API_KEY }}"
+            echo "FEEDBACK_ENDPOINT_URL=${{ secrets.FEEDBACK_ENDPOINT_URL }}"
           } > local.properties
 
       - name: Restore shared debug keystore (required for conflict-free updates)

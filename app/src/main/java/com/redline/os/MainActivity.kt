@@ -376,8 +376,8 @@ private class CockpitCallbacks(
     val onExportRideGpx: (com.redline.os.core.database.RideEntity) -> Unit = { ride ->
         viewModel.exportRideGpx(activity, ride)
     }
-    val onShareRideCard: (com.redline.os.core.database.RideEntity) -> Unit = { ride ->
-        viewModel.shareRideCard(activity, ride)
+    val onShareRideCard: (com.redline.os.core.database.RideEntity, com.redline.os.feature.garage.RideCardFormat) -> Unit = { ride, format ->
+        viewModel.shareRideCard(activity, ride, format)
     }
     val onDeleteRide: (com.redline.os.core.database.RideEntity) -> Unit = { viewModel.deleteRide(it) }
     val onSaveIceCard: (com.redline.os.core.database.IceCardEntity) -> Unit = { viewModel.saveIceCard(it) }

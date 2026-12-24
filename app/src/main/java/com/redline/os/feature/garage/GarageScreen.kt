@@ -87,7 +87,7 @@ fun GarageScreen(
     onLogFuel: (Float, Float) -> Unit,
     onToggleRideRecording: () -> Unit,
     onExportRideGpx: (RideEntity) -> Unit,
-    onShareRideCard: (RideEntity) -> Unit,
+    onShareRideCard: (RideEntity, RideCardFormat) -> Unit,
     onDeleteRide: (RideEntity) -> Unit = {},
     onSaveIceCard: (IceCardEntity) -> Unit,
     onCalibrateLeanZero: () -> Unit,
@@ -108,6 +108,7 @@ fun GarageScreen(
     var fuelCostText by remember { mutableStateOf("") }
     var expandedRideId by remember { mutableStateOf<Long?>(null) }
     var confirmDeleteRideId by remember { mutableStateOf<Long?>(null) }
+    var selectedCardFormat by remember { mutableStateOf(RideCardFormat.STORY_9_16) }
     var expandedPoints by remember { mutableStateOf<List<TrackPointEntity>>(emptyList()) }
 
     LaunchedEffect(expandedRideId) {
@@ -475,7 +476,29 @@ fun GarageScreen(
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("RECORDED RIDES & DEBRIEF (TAP FOR GRAPH)", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("RECORDED RIDES (TAP FOR DEBRIEF)", color = c.textSecondary, fontSize = 9.5.sp, fontWeight = FontWeight.Black)
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                RideCardFormat.entries.forEach { fmt ->
+                                    val active = selectedCardFormat == fmt
+                                    Text(
+                                        fmt.label,
+                                        color = if (active) Color.White else c.textSecondary,
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(if (active) c.accent else c.surfaceElevated)
+                                            .clickable { selectedCardFormat = fmt }
+                                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                        }
                         if (rides.isEmpty()) {
                             Text("Tap 'Record Ride' to log adaptive GPS tracks.", color = c.textSecondary, fontSize = 11.sp)
                         } else {
@@ -538,7 +561,7 @@ fun GarageScreen(
                                                     modifier = Modifier
                                                         .clip(RoundedCornerShape(6.dp))
                                                         .background(c.success.copy(alpha = 0.14f))
-                                                        .clickable { onShareRideCard(r) }
+                                                        .clickable { onShareRideCard(r, selectedCardFormat) }
                                                         .padding(horizontal = 6.dp, vertical = 3.dp)
                                                 )
                                                 Text(

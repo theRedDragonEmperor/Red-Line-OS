@@ -1,0 +1,6 @@
+name = "redline-os-feedback"
+main = "feedback-worker.js"
+compatibility_date = "2025-01-01"
+
+# Secret required (set via CLI, NEVER commit):
+#   wrangler secret put GITHUB_TOKEN

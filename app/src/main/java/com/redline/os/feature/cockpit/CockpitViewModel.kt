@@ -739,11 +739,36 @@ class CockpitViewModel @Inject constructor(
         }
     }
 
-    fun shareRideCard(context: Context, ride: RideEntity) {
+    fun shareRideCard(
+        context: Context,
+        ride: RideEntity,
+        format: com.redline.os.feature.garage.RideCardFormat = com.redline.os.feature.garage.RideCardFormat.STORY_9_16,
+    ) {
         viewModelScope.launch {
             val points = repo.getTrackPoints(ride.id)
             val activeBike = bikes.value.firstOrNull { it.id == prefs.value.activeBikeId } ?: bikes.value.firstOrNull()
             val bikeLabel = activeBike?.let { "${it.name} • ${it.plate}" } ?: "RedLine OS"
+            val elapsedSec = when {
+                ride.durationMovingMs > 0L -> ride.durationMovingMs / 1000L
+                ride.endedAt != null -> ((ride.endedAt - ride.startedAt) / 1000L).coerceAtLeast(0L)
+                points.size >= 2 -> ((points.last().timestamp - points.first().timestamp) / 1000L).coerceAtLeast(0L)
+                else -> 0L
+            }
+            val avgSpeedKmh = when {
+                points.isNotEmpty() -> points.map { it.speedKmh }.average().toFloat()
+                elapsedSec > 0L -> ((ride.distanceMeters / 1000.0) / (elapsedSec / 3600.0)).toFloat()
+                else -> 0f
+            }
+            var climbM = 0f
+            var peakAltM = 0f
+            for (i in points.indices) {
+                val alt = points[i].altitudeM
+                if (alt > peakAltM) peakAltM = alt
+                if (i > 0) {
+                    val d = alt - points[i - 1].altitudeM
+                    if (d > 1.2f) climbM += d
+                }
+            }
             val ok = RideSummaryCardExporter.shareRideCard(
                 context = context,
                 summary = com.redline.os.feature.garage.RideShareSummary(
@@ -751,12 +776,19 @@ class CockpitViewModel @Inject constructor(
                     bikeName = bikeLabel,
                     distanceKm = ride.distanceMeters / 1000.0,
                     maxSpeedKmh = ride.maxSpeedKmh,
+                    avgSpeedKmh = avgSpeedKmh,
+                    elapsedSec = elapsedSec,
+                    climbM = climbM,
+                    peakAltM = peakAltM,
+                    riderName = iceCard.value.riderName,
+                    startedAtMs = ride.startedAt,
                     routePoints = points.map { it.lat to it.lng },
-                    accentHex = prefs.value.brandAccent.hex
-                )
+                    format = format,
+                    accentHex = prefs.value.brandAccent.hex,
+                ),
             )
             if (ok) {
-                showAlert("RIDE CARD READY", "Share to WhatsApp / Instagram", AlertSeverity.SUCCESS)
+                showAlert("${format.label.uppercase()} READY", "Share to WhatsApp / Instagram", AlertSeverity.SUCCESS)
             } else {
                 showAlert("SHARE FAILED", "Could not render ride summary card", AlertSeverity.DANGER)
             }

@@ -372,7 +372,7 @@ fun CockpitScreen(
     onLogFuel: (Float, Float) -> Unit,
     onToggleRideRecording: () -> Unit,
     onExportRideGpx: (RideEntity) -> Unit,
-    onShareRideCard: (RideEntity) -> Unit,
+    onShareRideCard: (RideEntity, com.redline.os.feature.garage.RideCardFormat) -> Unit,
     onDeleteRide: (RideEntity) -> Unit = {},
     onSaveIceCard: (IceCardEntity) -> Unit,
     onMediaPlayPause: () -> Unit,
