@@ -1,18 +1,13 @@
 package com.redline.os.feature.feedback
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.util.Base64
 import com.redline.os.BuildConfig
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -22,55 +17,66 @@ import javax.inject.Singleton
 enum class FeedbackCategory(val label: String, val sectionHeader: String) {
     BUG("Bug Report", "## Bugs"),
     FEATURE("Feature Request", "## Ideas"),
-    UI_FEEDBACK("UI / Audio Feedback", "## UI Feedback")
+    UI_FEEDBACK("UI / Audio Feedback", "## UI Feedback"),
 }
 
 sealed class FeedbackSubmitResult {
     data class CommittedToRepo(val message: String) : FeedbackSubmitResult()
-    data class OpenedIssueFallback(val message: String) : FeedbackSubmitResult()
     data class Error(val message: String) : FeedbackSubmitResult()
 }
 
 /**
- * Submits in-app Bug Reports, Feature Requests & UI Feedback directly into
- * FEEDBACK_AND_SUGGESTIONS.md on GitHub when FEEDBACK_ENDPOINT_URL or
- * GITHUB_FEEDBACK_TOKEN is provided via git-ignored local.properties.
- * Otherwise opens a pre-filled GitHub Issue (zero-token safe fallback for public APKs).
+ * Submits in-app Bug Reports, Feature Requests & UI Feedback DIRECTLY into
+ * FEEDBACK_AND_SUGGESTIONS.md's respective table (## Bugs / ## Ideas / ## UI Feedback).
+ * Never opens a browser or GitHub Issue template.
+ *
+ * 1. Public APKs: POSTs directly to the Cloudflare Worker (`FEEDBACK_ENDPOINT_URL`),
+ *    which commits to GitHub server-side (no GitHub account or APK token needed).
+ * 2. Personal local builds: optional direct GitHub Contents API via git-ignored `GITHUB_FEEDBACK_TOKEN`.
  */
 @Singleton
-class FeedbackRepository @Inject constructor(
-    @ApplicationContext private val context: Context
-) {
+class FeedbackRepository @Inject constructor() {
     suspend fun submitFeedback(
         category: FeedbackCategory,
         title: String,
-        details: String
+        details: String,
     ): FeedbackSubmitResult = withContext(Dispatchers.IO) {
         val cleanTitle = title.trim()
         val cleanDetails = details.trim()
-        if (cleanTitle.isBlank()) return@withContext FeedbackSubmitResult.Error("Please enter a short title")
+        if (cleanTitle.isBlank()) {
+            return@withContext FeedbackSubmitResult.Error("Please enter a short title")
+        }
 
         val device = "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})"
         val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
         val entry = buildMarkdownEntry(category, cleanTitle, cleanDetails, device, dateStr)
 
-        // 1. Preferred: Serverless proxy endpoint (Cloudflare Worker / Vercel)
+        // 1. Preferred: Serverless Worker proxy (commits directly to FEEDBACK_AND_SUGGESTIONS.md)
         val endpoint = BuildConfig.FEEDBACK_ENDPOINT_URL
         if (endpoint.isNotBlank()) {
             val ok = postToProxy(endpoint, category.label, cleanTitle, entry)
-            if (ok) return@withContext FeedbackSubmitResult.CommittedToRepo("Saved to FEEDBACK_AND_SUGGESTIONS.md ✓")
+            return@withContext if (ok) {
+                FeedbackSubmitResult.CommittedToRepo("Saved directly to FEEDBACK_AND_SUGGESTIONS.md ✓")
+            } else {
+                FeedbackSubmitResult.Error("Could not reach feedback server — check internet & try again")
+            }
         }
 
-        // 2. Personal build: Direct GitHub Contents API using git-ignored token
+        // 2. Personal local build: direct GitHub Contents API (git-ignored token)
         val token = BuildConfig.GITHUB_FEEDBACK_TOKEN
         if (token.isNotBlank()) {
             val ok = appendToGitHubFile(token, category, entry, cleanTitle)
-            if (ok) return@withContext FeedbackSubmitResult.CommittedToRepo("Committed to FEEDBACK_AND_SUGGESTIONS.md ✓")
+            return@withContext if (ok) {
+                FeedbackSubmitResult.CommittedToRepo("Committed directly to FEEDBACK_AND_SUGGESTIONS.md ✓")
+            } else {
+                FeedbackSubmitResult.Error("GitHub commit failed — check token & internet")
+            }
         }
 
-        // 3. Public APK safe fallback: Pre-filled GitHub Issue
-        openGitHubIssue(category, cleanTitle, cleanDetails, device)
-        FeedbackSubmitResult.OpenedIssueFallback("Opened pre-filled GitHub Issue ✓")
+        // No browser/issue template fallback — clearly report missing proxy URL
+        FeedbackSubmitResult.Error(
+            "Direct repo sync not active yet — deploy cloudflare/feedback-worker.js & set FEEDBACK_ENDPOINT_URL",
+        )
     }
 
     private fun buildMarkdownEntry(
@@ -78,7 +84,7 @@ class FeedbackRepository @Inject constructor(
         title: String,
         details: String,
         device: String,
-        dateStr: String
+        dateStr: String,
     ): String {
         val safeTitle = title.replace("|", "/").replace("\n", " ")
         val shortMsg = details.ifBlank { "-" }.replace("|", "/").replace("\n", " ")
@@ -114,7 +120,7 @@ class FeedbackRepository @Inject constructor(
         token: String,
         category: FeedbackCategory,
         entry: String,
-        title: String
+        title: String,
     ): Boolean = runCatching {
         val getConn = (URL(CONTENTS_API).openConnection() as HttpURLConnection).apply {
             connectTimeout = 6000
@@ -163,17 +169,6 @@ class FeedbackRepository @Inject constructor(
         putConn.disconnect()
         code in 200..299
     }.getOrDefault(false)
-
-    private fun openGitHubIssue(category: FeedbackCategory, title: String, details: String, device: String) {
-        val issueTitle = URLEncoder.encode("[${category.label}] $title", "UTF-8")
-        val issueBody = URLEncoder.encode(
-            "**Category:** ${category.label}\n**Device:** $device\n\n**Details:**\n$details",
-            "UTF-8"
-        )
-        val url = "https://github.com/theRedDragonEmperor/Red-Line-OS/issues/new?title=$issueTitle&body=$issueBody"
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(intent) }
-    }
 
     companion object {
         private const val CONTENTS_API =
