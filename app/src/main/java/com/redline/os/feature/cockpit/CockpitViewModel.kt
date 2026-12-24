@@ -86,6 +86,7 @@ import kotlin.math.sqrt
 
 @HiltViewModel
 class CockpitViewModel @Inject constructor(
+    @param:dagger.hilt.android.qualifiers.ApplicationContext private val appContext: Context,
     private val prefsRepo: UserPreferencesRepository,
     private val repo: RedLineRepository,
     val mediaBridge: MediaBridgeController,
@@ -224,6 +225,12 @@ class CockpitViewModel @Inject constructor(
     private var speedSumKmh = 0.0
     private var speedSampleCount = 0L
     private var maxLeanDuringRide = 0f
+    private var peakLeanLeftDeg = 0f
+    private var peakLeanRightDeg = 0f
+    private val rideSpeedSamples = mutableListOf<Float>()
+    private val rideLeanSamples = mutableListOf<Float>()
+    private var lastSampleGraphMs = 0L
+    private var lastLeanCoachAlertMs = 0L
     private var lastKnownCity: String? = null
     private var lastCityCheckMs = 0L
     private var lastCityCheckPoint: GeoPoint? = null
@@ -290,10 +297,38 @@ class CockpitViewModel @Inject constructor(
         viewModelScope.launch {
             var lastIntLean = Int.MIN_VALUE
             imuEngine.imu.collect { snap ->
-                val intLean = snap.leanDeg.toInt()
-                if (intLean != lastIntLean) {
+                val l = snap.leanDeg
+                val intLean = l.toInt()
+                var peakChanged = false
+                if (l < -peakLeanLeftDeg && l < 0f) {
+                    peakLeanLeftDeg = -l
+                    peakChanged = true
+                } else if (l > peakLeanRightDeg && l > 0f) {
+                    peakLeanRightDeg = l
+                    peakChanged = true
+                }
+                if (intLean != lastIntLean || peakChanged) {
                     lastIntLean = intLean
-                    _telemetry.update { it.copy(leanDeg = snap.leanDeg) }
+                    _telemetry.update {
+                        it.copy(
+                            leanDeg = l,
+                            peakLeanLeftDeg = peakLeanLeftDeg,
+                            peakLeanRightDeg = peakLeanRightDeg
+                        )
+                    }
+                    // Dynamic Lean Coach warning when rider leans steeply (>=38° while moving >15 km/h)
+                    val absL = kotlin.math.abs(l)
+                    val nowMs = System.currentTimeMillis()
+                    if (_activeSosImpactG.value == null && absL >= 38f && _telemetry.value.speedKmh > 15f && nowMs - lastLeanCoachAlertMs >= 10_000L) {
+                        lastLeanCoachAlertMs = nowMs
+                        val side = if (l < 0f) "LEFT" else "RIGHT"
+                        showAlert(
+                            "LEAN COACH • $side ${absL.toInt()}°",
+                            "Steep lean angle — smooth throttle & watch grip",
+                            AlertSeverity.WARNING
+                        )
+                        ttsEngine.playBootGantryBeep(4)
+                    }
                 }
             }
         }
@@ -520,6 +555,15 @@ class CockpitViewModel @Inject constructor(
         ttsEngine.playBootGantryBeep(3)
         showAlert("IMU CALIBRATED", "Lean angle zeroed to 0.0°", AlertSeverity.SUCCESS)
     }
+
+    fun resetPeakLean() {
+        peakLeanLeftDeg = 0f
+        peakLeanRightDeg = 0f
+        _telemetry.update { it.copy(peakLeanLeftDeg = 0f, peakLeanRightDeg = 0f) }
+        showAlert("PEAK LEAN RESET", "Cleared Left / Right peak lean markers", AlertSeverity.INFO)
+    }
+
+    suspend fun getTrackPointsForRide(rideId: Long) = repo.getTrackPoints(rideId)
 
     fun dropHazardPin() {
         val t = _telemetry.value
@@ -797,6 +841,20 @@ class CockpitViewModel @Inject constructor(
         val rideId = _activeRideId.value
         if (rideId != null && state.gpsLocked) {
             val nowMs = System.currentTimeMillis()
+            if (nowMs - lastSampleGraphMs >= 2_000L) {
+                lastSampleGraphMs = nowMs
+                synchronized(rideSpeedSamples) {
+                    if (rideSpeedSamples.size >= 96) {
+                        // Compact down by half so graph always keeps the whole ride cleanly
+                        val keepSpd = rideSpeedSamples.filterIndexed { idx, _ -> idx % 2 == 0 }
+                        val keepLean = rideLeanSamples.filterIndexed { idx, _ -> idx % 2 == 0 }
+                        rideSpeedSamples.clear(); rideSpeedSamples.addAll(keepSpd)
+                        rideLeanSamples.clear(); rideLeanSamples.addAll(keepLean)
+                    }
+                    rideSpeedSamples.add(state.speedKmh)
+                    rideLeanSamples.add(_telemetry.value.leanDeg)
+                }
+            }
             val elapsed = nowMs - lastTrackPointMs
             val bearingDelta = if (lastTrackBearingDeg >= 0f) {
                 val raw = kotlin.math.abs(state.bearingDeg - lastTrackBearingDeg)
@@ -909,6 +967,8 @@ class CockpitViewModel @Inject constructor(
         _telemetry.update { prev ->
             state.copy(
                 leanDeg = prev.leanDeg,
+                peakLeanLeftDeg = prev.peakLeanLeftDeg,
+                peakLeanRightDeg = prev.peakLeanRightDeg,
                 weatherText = prev.weatherText,
                 isRouteActive = route != null,
                 nextTurnText = turnDistText,
@@ -1300,20 +1360,38 @@ class CockpitViewModel @Inject constructor(
             }
         }
 
-        // Ride Start motorsport chime + MotoGP engineer brief (with weather readiness)
+        // Ride Start motorsport chime + MotoGP engineer brief (with weather-aware checklist)
         ttsEngine.playRideStartChime()
         val wxBrief = _telemetry.value.weatherText.takeIf { it.isNotBlank() && !it.startsWith("--") }
+        val checklistTip = com.redline.os.feature.navigation.RideWeatherChecklist.buildTip(wxBrief.orEmpty())
         val startSpeech = buildString {
             append("Ride armed, ride safe. ")
             if (wxBrief != null) append("Weather $wxBrief. ")
+            if (checklistTip != null) append("${checklistTip.tip}. ")
             append("$announcementPrefix $turnText")
         }
         ttsEngine.speakTurn(startSpeech, prefs.value.navVoiceMuted, urgent = false)
         showAlert(
-            "ROUTE ACTIVE",
-            "${String.format(Locale.US, "%.1f km", result.distanceKm)} • ETA $etaStr • REC",
-            AlertSeverity.SUCCESS
+            checklistTip?.badge ?: "ROUTE ACTIVE",
+            checklistTip?.tip ?: "${String.format(Locale.US, "%.1f km", result.distanceKm)} • ETA $etaStr • REC",
+            if (checklistTip != null) AlertSeverity.WARNING else AlertSeverity.SUCCESS
         )
+
+        // Pre-cache map tiles along the active route corridor for offline highway/ghat rides
+        if (_telemetry.value.hasCellular) {
+            val curStyle = prefs.value.mapStyle
+            // MapLibre OfflineManager requires main thread; native downloader runs asynchronously
+            viewModelScope.launch {
+                com.redline.os.feature.navigation.OfflineRouteTileCache.cacheRouteCorridor(
+                    context = appContext,
+                    coordinates = result.coordinates,
+                    styleOption = curStyle,
+                    routeLabel = result.destinationLabel
+                ) { msg ->
+                    showAlert("OFFLINE MAP", msg, AlertSeverity.INFO)
+                }
+            }
+        }
 
         // Sample live weather hazards along the active route + cache OSM speed cameras & tolls
         viewModelScope.launch {
@@ -1378,6 +1456,11 @@ class CockpitViewModel @Inject constructor(
         ttsEngine.speakTurn(spokenSummary, prefs.value.navVoiceMuted, urgent = true)
         val activeBike = bikes.value.firstOrNull { it.id == prefs.value.activeBikeId } ?: bikes.value.firstOrNull()
         val activeBikeLabel = activeBike?.let { "${it.name} • ${it.plate}" }
+        val (graphSpd, graphLean) = synchronized(rideSpeedSamples) {
+            rideSpeedSamples.toList().also { rideSpeedSamples.clear() } to
+                rideLeanSamples.toList().also { rideLeanSamples.clear() }
+        }
+        lastSampleGraphMs = 0L
         _completedRideBanner.value = CompletedRideBanner(
             title = if (arrived) "Arrived • $prevLabel" else "Ride Complete • $prevLabel",
             distanceKm = distKm,
@@ -1388,7 +1471,9 @@ class CockpitViewModel @Inject constructor(
             rideId = activeRecId,
             routeLabel = if (arrived) "Arrived at $prevLabel" else prevLabel,
             bikeLabel = activeBikeLabel,
-            completedAtMs = System.currentTimeMillis()
+            completedAtMs = System.currentTimeMillis(),
+            speedSamples = graphSpd,
+            leanSamples = graphLean
         )
         _activeRoute.value = null
         _routeProgressIndex.value = 0

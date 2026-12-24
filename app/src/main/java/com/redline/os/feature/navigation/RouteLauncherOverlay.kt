@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.redline.os.core.database.RouteHistoryEntity
 import com.redline.os.core.ui.theme.LocalRedLineColors
+import com.redline.os.core.ui.theme.redLineOverlayBackdrop
 
 /**
  * Compact landscape Route / GPX Overlay with IME-adaptive layout:
@@ -168,11 +169,12 @@ fun RouteLauncherOverlay(
             .fillMaxSize()
             .padding(bottom = if (imeVisible) 0.dp else 82.dp)
             .windowInsetsPadding(WindowInsets.ime),
-        color = c.bgCockpit.copy(alpha = 0.97f)
+        color = Color.Transparent
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .redLineOverlayBackdrop()
                 .padding(horizontal = 16.dp, vertical = if (imeVisible) 8.dp else 12.dp),
             verticalArrangement = Arrangement.spacedBy(if (imeVisible) 6.dp else 10.dp)
         ) {

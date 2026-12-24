@@ -1000,7 +1000,7 @@ internal fun findNearestRouteIndex(coords: List<GeoPoint>, loc: GeoPoint): Int {
     return bestIdx
 }
 
-private fun buildStyleJson(option: MapStyleOption, highDpi: Boolean = true): String {
+internal fun buildStyleJson(option: MapStyleOption, highDpi: Boolean = true): String {
     val mtKey = BuildConfig.MAPTILER_API_KEY
     val bgColor = when (option) {
         MapStyleOption.STEALTH -> "#090B10"

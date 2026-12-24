@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.redline.os.core.model.CompletedRideBanner
 import com.redline.os.core.ui.theme.LocalRedLineColors
+import com.redline.os.core.ui.theme.LocalRedLineUiTokens
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -219,15 +220,15 @@ fun RideCompleteOverlay(
             }
         }
 
-        // Main Celebration Popup Card
+        // Main Celebration Popup Card (adapts to Liquid Glass / Tactical Carbon / Neon Cyber)
+        val ui = LocalRedLineUiTokens.current
         Column(
             modifier = Modifier
                 .width(560.dp)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(ui.overlayCorner))
                 .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color(0xFF101218), c.bgCockpit)
-                    )
+                    if (ui.isGlass) ui.glassCardBrush(c)
+                    else Brush.verticalGradient(colors = listOf(Color(0xFF101218), c.bgCockpit))
                 )
                 .border(
                     width = 1.8.dp,
@@ -238,7 +239,7 @@ fun RideCompleteOverlay(
                             c.success.copy(alpha = glowPulse * 0.8f)
                         )
                     ),
-                    shape = RoundedCornerShape(22.dp)
+                    shape = RoundedCornerShape(ui.overlayCorner)
                 )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -399,6 +400,15 @@ fun RideCompleteOverlay(
                         unit = "",
                         accent = c.success,
                         modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // Speed & Lean Telemetry Debrief Graph (shown when ride has samples)
+                if (banner.speedSamples.size >= 2 || banner.leanSamples.size >= 2) {
+                    RideTelemetryGraph(
+                        speedSamples = banner.speedSamples,
+                        leanSamples = banner.leanSamples,
+                        height = 58.dp
                     )
                 }
 

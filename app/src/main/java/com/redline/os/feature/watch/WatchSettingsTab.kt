@@ -53,6 +53,7 @@ import com.redline.os.core.model.CockpitTelemetryState
 import com.redline.os.core.model.MediaUiState
 import com.redline.os.core.model.UserPrefs
 import com.redline.os.core.ui.theme.LocalRedLineColors
+import com.redline.os.core.ui.theme.redLineGlassCard
 import java.util.Locale
 
 private enum class WatchPreviewKind { WEAR_OS, APPLE_WATCH }
@@ -90,8 +91,7 @@ fun WatchSettingsTab(
         Column(
             modifier = Modifier
                 .width(236.dp)
-                .background(c.surfaceCard, RoundedCornerShape(14.dp))
-                .border(1.dp, c.borderHairline, RoundedCornerShape(14.dp))
+                .redLineGlassCard()
                 .padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -200,8 +200,7 @@ fun WatchSettingsTab(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(c.surfaceCard, RoundedCornerShape(14.dp))
-                    .border(1.dp, c.borderHairline, RoundedCornerShape(14.dp))
+                    .redLineGlassCard()
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -267,8 +266,7 @@ fun WatchSettingsTab(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(c.surfaceCard, RoundedCornerShape(14.dp))
-                    .border(1.dp, c.borderHairline, RoundedCornerShape(14.dp))
+                    .redLineGlassCard()
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -297,8 +295,7 @@ fun WatchSettingsTab(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(c.surfaceCard, RoundedCornerShape(14.dp))
-                    .border(1.dp, c.borderHairline, RoundedCornerShape(14.dp))
+                    .redLineGlassCard()
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {

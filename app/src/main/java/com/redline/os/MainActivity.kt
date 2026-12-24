@@ -244,6 +244,8 @@ class MainActivity : ComponentActivity() {
                             onDismissRouteWeather = viewModel::dismissRouteWeatherAlert,
                             onDismissHydration = viewModel::dismissHydrationReminder,
                             onCalibrateLeanZero = viewModel::calibrateLeanZero,
+                            onResetPeakLean = viewModel::resetPeakLean,
+                            onLoadRidePoints = viewModel::getTrackPointsForRide,
                             onSelectMapStyle = viewModel::setMapStyle,
                             onSelectRiderMarker = viewModel::setRiderMarker,
                             onToggleOrientation = viewModel::toggleOrientation,

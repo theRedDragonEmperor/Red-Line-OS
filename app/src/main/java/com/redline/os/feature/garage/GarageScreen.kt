@@ -44,8 +44,12 @@ import com.redline.os.core.database.ParkingPinEntity
 import com.redline.os.core.database.RideEntity
 import com.redline.os.core.database.RiderBadgeEntity
 import com.redline.os.core.database.ServiceItemEntity
+import com.redline.os.core.database.TrackPointEntity
 import com.redline.os.core.model.LiveRideStats
 import com.redline.os.core.ui.theme.LocalRedLineColors
+import com.redline.os.core.ui.theme.redLineGlassCard
+import com.redline.os.core.ui.theme.redLineOverlayBackdrop
+import androidx.compose.runtime.LaunchedEffect
 import java.util.Locale
 
 /**
@@ -84,6 +88,7 @@ fun GarageScreen(
     onShareRideCard: (RideEntity) -> Unit,
     onSaveIceCard: (IceCardEntity) -> Unit,
     onCalibrateLeanZero: () -> Unit,
+    onLoadRidePoints: suspend (Long) -> List<TrackPointEntity> = { emptyList() },
     onClose: () -> Unit
 ) {
     val c = LocalRedLineColors.current
@@ -98,14 +103,22 @@ fun GarageScreen(
     var showIceEditor by remember { mutableStateOf(false) }
     var fuelLitersText by remember { mutableStateOf("") }
     var fuelCostText by remember { mutableStateOf("") }
+    var expandedRideId by remember { mutableStateOf<Long?>(null) }
+    var expandedPoints by remember { mutableStateOf<List<TrackPointEntity>>(emptyList()) }
+
+    LaunchedEffect(expandedRideId) {
+        val id = expandedRideId
+        expandedPoints = if (id != null) onLoadRidePoints(id) else emptyList()
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize().padding(bottom = 86.dp),
-        color = c.bgCockpit.copy(alpha = 0.98f)
+        color = Color.Transparent
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .redLineOverlayBackdrop()
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -436,49 +449,62 @@ fun GarageScreen(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .background(c.surfaceCard, RoundedCornerShape(12.dp))
-                            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+                            .redLineGlassCard()
                             .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("RECORDED RIDES & GPX EXPORT", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                        Text("RECORDED RIDES & DEBRIEF (TAP FOR GRAPH)", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black)
                         if (rides.isEmpty()) {
-                            Text("Tap 'Record Ride' to log 10s batched GPS tracks.", color = c.textSecondary, fontSize = 11.sp)
+                            Text("Tap 'Record Ride' to log adaptive GPS tracks.", color = c.textSecondary, fontSize = 11.sp)
                         } else {
                             rides.take(3).forEach { r ->
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        String.format(Locale.US, "%s • %.1f km%s", r.title, r.distanceMeters / 1000.0, if (r.endedAt == null) " (LIVE)" else ""),
-                                        color = if (r.endedAt == null) c.warning else c.textPrimary,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                val isExpanded = expandedRideId == r.id
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable { expandedRideId = if (isExpanded) null else r.id }
+                                            .padding(vertical = 2.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Text(
-                                            "Share Card",
-                                            color = c.success,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Black,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(c.success.copy(alpha = 0.14f))
-                                                .clickable { onShareRideCard(r) }
-                                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                                            String.format(Locale.US, "%s • %.1f km%s", r.title, r.distanceMeters / 1000.0, if (r.endedAt == null) " (LIVE)" else ""),
+                                            color = if (r.endedAt == null) c.warning else if (isExpanded) c.accent else c.textPrimary,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
                                         )
-                                        Text(
-                                            "Share .GPX",
-                                            color = c.accent,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Black,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(c.accent.copy(alpha = 0.14f))
-                                                .clickable { onExportRideGpx(r) }
-                                                .padding(horizontal = 7.dp, vertical = 3.dp)
-                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                "Share Card",
+                                                color = c.success,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Black,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(c.success.copy(alpha = 0.14f))
+                                                    .clickable { onShareRideCard(r) }
+                                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                                            )
+                                            Text(
+                                                "Share .GPX",
+                                                color = c.accent,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Black,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(c.accent.copy(alpha = 0.14f))
+                                                    .clickable { onExportRideGpx(r) }
+                                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                    if (isExpanded) {
+                                        RideRouteDebriefCard(points = expandedPoints)
                                     }
                                 }
                             }

@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.sp
 import com.redline.os.core.model.MediaUiState
 import com.redline.os.core.model.UserPrefs
 import com.redline.os.core.ui.theme.LocalRedLineColors
+import com.redline.os.core.ui.theme.redLineGlassCard
+import com.redline.os.core.ui.theme.redLineOverlayBackdrop
 
 /**
  * Full Library dock screen:
@@ -63,11 +65,12 @@ fun LibraryScreen(
 
     Surface(
         modifier = Modifier.fillMaxSize().padding(bottom = 86.dp),
-        color = c.bgCockpit.copy(alpha = 0.98f)
+        color = Color.Transparent
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .redLineOverlayBackdrop()
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -115,8 +118,7 @@ fun LibraryScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(c.surfaceCard, RoundedCornerShape(14.dp))
-                        .border(1.dp, if (media.isPlaying) c.success.copy(alpha = 0.6f) else c.borderHairline, RoundedCornerShape(14.dp))
+                        .redLineGlassCard()
                         .clickable(onClick = onOpenActiveApp)
                         .padding(14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,

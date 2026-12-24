@@ -132,4 +132,6 @@ dependencies {
     implementation(libs.play.services.location)
     implementation(libs.coil.compose)
     implementation(libs.androidx.palette)
+
+    testImplementation("junit:junit:4.13.2")
 }

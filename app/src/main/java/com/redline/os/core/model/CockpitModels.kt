@@ -93,7 +93,9 @@ data class CompletedRideBanner(
     val rideId: Long? = null,
     val routeLabel: String = "",
     val bikeLabel: String? = null,
-    val completedAtMs: Long = System.currentTimeMillis()
+    val completedAtMs: Long = System.currentTimeMillis(),
+    val speedSamples: List<Float> = emptyList(),
+    val leanSamples: List<Float> = emptyList()
 )
 
 data class CockpitTelemetryState(
@@ -105,6 +107,8 @@ data class CockpitTelemetryState(
     val nextFuelKm: Double = 0.0,
     val nextHotelKm: Double = 0.0,
     val leanDeg: Float = 0f,
+    val peakLeanLeftDeg: Float = 0f,
+    val peakLeanRightDeg: Float = 0f,
     val gpsLocked: Boolean = false,
     val hasCellular: Boolean = true,
     val btHelmetConnected: Boolean = false,
