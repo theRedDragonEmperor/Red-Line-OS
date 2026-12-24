@@ -383,10 +383,11 @@ fun CockpitScreen(
     val activeBike = bikes.firstOrNull { it.id == prefs.activeBikeId } ?: bikes.firstOrNull()
     var torchOn by remember { mutableStateOf(false) }
 
+    val ui = LocalRedLineUiTokens.current
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(c.bgCockpit)
+            .background(ui.ambientBackdropBrush(c))
             .then(if (isOverspeed) Modifier.border(3.dp, c.danger) else Modifier)
     ) {
         // Smooth two-way 450ms Crossfade + Scale transition between Full 60/40 Cockpit and OLED Minimal HUD
@@ -1491,13 +1492,23 @@ private fun MediaDeckPanel(
         label = "seekSmooth"
     )
     val ui = LocalRedLineUiTokens.current
-    val deckBackdrop = remember(showArt, smoothGlow, c.bgPanel, c.bgCockpit, ui.style) {
+    val deckBackdrop = remember(showArt, smoothGlow, c.bgPanel, c.bgCockpit, c.surfaceCard, ui.style) {
         when (ui.style) {
             AppUiStyle.LIQUID_GLASS -> Brush.verticalGradient(
                 colors = if (showArt) {
-                    listOf(smoothGlow.copy(alpha = 0.28f), c.bgPanel, c.bgCockpit)
+                    listOf(
+                        Color.White.copy(alpha = 0.24f),
+                        smoothGlow.copy(alpha = 0.30f),
+                        c.bgPanel,
+                        c.surfaceCard.copy(alpha = 0.22f)
+                    )
                 } else {
-                    listOf(c.secondaryGlow.copy(alpha = 0.14f), c.bgPanel, c.bgCockpit)
+                    listOf(
+                        Color.White.copy(alpha = 0.22f),
+                        c.secondaryGlow.copy(alpha = 0.16f),
+                        c.bgPanel,
+                        Color.White.copy(alpha = 0.05f)
+                    )
                 }
             )
             AppUiStyle.RETRO_CYBER -> Brush.verticalGradient(
@@ -2532,11 +2543,31 @@ private fun OsTaskbar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(c.bgPanel)
-            .border(ui.borderWidth, ui.cardBorderBrush(c), RoundedCornerShape(0.dp))
+            .then(
+                if (ui.isGlass) {
+                    Modifier
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                        .clip(RoundedCornerShape(ui.cardCorner))
+                        .background(ui.glassCardBrush(c))
+                        .border(ui.borderWidth, ui.cardBorderBrush(c), RoundedCornerShape(ui.cardCorner))
+                } else {
+                    Modifier
+                        .background(c.bgPanel)
+                        .border(ui.borderWidth, ui.cardBorderBrush(c), RoundedCornerShape(0.dp))
+                }
+            )
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
+        if (ui.isGlass) {
+            // Crisp Apple Liquid Glass top specular reflection strip
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(ui.glassTopRimBrush())
+            )
+        }
         // Layer 1: Telemetry & Status Pill Chips (+ optional OBD-II chip) + Live Clock & Date
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -3174,8 +3205,8 @@ private fun TelemetryChip(label: String, value: String, valueColor: Color) {
     val ui = LocalRedLineUiTokens.current
     Row(
         modifier = Modifier
-            .background(c.surfaceElevated, RoundedCornerShape(ui.controlCorner * 0.75f))
-            .border(ui.borderWidth, c.borderHairline, RoundedCornerShape(ui.controlCorner * 0.75f))
+            .background(ui.glassControlBrush(c), RoundedCornerShape(ui.controlCorner * 0.75f))
+            .border(ui.borderWidth, if (ui.isGlass) Color.White.copy(alpha = 0.36f) else c.borderHairline, RoundedCornerShape(ui.controlCorner * 0.75f))
             .padding(horizontal = 7.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically

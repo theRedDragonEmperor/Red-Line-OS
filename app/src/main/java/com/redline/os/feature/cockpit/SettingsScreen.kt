@@ -168,14 +168,25 @@ fun SettingsOverlay(
 
     Surface(
         modifier = Modifier.fillMaxSize().padding(bottom = 86.dp),
-        color = c.bgCockpit.copy(alpha = 0.98f)
+        color = if (ui.isGlass) Color.Transparent else c.bgCockpit.copy(alpha = ui.overlayAlpha)
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (ui.isGlass) {
+                        Modifier
+                            .background(c.bgCockpit.copy(alpha = 0.52f))
+                            .background(ui.ambientBackdropBrush(c))
+                    } else Modifier
+                )
+        ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // 1. STICKY HEADER: Title + Live Search Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(c.bgPanel)
+                    .background(if (ui.isGlass) ui.glassCardBrush(c) else Brush.verticalGradient(listOf(c.bgPanel, c.bgPanel)))
                     .border(ui.borderWidth, ui.cardBorderBrush(c), RoundedCornerShape(0.dp))
                     .padding(horizontal = 18.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -907,6 +918,7 @@ fun SettingsOverlay(
                 }
             }
         }
+        }
     }
 }
 
@@ -929,11 +941,20 @@ private fun SettingsBadgedCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(c.surfaceCard, RoundedCornerShape(ui.cardCorner))
+            .clip(RoundedCornerShape(ui.cardCorner))
+            .background(ui.glassCardBrush(c))
             .border(ui.borderWidth, ui.cardBorderBrush(c), RoundedCornerShape(ui.cardCorner))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (ui.isGlass) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(ui.glassTopRimBrush())
+            )
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -966,10 +987,14 @@ private fun SettingToggleTile(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(ui.controlCorner))
-            .background(c.surfaceElevated)
+            .background(ui.glassControlBrush(c, highlighted = checked))
             .border(
                 width = ui.borderWidth,
-                color = if (checked) c.accent.copy(alpha = 0.5f) else c.borderHairline,
+                color = when {
+                    checked -> c.accent.copy(alpha = 0.7f)
+                    ui.isGlass -> Color.White.copy(alpha = 0.34f)
+                    else -> c.borderHairline
+                },
                 shape = RoundedCornerShape(ui.controlCorner)
             )
             .clickable(onClick = onToggle)

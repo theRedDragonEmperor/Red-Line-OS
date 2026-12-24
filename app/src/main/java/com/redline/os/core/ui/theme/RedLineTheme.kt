@@ -40,7 +40,7 @@ data class RedLineColors(
 )
 
 /**
- * Dynamic shape & surface tokens driven by the rider's selected AppUiStyle.
+ * Dynamic shape, translucency & specular glass tokens driven by the rider's selected AppUiStyle.
  */
 data class RedLineUiTokens(
     val style: AppUiStyle,
@@ -49,37 +49,113 @@ data class RedLineUiTokens(
     val overlayCorner: Dp,
     val borderWidth: Dp,
     val glassSheen: Boolean,
-    val cyberGrid: Boolean
+    val cyberGrid: Boolean,
+    val overlayAlpha: Float
 ) {
+    val isGlass: Boolean get() = style == AppUiStyle.LIQUID_GLASS
+
+    /** Luminous directional rim stroke — Apple Liquid Glass white specular top-left fading into cool cyan/accent. */
     fun cardBorderBrush(colors: RedLineColors): Brush = when (style) {
         AppUiStyle.LIQUID_GLASS -> Brush.linearGradient(
             listOf(
-                Color.White.copy(alpha = 0.24f),
-                colors.borderHairline,
-                colors.accent.copy(alpha = 0.20f)
+                Color.White.copy(alpha = 0.62f),
+                colors.borderHairline.copy(alpha = 0.28f),
+                colors.secondaryGlow.copy(alpha = 0.34f),
+                Color.White.copy(alpha = 0.20f)
             )
         )
         AppUiStyle.RETRO_CYBER -> Brush.linearGradient(
             listOf(
-                Color(0xFF00F0FF).copy(alpha = 0.55f),
-                Color(0xFFFF2BD6).copy(alpha = 0.42f)
+                Color(0xFF00F0FF).copy(alpha = 0.58f),
+                Color(0xFFFF2BD6).copy(alpha = 0.45f)
             )
         )
         AppUiStyle.TACTICAL_CARBON -> Brush.linearGradient(
             listOf(colors.borderHairline, colors.borderHairline)
         )
     }
+
+    /** Translucent frosted vertical specular fill for cards/panels (glossy highlight along top edge). */
+    fun glassCardBrush(colors: RedLineColors): Brush = when (style) {
+        AppUiStyle.LIQUID_GLASS -> Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.22f),
+                colors.surfaceCard,
+                colors.surfaceCard.copy(alpha = (colors.surfaceCard.alpha * 0.72f).coerceAtLeast(0.18f))
+            )
+        )
+        AppUiStyle.RETRO_CYBER -> Brush.verticalGradient(
+            colors = listOf(colors.surfaceCard.copy(alpha = 0.96f), colors.bgPanel.copy(alpha = 0.96f))
+        )
+        AppUiStyle.TACTICAL_CARBON -> Brush.verticalGradient(
+            colors = listOf(colors.surfaceCard, colors.surfaceCard)
+        )
+    }
+
+    /** Translucent glossy fill for interactive glass pills, buttons & toggles. */
+    fun glassControlBrush(colors: RedLineColors, highlighted: Boolean = false): Brush = when (style) {
+        AppUiStyle.LIQUID_GLASS -> if (highlighted) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    colors.accent.copy(alpha = 0.38f),
+                    colors.accent.copy(alpha = 0.18f)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.20f),
+                    colors.surfaceElevated,
+                    Color.White.copy(alpha = 0.06f)
+                )
+            )
+        }
+        else -> {
+            val base = if (highlighted) colors.accent.copy(alpha = 0.18f) else colors.surfaceElevated
+            Brush.verticalGradient(listOf(base, base))
+        }
+    }
+
+    /** Luminous top-edge inner reflection bar for Apple Liquid Glass sheets & taskbar. */
+    fun glassTopRimBrush(): Brush = Brush.horizontalGradient(
+        colors = listOf(
+            Color.Transparent,
+            Color.White.copy(alpha = 0.65f),
+            Color.White.copy(alpha = 0.25f),
+            Color.White.copy(alpha = 0.50f),
+            Color.Transparent
+        )
+    )
+
+    /** Rich layered atmospheric backdrop behind glass sheets so translucency visibly glows with depth. */
+    fun ambientBackdropBrush(colors: RedLineColors): Brush = when (style) {
+        AppUiStyle.LIQUID_GLASS -> Brush.linearGradient(
+            colors = listOf(
+                colors.secondaryGlow.copy(alpha = 0.28f),
+                colors.bgCockpit,
+                Color(0xFF4C1D95).copy(alpha = 0.22f),
+                colors.accent.copy(alpha = 0.18f)
+            )
+        )
+        AppUiStyle.RETRO_CYBER -> Brush.verticalGradient(
+            colors = listOf(colors.bgCockpit, Color(0xFF140833))
+        )
+        AppUiStyle.TACTICAL_CARBON -> Brush.verticalGradient(
+            colors = listOf(colors.bgCockpit, colors.bgCockpit)
+        )
+    }
 }
 
+// True Apple Liquid Glass Dark: translucent crystal surfaces + bright white specular rims
 private val LiquidGlassDark = RedLineColors(
-    bgVoid = Color(0xFF030509),
-    bgCockpit = Color(0xFF080C15),
-    bgPanel = Color(0xDD0F1624),
-    surfaceCard = Color(0xD9162033),
-    surfaceElevated = Color(0xD4223048),
-    borderHairline = Color(0x33DCE8FF),
+    bgVoid = Color(0xFF040710),
+    bgCockpit = Color(0xFF070C18),
+    bgPanel = Color(0x5413203A),          // ~33% translucent frosted glass
+    surfaceCard = Color(0x471B2C4D),      // ~28% crystal glass card
+    surfaceElevated = Color(0x5C334B72),  // ~36% raised glass pill
+    borderHairline = Color(0x70FFFFFF),   // bright crisp white glass edge
     textPrimary = Color(0xFFF8FAFC),
-    textSecondary = Color(0xFFA8B6CC),
+    textSecondary = Color(0xFFCBD5E1),
     accent = Color(0xFFFF2A2A),
     secondaryGlow = Color(0xFF38BDF8),
     success = Color(0xFF34D399),
@@ -87,15 +163,16 @@ private val LiquidGlassDark = RedLineColors(
     danger = Color(0xFFFB7185)
 )
 
+// True Apple Liquid Glass Daylight: airy crystal white frost over soft sky gradient
 private val LiquidGlassDaylight = RedLineColors(
     bgVoid = Color(0xFF000000),
-    bgCockpit = Color(0xFFEAF0F8),
-    bgPanel = Color(0xE6F4F8FD),
-    surfaceCard = Color(0xEBFFFFFF),
-    surfaceElevated = Color(0xE0E2EBF6),
-    borderHairline = Color(0x4064748B),
+    bgCockpit = Color(0xFFDCE8F7),
+    bgPanel = Color(0x73FFFFFF),          // ~45% translucent white glass
+    surfaceCard = Color(0x66FFFFFF),      // ~40% frosted white glass
+    surfaceElevated = Color(0x8FFFFFFF),  // ~56% raised glossy pill
+    borderHairline = Color(0xCCFFFFFF),   // glossy white specular border
     textPrimary = Color(0xFF0F172A),
-    textSecondary = Color(0xFF475569),
+    textSecondary = Color(0xFF334155),
     accent = Color(0xFFDC2626),
     secondaryGlow = Color(0xFF0EA5E9),
     success = Color(0xFF059669),
@@ -172,12 +249,13 @@ val LocalRedLineColors = staticCompositionLocalOf { LiquidGlassDark }
 val LocalRedLineUiTokens = staticCompositionLocalOf {
     RedLineUiTokens(
         style = AppUiStyle.LIQUID_GLASS,
-        cardCorner = 18.dp,
-        controlCorner = 14.dp,
-        overlayCorner = 22.dp,
-        borderWidth = 1.dp,
+        cardCorner = 20.dp,
+        controlCorner = 16.dp,
+        overlayCorner = 24.dp,
+        borderWidth = 1.25.dp,
         glassSheen = true,
-        cyberGrid = false
+        cyberGrid = false,
+        overlayAlpha = 0.72f
     )
 }
 
@@ -192,12 +270,13 @@ private val RedLineTypography = Typography(
 private fun tokensFor(style: AppUiStyle): RedLineUiTokens = when (style) {
     AppUiStyle.LIQUID_GLASS -> RedLineUiTokens(
         style = style,
-        cardCorner = 18.dp,
-        controlCorner = 13.dp,
-        overlayCorner = 22.dp,
-        borderWidth = 1.dp,
+        cardCorner = 20.dp,
+        controlCorner = 16.dp,
+        overlayCorner = 24.dp,
+        borderWidth = 1.25.dp,
         glassSheen = true,
-        cyberGrid = false
+        cyberGrid = false,
+        overlayAlpha = 0.72f
     )
     AppUiStyle.TACTICAL_CARBON -> RedLineUiTokens(
         style = style,
@@ -206,7 +285,8 @@ private fun tokensFor(style: AppUiStyle): RedLineUiTokens = when (style) {
         overlayCorner = 16.dp,
         borderWidth = 1.dp,
         glassSheen = false,
-        cyberGrid = false
+        cyberGrid = false,
+        overlayAlpha = 0.98f
     )
     AppUiStyle.RETRO_CYBER -> RedLineUiTokens(
         style = style,
@@ -215,7 +295,8 @@ private fun tokensFor(style: AppUiStyle): RedLineUiTokens = when (style) {
         overlayCorner = 12.dp,
         borderWidth = 1.25.dp,
         glassSheen = false,
-        cyberGrid = true
+        cyberGrid = true,
+        overlayAlpha = 0.96f
     )
 }
 
