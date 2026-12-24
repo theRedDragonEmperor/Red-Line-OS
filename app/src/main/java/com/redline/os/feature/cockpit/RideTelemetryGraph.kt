@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.redline.os.core.ui.theme.LocalRedLineBrushes
 import com.redline.os.core.ui.theme.LocalRedLineColors
 import com.redline.os.core.ui.theme.LocalRedLineUiTokens
 import java.util.Locale
@@ -58,6 +59,7 @@ fun RideTelemetryGraph(
 ) {
     val c = LocalRedLineColors.current
     val ui = LocalRedLineUiTokens.current
+    val brushes = LocalRedLineBrushes.current
 
     val stats = remember(speedSamples, leanSamples) {
         var rawMax = 0f
@@ -96,12 +98,8 @@ fun RideTelemetryGraph(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(ui.controlCorner))
-            .background(ui.glassControlBrush(c))
-            .border(
-                ui.borderWidth,
-                if (ui.isGlass) Color.White.copy(alpha = 0.28f) else c.borderHairline,
-                RoundedCornerShape(ui.controlCorner),
-            )
+            .background(brushes.controlFill)
+            .border(ui.borderWidth, brushes.controlRim, RoundedCornerShape(ui.controlCorner))
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {

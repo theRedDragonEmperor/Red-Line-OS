@@ -90,6 +90,7 @@ class CockpitViewModel @Inject constructor(
     private val prefsRepo: UserPreferencesRepository,
     private val repo: RedLineRepository,
     val mediaBridge: MediaBridgeController,
+    val localPlayer: com.redline.os.feature.media.LocalLibraryPlayer,
     private val callBridge: CallBridgeController,
     private val notifTicker: NotificationTickerController,
     private val lyricsRepo: LyricsRepository,
@@ -184,6 +185,10 @@ class CockpitViewModel @Inject constructor(
 
     private val _showOledHud = MutableStateFlow(false)
     val showOledHud: StateFlow<Boolean> = _showOledHud.asStateFlow()
+
+    private val _sosDispatchStatus = MutableStateFlow<String?>(null)
+    val sosDispatchStatus: StateFlow<String?> = _sosDispatchStatus.asStateFlow()
+    private var sosDispatchedForCurrentCrash = false
 
     private val _isThermalAuto = MutableStateFlow(false)
     val isThermalAuto: StateFlow<Boolean> = _isThermalAuto.asStateFlow()
@@ -437,20 +442,50 @@ class CockpitViewModel @Inject constructor(
     fun playSosBeep() = ttsEngine.playSosBeep()
 
     fun triggerCrashSos(impactG: Float) {
+        _sosDispatchStatus.value = null
+        sosDispatchedForCurrentCrash = false
         _activeSosImpactG.value = impactG
-        watchBridge.sendSosState(active = true, secondsLeft = 15)
-        showAlert("IMPACT DETECTED", "${String.format(Locale.US, "%.1f", impactG)}G spike — SOS active", AlertSeverity.DANGER)
+        watchBridge.sendSosState(active = true, secondsLeft = 18)
+        showAlert("IMPACT DETECTED", "${String.format(Locale.US, "%.1f", impactG)}G spike — SOS in 18s", AlertSeverity.DANGER)
     }
 
     fun cancelCrashSos() {
         _activeSosImpactG.value = null
+        _sosDispatchStatus.value = null
+        sosDispatchedForCurrentCrash = false
         watchBridge.sendSosState(active = false, secondsLeft = 0)
         showAlert("SOS CANCELLED", "Marked safe — back to cockpit", AlertSeverity.SUCCESS)
     }
 
     fun onSosDispatched() {
+        if (sosDispatchedForCurrentCrash) return
+        sosDispatchedForCurrentCrash = true
         watchBridge.sendSosState(active = false, secondsLeft = 0)
-        showAlert("SOS DISPATCHED", "Emergency alert & GPS pin triggered", AlertSeverity.SUCCESS)
+        val t = _telemetry.value
+        val activeBike = bikes.value.firstOrNull { it.id == prefs.value.activeBikeId } ?: bikes.value.firstOrNull()
+        val res = com.redline.os.feature.safety.SosEmergencyDispatcher.dispatchSos(
+            context = appContext,
+            card = iceCard.value,
+            bikePlate = activeBike?.plate ?: "--",
+            impactG = _activeSosImpactG.value ?: 4.0f,
+            lat = t.latitude,
+            lng = t.longitude,
+            gpsLocked = t.gpsLocked,
+        )
+        _sosDispatchStatus.value = res.summary
+        showAlert(
+            "SOS DISPATCHED",
+            res.summary,
+            if (res.sentDirectCount > 0 || res.openedComposer) AlertSeverity.SUCCESS else AlertSeverity.DANGER,
+        )
+    }
+
+    fun deleteRide(ride: RideEntity) = viewModelScope.launch {
+        if (_activeRideId.value == ride.id) {
+            _activeRideId.value = null
+        }
+        repo.deleteRide(ride)
+        showAlert("RIDE DELETED", "Removed ${ride.title} & GPS track", AlertSeverity.INFO)
     }
 
     fun openOledHud() {
@@ -512,6 +547,7 @@ class CockpitViewModel @Inject constructor(
     fun shareCompletedRideCard(context: Context) {
         val b = _completedRideBanner.value ?: return
         val fakeRide = RideEntity(
+            id = b.rideId ?: 0L,
             title = b.routeLabel.ifBlank { b.title },
             startedAt = b.completedAtMs - (b.elapsedSec * 1000L),
             endedAt = b.completedAtMs,
@@ -696,7 +732,6 @@ class CockpitViewModel @Inject constructor(
             val points = repo.getTrackPoints(ride.id)
             val activeBike = bikes.value.firstOrNull { it.id == prefs.value.activeBikeId } ?: bikes.value.firstOrNull()
             val bikeLabel = activeBike?.let { "${it.name} • ${it.plate}" } ?: "RedLine OS"
-            val maxLean = points.maxOfOrNull { kotlin.math.abs(it.leanDeg) } ?: 0f
             val ok = RideSummaryCardExporter.shareRideCard(
                 context = context,
                 summary = com.redline.os.feature.garage.RideShareSummary(
@@ -704,7 +739,7 @@ class CockpitViewModel @Inject constructor(
                     bikeName = bikeLabel,
                     distanceKm = ride.distanceMeters / 1000.0,
                     maxSpeedKmh = ride.maxSpeedKmh,
-                    maxLeanDeg = maxLean,
+                    routePoints = points.map { it.lat to it.lng },
                     accentHex = prefs.value.brandAccent.hex
                 )
             )
@@ -1709,6 +1744,7 @@ class CockpitViewModel @Inject constructor(
     override fun onCleared() {
         imuIdleStopJob?.cancel()
         imuEngine.stop()
+        localPlayer.release()
         ttsEngine.release()
         super.onCleared()
     }

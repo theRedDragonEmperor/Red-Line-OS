@@ -35,15 +35,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.redline.os.core.ui.theme.LocalRedLineBrushes
 import com.redline.os.core.ui.theme.LocalRedLineColors
 import com.redline.os.core.ui.theme.LocalRedLineUiTokens
 
 /**
  * Reusable cockpit HUD chrome widgets extracted from CockpitScreen.kt:
- * - [TelemetryChip] for live numeric telemetry badges
+ * - [TelemetryChip] for live numeric telemetry badges (cached theme brushes + tnum)
  * - [DockTab] for floating bottom taskbar navigation tabs
  * - [MiniPillButton] / [MiniIconButton] for compact tactile controls
  * - [TacticalSlider] for media seek & volume scrubbing
@@ -52,20 +54,24 @@ import com.redline.os.core.ui.theme.LocalRedLineUiTokens
 internal fun TelemetryChip(label: String, value: String, valueColor: Color) {
     val c = LocalRedLineColors.current
     val ui = LocalRedLineUiTokens.current
+    val brushes = LocalRedLineBrushes.current
+    val shape = remember(ui.controlCorner) { RoundedCornerShape(ui.controlCorner * 0.75f) }
     Row(
         modifier = Modifier
-            .background(ui.glassControlBrush(c), RoundedCornerShape(ui.controlCorner * 0.75f))
-            .border(
-                ui.borderWidth,
-                if (ui.isGlass) Color.White.copy(alpha = 0.36f) else c.borderHairline,
-                RoundedCornerShape(ui.controlCorner * 0.75f)
-            )
+            .background(brushes.controlFill, shape)
+            .border(ui.borderWidth, brushes.controlRim, shape)
             .padding(horizontal = 7.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = c.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-        Text(value, color = valueColor, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+        Text(
+            value,
+            color = valueColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+        )
     }
 }
 
@@ -73,27 +79,29 @@ internal fun TelemetryChip(label: String, value: String, valueColor: Color) {
 internal fun DockTab(label: String, icon: ImageVector, active: Boolean, onClick: () -> Unit) {
     val c = LocalRedLineColors.current
     val ui = LocalRedLineUiTokens.current
+    val brushes = LocalRedLineBrushes.current
+    val shape = remember(ui.controlCorner) { RoundedCornerShape(ui.controlCorner) }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scaleState = animateFloatAsState(
         targetValue = if (pressed) 0.93f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
-        label = "dockPress"
+        label = "dockPress",
     )
     val bgColor by animateColorAsState(
         targetValue = if (active) c.accent else c.surfaceElevated,
         animationSpec = tween(200, easing = FastOutSlowInEasing),
-        label = "dockBg"
+        label = "dockBg",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (active) c.accent else c.borderHairline,
+        targetValue = if (active) c.accent else brushes.controlRim,
         animationSpec = tween(200, easing = FastOutSlowInEasing),
-        label = "dockBorder"
+        label = "dockBorder",
     )
     val fgColor by animateColorAsState(
         targetValue = if (active) Color.White else c.textPrimary,
         animationSpec = tween(180),
-        label = "dockFg"
+        label = "dockFg",
     )
     Row(
         modifier = Modifier
@@ -103,13 +111,13 @@ internal fun DockTab(label: String, icon: ImageVector, active: Boolean, onClick:
                 scaleX = s
                 scaleY = s
             }
-            .clip(RoundedCornerShape(ui.controlCorner))
+            .clip(shape)
             .background(bgColor)
-            .border(ui.borderWidth, borderColor, RoundedCornerShape(ui.controlCorner))
+            .border(ui.borderWidth, borderColor, shape)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Icon(icon, contentDescription = label, tint = fgColor, modifier = Modifier.size(14.dp))
         Text(label, color = fgColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -119,11 +127,12 @@ internal fun DockTab(label: String, icon: ImageVector, active: Boolean, onClick:
 @Composable
 internal fun MiniPillButton(label: String, onClick: () -> Unit) {
     val c = LocalRedLineColors.current
+    val ui = LocalRedLineUiTokens.current
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(ui.controlCorner * 0.6f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
         Text(label, color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
@@ -132,12 +141,15 @@ internal fun MiniPillButton(label: String, onClick: () -> Unit) {
 @Composable
 internal fun MiniIconButton(icon: ImageVector, onClick: () -> Unit) {
     val c = LocalRedLineColors.current
+    val ui = LocalRedLineUiTokens.current
+    val brushes = LocalRedLineBrushes.current
+    val shape = remember(ui.controlCorner) { RoundedCornerShape(ui.controlCorner * 0.7f) }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scaleState = animateFloatAsState(
         targetValue = if (pressed) 0.9f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
-        label = "miniPress"
+        label = "miniPress",
     )
     Box(
         modifier = Modifier
@@ -147,11 +159,11 @@ internal fun MiniIconButton(icon: ImageVector, onClick: () -> Unit) {
                 scaleX = s
                 scaleY = s
             }
-            .clip(RoundedCornerShape(10.dp))
-            .background(c.surfaceElevated)
-            .border(1.dp, c.borderHairline, RoundedCornerShape(10.dp))
+            .clip(shape)
+            .background(brushes.controlFill)
+            .border(ui.borderWidth, brushes.controlRim, shape)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(15.dp))
     }
@@ -165,7 +177,7 @@ internal fun TacticalSlider(
     trackColor: Color,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
-    onValueChangeFinished: (() -> Unit)? = null
+    onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val clamped = value.coerceIn(0f, 1f)
     Slider(
@@ -176,14 +188,14 @@ internal fun TacticalSlider(
         colors = SliderDefaults.colors(
             thumbColor = accentColor,
             activeTrackColor = accentColor,
-            inactiveTrackColor = trackColor
+            inactiveTrackColor = trackColor,
         ),
         thumb = {
             Box(
                 modifier = Modifier
                     .size(12.dp)
                     .background(Color.White, CircleShape)
-                    .border(2.5.dp, accentColor, CircleShape)
+                    .border(2.5.dp, accentColor, CircleShape),
             )
         },
         track = {
@@ -192,7 +204,7 @@ internal fun TacticalSlider(
                     .fillMaxWidth()
                     .height(4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(trackColor)
+                    .background(trackColor),
             ) {
                 Box(
                     modifier = Modifier
@@ -203,9 +215,9 @@ internal fun TacticalSlider(
                             scaleX = clamped
                         }
                         .clip(RoundedCornerShape(2.dp))
-                        .background(accentColor)
+                        .background(accentColor),
                 )
             }
-        }
+        },
     )
 }

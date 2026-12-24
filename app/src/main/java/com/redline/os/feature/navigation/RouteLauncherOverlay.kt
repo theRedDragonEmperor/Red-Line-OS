@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.redline.os.core.database.RouteHistoryEntity
 import com.redline.os.core.ui.theme.LocalRedLineColors
+import com.redline.os.core.ui.theme.redLineInsetCard
 import com.redline.os.core.ui.theme.redLineOverlayBackdrop
 
 /**
@@ -250,8 +251,7 @@ fun RouteLauncherOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
-                        .background(c.surfaceCard, RoundedCornerShape(12.dp))
-                        .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+                        .redLineInsetCard()
                         .padding(start = 12.dp, end = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -384,9 +384,7 @@ fun RouteLauncherOverlay(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(c.surfaceCard)
-                            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+                            .redLineInsetCard()
                     ) {
                         shownSuggestions.forEachIndexed { idx, s ->
                             Row(
@@ -429,9 +427,7 @@ fun RouteLauncherOverlay(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(c.surfaceCard)
-                            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+                            .redLineInsetCard()
                     ) {
                         Row(
                             modifier = Modifier

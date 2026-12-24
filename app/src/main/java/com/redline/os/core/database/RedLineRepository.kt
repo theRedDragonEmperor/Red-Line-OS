@@ -114,6 +114,19 @@ class RedLineRepository @Inject constructor(
         rideDao.getTrackPointsForRide(rideId)
     }
 
+    suspend fun deleteRide(ride: RideEntity) = withContext(Dispatchers.IO) {
+        synchronized(pendingPoints) {
+            pendingPoints.removeAll { it.rideId == ride.id }
+        }
+        ride.gpxFilePath?.let { path ->
+            runCatching {
+                val f = File(path)
+                if (f.exists()) f.delete()
+            }
+        }
+        rideDao.deleteRideById(ride.id)
+    }
+
     suspend fun logFuel(odometerKm: Double, liters: Float, totalCost: Float, prevOdoKm: Double) =
         withContext(Dispatchers.IO) {
             val delta = (odometerKm - prevOdoKm).takeIf { it > 0.5 }

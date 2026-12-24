@@ -173,6 +173,9 @@ interface RideDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTrackPoints(points: List<TrackPointEntity>)
+
+    @Query("DELETE FROM rides WHERE id = :id")
+    suspend fun deleteRideById(id: Long)
 }
 
 @Dao

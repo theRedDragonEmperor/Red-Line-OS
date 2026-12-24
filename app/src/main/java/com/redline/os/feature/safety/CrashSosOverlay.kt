@@ -39,30 +39,45 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import java.util.Locale
 
+private const val SOS_COUNTDOWN_SECONDS = 18
+
 /**
- * Smooth 60-120fps Radial 15s Crash SOS Takeover + Sonar Radar Wave + Medical ICE Card.
+ * Smooth 60-120fps Radial 18s Crash SOS Takeover + Sonar Radar Wave + Medical ICE Card.
+ * Automatically dispatches pinpoint GPS SMS to all configured emergency contacts when countdown ends.
  */
 @Composable
 fun CrashSosOverlay(
     impactG: Float,
     gpsLabel: String,
+    riderName: String = "Rider",
     bloodGroup: String = "O+",
     allergies: String = "None",
+    emergencyContactName: String = "Emergency",
     emergencyPhone: String = "112",
-    bikePlate: String = "MH-12-RL-2026",
+    bikePlate: String = "--",
+    dispatchStatus: String? = null,
     onSosBeep: () -> Unit = {},
     onCancel: () -> Unit,
-    onDispatched: () -> Unit
+    onDispatched: () -> Unit,
 ) {
     val context = LocalContext.current
-    var secsLeft by remember { mutableIntStateOf(15) }
+    var secsLeft by remember { mutableIntStateOf(SOS_COUNTDOWN_SECONDS) }
     var sent by remember { mutableStateOf(false) }
+
+    val primaryDialNumber = remember(emergencyPhone) {
+        SosEmergencyDispatcher.parseEmergencyContacts(emergencyPhone).firstOrNull() ?: "112"
+    }
+    val contactCount = remember(emergencyPhone) {
+        SosEmergencyDispatcher.parseEmergencyContacts(emergencyPhone)
+            .count { it != "112" && it.length >= 7 }
+    }
 
     LaunchedEffect(sent) {
         if (sent) return@LaunchedEffect
@@ -71,27 +86,28 @@ fun CrashSosOverlay(
             delay(1000L)
             secsLeft -= 1
         }
-        sent = true
-        onDispatched()
+        if (!sent) {
+            sent = true
+            onDispatched()
+        }
     }
 
     val ringColor by animateColorAsState(
         targetValue = if (sent) Color(0xFF22C55E) else Color(0xFFEF4444),
         animationSpec = tween(350),
-        label = "sosRingColor"
+        label = "sosRingColor",
     )
-    // Smooth continuous radial sweep instead of jerky 1s jumps
     val sweepAngleState = animateFloatAsState(
-        targetValue = if (sent) 360f else (secsLeft / 15f) * 360f,
+        targetValue = if (sent) 360f else (secsLeft / SOS_COUNTDOWN_SECONDS.toFloat()) * 360f,
         animationSpec = tween(durationMillis = if (sent) 350 else 950, easing = LinearEasing),
-        label = "sosSweep"
+        label = "sosSweep",
     )
     val sonar = rememberInfiniteTransition(label = "sosSonar")
     val sonarProgress = sonar.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(1150, easing = LinearEasing), RepeatMode.Restart),
-        label = "sonarWave"
+        label = "sonarWave",
     )
 
     Column(
@@ -99,29 +115,45 @@ fun CrashSosOverlay(
             .fillMaxSize()
             .background(Color(0xFF1A0507))
             .padding(22.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    if (sent) "SOS DISPATCHED • ${dispatchStatus ?: "GPS PIN SENT"}"
+                    else "IMPACT DETECTED (>${String.format(Locale.US, "%.1f", impactG)}G)",
+                    color = ringColor,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.sp,
+                )
+                Text(
+                    if (contactCount > 0) "Will auto-send pinpoint location to $contactCount emergency contact${if (contactCount > 1) "s" else ""}"
+                    else "No personal ICE number saved — will open SMS / call 112",
+                    color = Color(0xFFFECACA),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
             Text(
-                if (sent) "SOS DISPATCHED • GPS SENT" else "IMPACT DETECTED (>${String.format(Locale.US, "%.1f", impactG)}G)",
-                color = ringColor,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 1.sp
+                "GPS: $gpsLabel",
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                style = TextStyle(fontFeatureSettings = "tnum"),
             )
-            Text("GPS: $gpsLabel", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Smooth Radial 15s Countdown Arc + Expanding Sonar Ring (drawBehind skips extra node)
+            // Smooth Radial 18s Countdown Arc + Expanding Sonar Ring
             Box(
                 modifier = Modifier
                     .size(182.dp)
@@ -132,7 +164,7 @@ fun CrashSosOverlay(
                             drawCircle(
                                 color = ringColor.copy(alpha = (1f - sp) * 0.45f),
                                 radius = baseR + sp * 46.dp.toPx(),
-                                style = Stroke(width = 3.dp.toPx())
+                                style = Stroke(width = 3.dp.toPx()),
                             )
                         }
                         val strokeW = 14.dp.toPx()
@@ -141,30 +173,31 @@ fun CrashSosOverlay(
                             startAngle = -90f,
                             sweepAngle = 360f,
                             useCenter = false,
-                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                            style = Stroke(width = strokeW, cap = StrokeCap.Round),
                         )
                         drawArc(
                             color = ringColor,
                             startAngle = -90f,
                             sweepAngle = sweepAngleState.value,
                             useCenter = false,
-                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                            style = Stroke(width = strokeW, cap = StrokeCap.Round),
                         )
                     },
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         if (sent) "SENT" else "${secsLeft}s",
                         color = Color.White,
                         fontSize = 42.sp,
-                        fontWeight = FontWeight.Black
+                        fontWeight = FontWeight.Black,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
                     )
                     Text(
-                        if (sent) "SMS PIN OK" else "AUTO SOS",
+                        if (sent) "LOCATION SENT" else "AUTO SEND",
                         color = ringColor,
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
@@ -175,12 +208,18 @@ fun CrashSosOverlay(
                     .background(Color(0xFF0B0506), RoundedCornerShape(14.dp))
                     .border(1.dp, ringColor.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text("RESPONDER ICE INFO", color = Color(0xFFFCA5A5), fontSize = 10.sp, fontWeight = FontWeight.Black)
-                Text("Blood: $bloodGroup  •  Allergies: $allergies", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("Contact: $emergencyPhone", color = Color(0xFF4ADE80), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("Bike Plate: $bikePlate", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Rider: $riderName  •  Blood: $bloodGroup", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Allergies: $allergies", color = Color(0xFFE5E7EB), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "ICE ($emergencyContactName): $emergencyPhone",
+                    color = Color(0xFF4ADE80),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text("Bike Plate: $bikePlate", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -189,30 +228,32 @@ fun CrashSosOverlay(
                 onClick = onCancel,
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White),
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1.4f).height(56.dp)
+                modifier = Modifier.weight(1.4f).height(56.dp),
             ) {
                 Text("✓ I'M OK — CANCEL SOS", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 14.sp)
             }
             Button(
                 onClick = {
                     runCatching {
-                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$emergencyPhone")))
+                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$primaryDialNumber")))
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(0.9f).height(56.dp)
+                modifier = Modifier.weight(0.9f).height(56.dp),
             ) {
-                Text("CALL 112 / ICE", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                Text("CALL ICE", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
             }
             Button(
                 onClick = {
-                    sent = true
-                    onDispatched()
+                    if (!sent) {
+                        sent = true
+                        onDispatched()
+                    }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(0.8f).height(56.dp)
+                modifier = Modifier.weight(0.8f).height(56.dp),
             ) {
                 Text("SEND NOW", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 13.sp)
             }

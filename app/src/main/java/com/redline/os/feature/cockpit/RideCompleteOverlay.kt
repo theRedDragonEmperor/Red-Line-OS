@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.redline.os.core.model.CompletedRideBanner
+import com.redline.os.core.ui.theme.LocalRedLineBrushes
 import com.redline.os.core.ui.theme.LocalRedLineColors
 import com.redline.os.core.ui.theme.LocalRedLineUiTokens
 import kotlinx.coroutines.delay
@@ -222,14 +223,12 @@ fun RideCompleteOverlay(
 
         // Main Celebration Popup Card (adapts to Liquid Glass / Tactical Carbon / Neon Cyber)
         val ui = LocalRedLineUiTokens.current
+        val brushes = LocalRedLineBrushes.current
         Column(
             modifier = Modifier
                 .width(560.dp)
                 .clip(RoundedCornerShape(ui.overlayCorner))
-                .background(
-                    if (ui.isGlass) ui.glassCardBrush(c)
-                    else Brush.verticalGradient(colors = listOf(Color(0xFF101218), c.bgCockpit))
-                )
+                .background(brushes.cardFill)
                 .border(
                     width = 1.8.dp,
                     brush = Brush.linearGradient(
@@ -485,11 +484,13 @@ private fun CelebrationStatTile(
     modifier: Modifier = Modifier
 ) {
     val c = LocalRedLineColors.current
+    val ui = LocalRedLineUiTokens.current
+    val brushes = LocalRedLineBrushes.current
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(c.surfaceCard)
-            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(ui.controlCorner))
+            .background(brushes.controlFill)
+            .border(ui.borderWidth, brushes.controlRim, RoundedCornerShape(ui.controlCorner))
             .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)

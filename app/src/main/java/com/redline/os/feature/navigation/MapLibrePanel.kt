@@ -275,6 +275,7 @@ fun MapLibreMapView(
     }
 
     // Animated glowing comet pulse traveling forward along active route ahead (disabled on low-RAM devices)
+    // Animated glowing comet pulse + flowing directional chevrons marching forward along active route ahead
     LaunchedEffect(loadedStyle, activeRoute, routeProgressIndex, brandAccent, perf.allowMapComet) {
         val style = loadedStyle ?: return@LaunchedEffect
         val route = activeRoute
@@ -282,10 +283,15 @@ fun MapLibreMapView(
             if (style.isFullyLoaded) {
                 style.removeLayer(ROUTE_COMET_LAYER)
                 style.removeSource(ROUTE_COMET_SRC)
+                style.removeLayer(ROUTE_CHEVRON_LAYER)
+                style.removeSource(ROUTE_CHEVRON_SRC)
             }
             return@LaunchedEffect
         }
         val accentInt = AndroidColor.parseColor(String.format("#%06X", (0xFFFFFF and brandAccent.hex.toInt())))
+        if (style.isFullyLoaded && style.getImage(ROUTE_CHEVRON_ICON_ID) == null) {
+            style.addImage(ROUTE_CHEVRON_ICON_ID, createRouteChevronBitmap())
+        }
         var progress = 0f
         while (isActive) {
             if (style.isFullyLoaded) {
@@ -341,10 +347,67 @@ fun MapLibreMapView(
                             PropertyFactory.lineColor(if (progress < 0.85f) AndroidColor.WHITE else accentInt)
                         )
                     }
+
+                    // Flowing directional chevrons (4 evenly spaced arrows marching toward destination)
+                    val chevronFeatures = buildList {
+                        val chevronCount = if (segCount >= 8) 4 else if (segCount >= 3) 3 else 2
+                        for (k in 0 until chevronCount) {
+                            val frac = (progress + (k.toFloat() / chevronCount)) % 1f
+                            val pos = frac * segCount
+                            val idx = pos.toInt().coerceIn(0, segCount - 1)
+                            val t = (pos - idx).coerceIn(0f, 1f)
+                            val p0 = ahead[idx]
+                            val p1 = ahead[idx + 1]
+                            val lat = p0.lat + (p1.lat - p0.lat) * t
+                            val lng = p0.lng + (p1.lng - p0.lng) * t
+                            val brg = segmentBearingDeg(p0.lat, p0.lng, p1.lat, p1.lng)
+                            val cf = Feature.fromGeometry(Point.fromLngLat(lng, lat))
+                            cf.addNumberProperty("bearing", brg)
+                            add(cf)
+                        }
+                    }
+                    val chevronFc = FeatureCollection.fromFeatures(chevronFeatures)
+                    val chevSrc = style.getSourceAs<GeoJsonSource>(ROUTE_CHEVRON_SRC)
+                    if (chevSrc != null) {
+                        chevSrc.setGeoJson(chevronFc)
+                    } else {
+                        style.addSource(GeoJsonSource(ROUTE_CHEVRON_SRC, chevronFc))
+                        val chevLayer = SymbolLayer(ROUTE_CHEVRON_LAYER, ROUTE_CHEVRON_SRC).withProperties(
+                            PropertyFactory.iconImage(ROUTE_CHEVRON_ICON_ID),
+                            PropertyFactory.iconSize(0.72f),
+                            PropertyFactory.iconRotate(org.maplibre.android.style.expressions.Expression.get("bearing")),
+                            PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+                            PropertyFactory.iconAllowOverlap(true),
+                            PropertyFactory.iconIgnorePlacement(true),
+                            PropertyFactory.iconOpacity(0.92f)
+                        )
+                        if (style.getLayer(RIDER_HALO_LAYER) != null) {
+                            style.addLayerBelow(chevLayer, RIDER_HALO_LAYER)
+                        } else {
+                            style.addLayer(chevLayer)
+                        }
+                    }
                 }
             }
-            progress = (progress + 0.026f) % 1f
+            progress = (progress + 0.022f) % 1f
             delay(perf.mapCometIntervalMs)
+        }
+    }
+
+    // Dynamic Speed-Based Route Color Gradient (green slow -> amber cruise -> red fast)
+    // Deduplicated to avoid redundant native JNI setProperties() calls on tiny speed jitter
+    var lastAppliedRouteColor by remember(loadedStyle, activeRoute) { mutableStateOf(0) }
+    LaunchedEffect(loadedStyle, activeRoute, riderSpeedKmh, speedLimitKmh) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        if (activeRoute == null || !style.isFullyLoaded) {
+            lastAppliedRouteColor = 0
+            return@LaunchedEffect
+        }
+        val speedColor = computeSpeedRouteColor(riderSpeedKmh, speedLimitKmh)
+        if (speedColor != lastAppliedRouteColor) {
+            lastAppliedRouteColor = speedColor
+            style.getLayer(ROUTE_GLOW_LAYER)?.setProperties(PropertyFactory.lineColor(speedColor))
+            style.getLayer(ROUTE_CORE_LAYER)?.setProperties(PropertyFactory.lineColor(speedColor))
         }
     }
 
@@ -541,6 +604,9 @@ private const val ROUTE_GLOW_LAYER = "redline-route-glow"
 private const val ROUTE_CORE_LAYER = "redline-route-core"
 private const val ROUTE_COMET_SRC = "redline-route-comet-src"
 private const val ROUTE_COMET_LAYER = "redline-route-comet"
+private const val ROUTE_CHEVRON_SRC = "redline-route-chevron-src"
+private const val ROUTE_CHEVRON_LAYER = "redline-route-chevron"
+private const val ROUTE_CHEVRON_ICON_ID = "redline-route-chevron-icon"
 private const val TURN_RIPPLE_SRC = "redline-turn-ripple-src"
 private const val TURN_RIPPLE_LAYER = "redline-turn-ripple"
 private const val ROUTE_DONE_SRC = "redline-route-done-src"
@@ -598,8 +664,10 @@ private fun applyRouteOverlay(
         style.removeLayer(ROUTE_CORE_LAYER)
         style.removeLayer(ROUTE_GLOW_LAYER)
         style.removeLayer(ROUTE_DONE_LAYER)
+        style.removeLayer(ROUTE_CHEVRON_LAYER)
         style.removeSource(ROUTE_AHEAD_SRC)
         style.removeSource(ROUTE_DONE_SRC)
+        style.removeSource(ROUTE_CHEVRON_SRC)
         return
     }
 
@@ -686,6 +754,66 @@ private fun applyRouteOverlay(
             }
         }
     }
+}
+
+/** Smooth green (slow) -> amber (cruise) -> red (fast) gradient color for the active route line. */
+private fun computeSpeedRouteColor(speedKmh: Float, limitKmh: Int): Int {
+    val safeLimit = limitKmh.coerceAtLeast(40).toFloat()
+    val ratio = (speedKmh / safeLimit).coerceIn(0f, 1.15f)
+    val green = AndroidColor.rgb(34, 197, 94)
+    val amber = AndroidColor.rgb(245, 158, 11)
+    val red = AndroidColor.rgb(239, 68, 68)
+    return if (ratio <= 0.65f) {
+        blendColors(green, amber, ratio / 0.65f)
+    } else {
+        blendColors(amber, red, ((ratio - 0.65f) / 0.40f).coerceIn(0f, 1f))
+    }
+}
+
+private fun blendColors(from: Int, to: Int, fraction: Float): Int {
+    val f = fraction.coerceIn(0f, 1f)
+    val r = (AndroidColor.red(from) + (AndroidColor.red(to) - AndroidColor.red(from)) * f).toInt()
+    val g = (AndroidColor.green(from) + (AndroidColor.green(to) - AndroidColor.green(from)) * f).toInt()
+    val b = (AndroidColor.blue(from) + (AndroidColor.blue(to) - AndroidColor.blue(from)) * f).toInt()
+    return AndroidColor.rgb(r, g, b)
+}
+
+private fun segmentBearingDeg(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Float {
+    val dLng = Math.toRadians(lng2 - lng1)
+    val rLat1 = Math.toRadians(lat1)
+    val rLat2 = Math.toRadians(lat2)
+    val y = sin(dLng) * cos(rLat2)
+    val x = cos(rLat1) * sin(rLat2) - sin(rLat1) * cos(rLat2) * cos(dLng)
+    return ((Math.toDegrees(atan2(y, x)) + 360.0) % 360.0).toFloat()
+}
+
+/** Draws a crisp upward-pointing white chevron with subtle dark halo for route flow indication. */
+private fun createRouteChevronBitmap(): Bitmap {
+    val size = 48
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bmp)
+    val path = android.graphics.Path().apply {
+        moveTo(size * 0.22f, size * 0.66f)
+        lineTo(size * 0.50f, size * 0.28f)
+        lineTo(size * 0.78f, size * 0.66f)
+    }
+    val shadow = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 9f
+        strokeCap = android.graphics.Paint.Cap.ROUND
+        strokeJoin = android.graphics.Paint.Join.ROUND
+        color = AndroidColor.argb(145, 0, 0, 0)
+    }
+    val stroke = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 5f
+        strokeCap = android.graphics.Paint.Cap.ROUND
+        strokeJoin = android.graphics.Paint.Join.ROUND
+        color = AndroidColor.WHITE
+    }
+    canvas.drawPath(path, shadow)
+    canvas.drawPath(path, stroke)
+    return bmp
 }
 
 private fun applyPinsOverlay(

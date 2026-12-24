@@ -185,8 +185,12 @@ import com.redline.os.core.model.RiderMarkerStyle
 import com.redline.os.core.model.ThermalChimeMode
 import com.redline.os.core.model.UserPrefs
 import com.redline.os.core.util.DevicePerfProfile
+import com.redline.os.core.ui.theme.GlassTopReflection
+import com.redline.os.core.ui.theme.LocalRedLineBrushes
 import com.redline.os.core.ui.theme.LocalRedLineColors
 import com.redline.os.core.ui.theme.LocalRedLineUiTokens
+import com.redline.os.core.ui.theme.redLineHudPill
+import com.redline.os.core.ui.theme.redLineInsetCard
 import com.redline.os.feature.calls.IncomingCallState
 import com.redline.os.feature.calls.PhoneNotificationToast
 import com.redline.os.feature.garage.GarageScreen
@@ -235,6 +239,8 @@ fun CockpitScreen(
     routeError: String?,
     activeAlert: CockpitAlert?,
     activeSosImpactG: Float?,
+    sosDispatchStatus: String? = null,
+    localPlayerState: com.redline.os.feature.media.LocalPlayerState = com.redline.os.feature.media.LocalPlayerState(),
     showOledHud: Boolean,
     isThermalAuto: Boolean,
     hydrationDue: Boolean,
@@ -365,6 +371,7 @@ fun CockpitScreen(
     onToggleRideRecording: () -> Unit,
     onExportRideGpx: (RideEntity) -> Unit,
     onShareRideCard: (RideEntity) -> Unit,
+    onDeleteRide: (RideEntity) -> Unit = {},
     onSaveIceCard: (IceCardEntity) -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
@@ -376,7 +383,12 @@ fun CockpitScreen(
     onMediaSkipQueueItem: (Long) -> Unit,
     onRequestLyrics: (Boolean) -> Unit,
     onOpenActiveMediaApp: () -> Unit,
-    onSelectLibraryFolder: (String) -> Unit
+    onPlayLocalQueue: (List<com.redline.os.feature.media.LocalAudioTrack>, Int) -> Unit = { _, _ -> },
+    onLocalTogglePlayPause: () -> Unit = {},
+    onLocalNext: () -> Unit = {},
+    onLocalPrev: () -> Unit = {},
+    onLocalSeekBy: (Long) -> Unit = {},
+    onNotify: (String, String) -> Unit = { _, _ -> }
 ) {
     val c = LocalRedLineColors.current
     val context = LocalContext.current
@@ -523,13 +535,19 @@ fun CockpitScreen(
                     ) {
                         LibraryScreen(
                             media = media,
+                            localPlayer = localPlayerState,
                             prefs = prefs,
                             speedKmh = telemetry.speedKmh,
                             onOpenActiveApp = onOpenActiveMediaApp,
+                            onPlayLocalQueue = onPlayLocalQueue,
+                            onLocalTogglePlayPause = onLocalTogglePlayPause,
+                            onLocalNext = onLocalNext,
+                            onLocalPrev = onLocalPrev,
+                            onLocalSeekBy = onLocalSeekBy,
                             onToggleSmartMood = onToggleSmartMood,
                             onToggleSpeedAdaptiveVol = onToggleSpeedAdaptiveVol,
                             onToggleBtAutoResume = onToggleBtAutoResume,
-                            onSelectFolder = onSelectLibraryFolder,
+                            onNotify = onNotify,
                             onClose = { onSelectTab(ActiveTab.NAV) }
                         )
                     }
@@ -561,6 +579,7 @@ fun CockpitScreen(
                             onToggleRideRecording = onToggleRideRecording,
                             onExportRideGpx = onExportRideGpx,
                             onShareRideCard = onShareRideCard,
+                            onDeleteRide = onDeleteRide,
                             onSaveIceCard = onSaveIceCard,
                             onCalibrateLeanZero = onCalibrateLeanZero,
                             onLoadRidePoints = onLoadRidePoints,
@@ -784,10 +803,13 @@ fun CockpitScreen(
                 CrashSosOverlay(
                     impactG = g,
                     gpsLabel = gpsLabel,
+                    riderName = iceCard.riderName,
                     bloodGroup = iceCard.bloodGroup,
                     allergies = iceCard.allergies,
+                    emergencyContactName = iceCard.emergencyContactName,
                     emergencyPhone = iceCard.emergencyPhone,
                     bikePlate = activeBike?.plate ?: "--",
+                    dispatchStatus = sosDispatchStatus,
                     onSosBeep = onSosBeep,
                     onCancel = onCancelSos,
                     onDispatched = onSosDispatched
@@ -899,8 +921,7 @@ private fun MapPanelContainer(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .padding(end = 8.dp)
-                        .background(c.surfaceCard.copy(alpha = 0.92f), RoundedCornerShape(12.dp))
-                        .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+                        .redLineHudPill()
                         .padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
@@ -921,9 +942,7 @@ private fun MapPanelContainer(
                     Row(
                         modifier = Modifier
                             .height(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(c.surfaceCard.copy(alpha = 0.92f))
-                            .border(1.dp, c.borderHairline, RoundedCornerShape(10.dp))
+                            .redLineHudPill()
                             .clickable(onClick = onOpenRouteLauncher)
                             .padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -971,8 +990,8 @@ private fun MapPanelContainer(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(c.surfaceCard.copy(alpha = 0.96f))
-                            .border(1.dp, if (prefs.mapOrientation == MapOrientationMode.AUTO) c.accent else c.borderHairline, CircleShape)
+                            .background(LocalRedLineBrushes.current.hudPillFill)
+                            .border(1.dp, if (prefs.mapOrientation == MapOrientationMode.AUTO) c.accent else LocalRedLineBrushes.current.controlRim, CircleShape)
                             .clickable(onClick = onToggleOrientation),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1011,9 +1030,7 @@ private fun MapPanelContainer(
                     }
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(c.bgCockpit.copy(alpha = 0.94f))
-                            .border(1.5.dp, tone, RoundedCornerShape(10.dp))
+                            .redLineHudPill(borderAccent = tone)
                             .clickable(onClick = onDismissRouteWeather)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1064,8 +1081,7 @@ private fun MapPanelContainer(
                 Column(
                     modifier = Modifier
                         .width(132.dp)
-                        .background(c.surfaceCard.copy(alpha = 0.96f), RoundedCornerShape(12.dp))
-                        .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+                        .redLineHudPill()
                         .padding(4.dp)
                 ) {
                     MapStyleOption.entries.forEach { style ->
@@ -1104,8 +1120,7 @@ private fun MapPanelContainer(
                 Column(
                     modifier = Modifier
                         .width(248.dp)
-                        .background(c.bgCockpit.copy(alpha = 0.97f), RoundedCornerShape(14.dp))
-                        .border(1.dp, c.borderHairline, RoundedCornerShape(14.dp))
+                        .redLineHudPill(cornerOverride = LocalRedLineUiTokens.current.cardCorner)
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -1191,8 +1206,7 @@ private fun MapPanelContainer(
                 Row(
                     modifier = Modifier
                         .height(38.dp)
-                        .background(c.surfaceCard.copy(alpha = 0.92f), RoundedCornerShape(10.dp))
-                        .border(1.dp, c.borderHairline, RoundedCornerShape(10.dp))
+                        .redLineHudPill()
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -1282,9 +1296,7 @@ private fun MapPanelContainer(
                             Row(
                                 modifier = Modifier
                                     .height(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(c.bgCockpit.copy(alpha = 0.96f))
-                                    .border(1.5.dp, tone, RoundedCornerShape(10.dp))
+                                    .redLineHudPill(borderAccent = tone)
                                     .clickable(onClick = onDismissAlert)
                                     .padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1316,8 +1328,7 @@ private fun MapPanelContainer(
                 Row(
                     modifier = Modifier
                         .height(38.dp)
-                        .background(c.surfaceCard.copy(alpha = 0.92f), RoundedCornerShape(10.dp))
-                        .border(1.dp, c.borderHairline, RoundedCornerShape(10.dp))
+                        .redLineHudPill()
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -1374,9 +1385,7 @@ private fun SavedPinRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(9.dp))
-            .background(c.surfaceCard)
-            .border(1.dp, c.borderHairline.copy(alpha = 0.7f), RoundedCornerShape(9.dp))
+            .redLineInsetCard(cornerOverride = 9.dp)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -2545,6 +2554,7 @@ private fun OsTaskbar(
 ) {
     val c = LocalRedLineColors.current
     val ui = LocalRedLineUiTokens.current
+    val brushes = LocalRedLineBrushes.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2553,26 +2563,19 @@ private fun OsTaskbar(
                     Modifier
                         .padding(horizontal = 8.dp, vertical = 5.dp)
                         .clip(RoundedCornerShape(ui.cardCorner))
-                        .background(ui.glassCardBrush(c))
-                        .border(ui.borderWidth, ui.cardBorderBrush(c), RoundedCornerShape(ui.cardCorner))
+                        .background(brushes.cardFill)
+                        .border(ui.borderWidth, brushes.cardBorder, RoundedCornerShape(ui.cardCorner))
                 } else {
                     Modifier
                         .background(c.bgPanel)
-                        .border(ui.borderWidth, ui.cardBorderBrush(c), RoundedCornerShape(0.dp))
+                        .border(ui.borderWidth, brushes.cardBorder, RoundedCornerShape(0.dp))
                 }
             )
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        if (ui.isGlass) {
-            // Crisp Apple Liquid Glass top specular reflection strip
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(ui.glassTopRimBrush())
-            )
-        }
+        // Style-adaptive luminous top edge (white specular glass, neon cyan-magenta cyber, machined carbon hairline)
+        GlassTopReflection()
         // Layer 1: Telemetry & Status Pill Chips (+ optional OBD-II chip) + Live Clock & Date
         Row(
             modifier = Modifier.fillMaxWidth(),

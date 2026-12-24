@@ -47,7 +47,9 @@ import com.redline.os.core.database.ServiceItemEntity
 import com.redline.os.core.database.TrackPointEntity
 import com.redline.os.core.model.LiveRideStats
 import com.redline.os.core.ui.theme.LocalRedLineColors
+import com.redline.os.core.ui.theme.LocalRedLineUiTokens
 import com.redline.os.core.ui.theme.redLineGlassCard
+import com.redline.os.core.ui.theme.redLineInsetCard
 import com.redline.os.core.ui.theme.redLineOverlayBackdrop
 import androidx.compose.runtime.LaunchedEffect
 import java.util.Locale
@@ -86,6 +88,7 @@ fun GarageScreen(
     onToggleRideRecording: () -> Unit,
     onExportRideGpx: (RideEntity) -> Unit,
     onShareRideCard: (RideEntity) -> Unit,
+    onDeleteRide: (RideEntity) -> Unit = {},
     onSaveIceCard: (IceCardEntity) -> Unit,
     onCalibrateLeanZero: () -> Unit,
     onLoadRidePoints: suspend (Long) -> List<TrackPointEntity> = { emptyList() },
@@ -104,6 +107,7 @@ fun GarageScreen(
     var fuelLitersText by remember { mutableStateOf("") }
     var fuelCostText by remember { mutableStateOf("") }
     var expandedRideId by remember { mutableStateOf<Long?>(null) }
+    var confirmDeleteRideId by remember { mutableStateOf<Long?>(null) }
     var expandedPoints by remember { mutableStateOf<List<TrackPointEntity>>(emptyList()) }
 
     LaunchedEffect(expandedRideId) {
@@ -205,12 +209,16 @@ fun GarageScreen(
                 }
 
                 // Live Ride Telemetry Recorder Bar (Session Timer, Max Speed, Avg Speed, Peak Lean)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(c.surfaceCard, RoundedCornerShape(12.dp))
-                        .border(1.dp, if (isRideRecording) c.danger.copy(alpha = 0.65f) else c.borderHairline, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    val ui = LocalRedLineUiTokens.current
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .redLineInsetCard(ui.cardCorner)
+                            .then(
+                                if (isRideRecording) Modifier.border(ui.borderWidth, c.danger.copy(alpha = 0.72f), RoundedCornerShape(ui.cardCorner))
+                                else Modifier
+                            )
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -242,8 +250,7 @@ fun GarageScreen(
                     Column(
                         modifier = Modifier
                             .weight(1.2f)
-                            .background(c.surfaceCard, RoundedCornerShape(12.dp))
-                            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+                            .redLineInsetCard()
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -297,8 +304,7 @@ fun GarageScreen(
                     Column(
                         modifier = Modifier
                             .weight(0.8f)
-                            .background(c.surfaceCard, RoundedCornerShape(12.dp))
-                            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+                            .redLineInsetCard()
                             .padding(12.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -335,8 +341,7 @@ fun GarageScreen(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .background(c.surfaceCard, RoundedCornerShape(12.dp))
-                            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+                            .redLineInsetCard()
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
@@ -365,8 +370,7 @@ fun GarageScreen(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .background(c.surfaceCard, RoundedCornerShape(12.dp))
-                            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+                            .redLineInsetCard()
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -403,8 +407,8 @@ fun GarageScreen(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .background(c.surfaceCard, RoundedCornerShape(12.dp))
-                            .border(1.dp, c.danger.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .redLineInsetCard()
+                            .border(1.dp, c.danger.copy(alpha = 0.50f), RoundedCornerShape(LocalRedLineUiTokens.current.controlCorner))
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
@@ -421,21 +425,39 @@ fun GarageScreen(
                         if (!showIceEditor) {
                             Text("${iceCard.riderName} • Blood ${iceCard.bloodGroup} • Allergies: ${iceCard.allergies}", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Text("ICE: ${iceCard.emergencyContactName} (${iceCard.emergencyPhone})", color = c.success, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            if (!com.redline.os.feature.safety.SosEmergencyDispatcher.isIceCardConfigured(iceCard)) {
+                                Text(
+                                    "⚠ Tap Edit to add a real emergency phone for 18s auto-SOS SMS",
+                                    color = c.warning,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         } else {
                             var name by remember(iceCard) { mutableStateOf(iceCard.riderName) }
                             var blood by remember(iceCard) { mutableStateOf(iceCard.bloodGroup) }
                             var allergies by remember(iceCard) { mutableStateOf(iceCard.allergies) }
+                            var cName by remember(iceCard) { mutableStateOf(iceCard.emergencyContactName) }
                             var phone by remember(iceCard) { mutableStateOf(iceCard.emergencyPhone) }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                CompactField(Modifier.weight(1f), "Name", name) { name = it }
+                                CompactField(Modifier.weight(1f), "Rider Name", name) { name = it }
                                 CompactField(Modifier.width(72.dp), "Blood", blood) { blood = it }
+                                CompactField(Modifier.weight(1f), "Allergies", allergies) { allergies = it }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                CompactField(Modifier.weight(1f), "Allergies", allergies) { allergies = it }
-                                CompactField(Modifier.weight(1f), "Phone", phone) { phone = it }
+                                CompactField(Modifier.weight(0.9f), "Contact Name", cName) { cName = it }
+                                CompactField(Modifier.weight(1.3f), "Phone(s) comma-sep", phone) { phone = it }
                                 Button(
                                     onClick = {
-                                        onSaveIceCard(iceCard.copy(riderName = name, bloodGroup = blood, allergies = allergies, emergencyPhone = phone))
+                                        onSaveIceCard(
+                                            iceCard.copy(
+                                                riderName = name.trim().ifBlank { "Rider" },
+                                                bloodGroup = blood.trim().ifBlank { "O+" },
+                                                allergies = allergies.trim().ifBlank { "None" },
+                                                emergencyContactName = cName.trim().ifBlank { "Emergency" },
+                                                emergencyPhone = phone.trim().ifBlank { "112" },
+                                            ),
+                                        )
                                         showIceEditor = false
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = c.accent),
@@ -457,8 +479,9 @@ fun GarageScreen(
                         if (rides.isEmpty()) {
                             Text("Tap 'Record Ride' to log adaptive GPS tracks.", color = c.textSecondary, fontSize = 11.sp)
                         } else {
-                            rides.take(3).forEach { r ->
+                            rides.take(15).forEach { r ->
                                 val isExpanded = expandedRideId == r.id
+                                val confirmingDel = confirmDeleteRideId == r.id
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(
                                         modifier = Modifier
@@ -478,29 +501,69 @@ fun GarageScreen(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                "Share Card",
-                                                color = c.success,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Black,
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(c.success.copy(alpha = 0.14f))
-                                                    .clickable { onShareRideCard(r) }
-                                                    .padding(horizontal = 7.dp, vertical = 3.dp)
-                                            )
-                                            Text(
-                                                "Share .GPX",
-                                                color = c.accent,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Black,
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(c.accent.copy(alpha = 0.14f))
-                                                    .clickable { onExportRideGpx(r) }
-                                                    .padding(horizontal = 7.dp, vertical = 3.dp)
-                                            )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            if (confirmingDel) {
+                                                Text(
+                                                    "Confirm Delete",
+                                                    color = Color.White,
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(c.danger)
+                                                        .clickable {
+                                                            confirmDeleteRideId = null
+                                                            if (expandedRideId == r.id) expandedRideId = null
+                                                            onDeleteRide(r)
+                                                        }
+                                                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                                                )
+                                                Text(
+                                                    "Cancel",
+                                                    color = c.textPrimary,
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(c.surfaceElevated)
+                                                        .clickable { confirmDeleteRideId = null }
+                                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                                )
+                                            } else {
+                                                Text(
+                                                    "Card",
+                                                    color = c.success,
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(c.success.copy(alpha = 0.14f))
+                                                        .clickable { onShareRideCard(r) }
+                                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                                )
+                                                Text(
+                                                    ".GPX",
+                                                    color = c.accent,
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(c.accent.copy(alpha = 0.14f))
+                                                        .clickable { onExportRideGpx(r) }
+                                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                                )
+                                                Text(
+                                                    "Delete",
+                                                    color = c.danger,
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(c.danger.copy(alpha = 0.14f))
+                                                        .clickable { confirmDeleteRideId = r.id }
+                                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                                )
+                                            }
                                         }
                                     }
                                     if (isExpanded) {
@@ -541,8 +604,7 @@ private fun StatCard(modifier: Modifier, label: String, value: String, valueColo
     val c = LocalRedLineColors.current
     Column(
         modifier = modifier
-            .background(c.surfaceCard, RoundedCornerShape(12.dp))
-            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
+            .redLineInsetCard()
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {

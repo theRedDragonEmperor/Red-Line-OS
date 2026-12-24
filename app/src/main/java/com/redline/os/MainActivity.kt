@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -39,20 +41,21 @@ import com.redline.os.feature.cockpit.MotoGpBootOverlay
 import com.redline.os.feature.cockpit.PermissionWizardScreen
 import com.redline.os.service.CockpitForegroundService
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     private val viewModel: CockpitViewModel by viewModels()
-    private var serviceBound = false
     private var boundService: CockpitForegroundService? = null
-    private var telemetryCollectJob: kotlinx.coroutines.Job? = null
-    private var thermalCollectJob: kotlinx.coroutines.Job? = null
+    private var serviceBound = false
+    private var telemetryCollectJob: Job? = null
+    private var thermalCollectJob: Job? = null
 
     private val serviceConnection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-            val svc = (binder as? CockpitForegroundService.LocalBinder)?.getService() ?: return
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            val svc = (service as CockpitForegroundService.LocalBinder).getService()
             boundService = svc
             svc.onUiForeground()
             telemetryCollectJob?.cancel()
@@ -84,60 +87,24 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val prefs by viewModel.prefs.collectAsState()
-            val telemetry by viewModel.telemetry.collectAsStateWithLifecycle()
-            val obd by viewModel.obdState.collectAsStateWithLifecycle()
-            val media by viewModel.mediaState.collectAsStateWithLifecycle()
-            val activeTab by viewModel.activeTab.collectAsState()
-            val showSettings by viewModel.showSettings.collectAsState()
-            val showStylePicker by viewModel.showStylePicker.collectAsState()
-            val showRouteLauncher by viewModel.showRouteLauncher.collectAsState()
-            val originLabel by viewModel.originLabel.collectAsState()
-            val searchQuery by viewModel.searchQuery.collectAsState()
-            val suggestions by viewModel.suggestions.collectAsState()
-            val routeProfile by viewModel.routeProfile.collectAsState()
-            val activeRoute by viewModel.activeRoute.collectAsState()
-            val routeProgressIndex by viewModel.routeProgressIndex.collectAsState()
-            val isRouting by viewModel.isRouting.collectAsState()
-            val routeError by viewModel.routeError.collectAsState()
-            val activeAlert by viewModel.activeAlert.collectAsState()
-            val activeSosImpactG by viewModel.activeSosImpactG.collectAsState()
-            val showOledHud by viewModel.showOledHud.collectAsState()
-            val isThermalAuto by viewModel.isThermalAuto.collectAsState()
-            val hydrationDue by viewModel.hydrationDue.collectAsState()
-            val recenterNonce by viewModel.recenterNonce.collectAsState()
-            val bikes by viewModel.bikes.collectAsState()
-            val services by viewModel.services.collectAsState()
-            val fuelLogs by viewModel.fuelLogs.collectAsState()
-            val rides by viewModel.rides.collectAsState()
-            val badges by viewModel.badges.collectAsState()
-            val documents by viewModel.documents.collectAsState()
-            val hazards by viewModel.hazards.collectAsState()
-            val memos by viewModel.memos.collectAsState()
-            val parkingPin by viewModel.parkingPin.collectAsState()
-            val routeHistory by viewModel.routeHistory.collectAsState()
             val iceCard by viewModel.iceCard.collectAsState()
-            val activeRideId by viewModel.activeRideId.collectAsState()
-            val lyrics by viewModel.lyricsState.collectAsStateWithLifecycle()
-            val incomingCall by viewModel.incomingCall.collectAsStateWithLifecycle()
-            val activeNotification by viewModel.activeNotification.collectAsStateWithLifecycle()
-            val routeWeatherAlert by viewModel.routeWeatherAlert.collectAsState()
-            val roadAlertNodes by viewModel.roadAlertNodes.collectAsState()
-            val fuelStops by viewModel.fuelStops.collectAsState()
-            val liveRideStats by viewModel.liveRideStats.collectAsStateWithLifecycle()
-            val testOverspeedActive by viewModel.testOverspeedActive.collectAsState()
-            val cityZonePrompt by viewModel.cityZonePrompt.collectAsState()
-            val completedRideBanner by viewModel.completedRideBanner.collectAsState()
-            val updateState by viewModel.updateState.collectAsState()
-            val watchState by viewModel.watchState.collectAsState()
-
+            val setupPrefs = remember { getSharedPreferences("redline_setup", MODE_PRIVATE) }
             var hasLocation by remember { mutableStateOf(checkLocationGranted()) }
-            var wizardDismissed by remember { mutableStateOf(hasLocation && viewModel.mediaBridge.hasNotificationAccess()) }
+            var hasSmsPermission by remember { mutableStateOf(checkSmsGranted()) }
+            var wizardDismissed by remember {
+                mutableStateOf(
+                    setupPrefs.getBoolean("first_setup_done", false) &&
+                        hasLocation &&
+                        viewModel.mediaBridge.hasNotificationAccess(),
+                )
+            }
             var showBootOverlay by remember { mutableStateOf(true) }
 
             val permLauncher = rememberLauncherForActivityResult(
-                ActivityResultContracts.RequestMultiplePermissions()
+                ActivityResultContracts.RequestMultiplePermissions(),
             ) {
                 hasLocation = checkLocationGranted()
+                hasSmsPermission = checkSmsGranted()
             }
 
             LaunchedEffect(hasLocation) {
@@ -156,181 +123,24 @@ class MainActivity : ComponentActivity() {
             RedLineTheme(
                 isDaylight = prefs.isDaylight,
                 brandAccent = prefs.brandAccent,
-                uiStyle = prefs.uiStyle
+                uiStyle = prefs.uiStyle,
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (!wizardDismissed) {
                         PermissionWizardScreen(
                             hasLocation = hasLocation,
+                            hasSmsPermission = hasSmsPermission,
                             hasNotificationAccess = viewModel.mediaBridge.hasNotificationAccess(),
+                            iceCard = iceCard,
                             onRequestPermissions = { permLauncher.launch(requiredRuntimePermissions()) },
-                            onContinueToCockpit = { wizardDismissed = true }
+                            onSaveIceCard = viewModel::saveIceCard,
+                            onContinueToCockpit = {
+                                setupPrefs.edit { putBoolean("first_setup_done", true) }
+                                wizardDismissed = true
+                            },
                         )
                     } else {
-                        CockpitScreen(
-                            prefs = prefs,
-                            telemetry = telemetry,
-                            obdSnapshot = obd,
-                            media = media,
-                            activeTab = activeTab,
-                            showSettings = showSettings,
-                            showStylePicker = showStylePicker,
-                            showRouteLauncher = showRouteLauncher,
-                            originLabel = originLabel,
-                            searchQuery = searchQuery,
-                            suggestions = suggestions,
-                            routeProfile = routeProfile,
-                            activeRoute = activeRoute,
-                            routeProgressIndex = routeProgressIndex,
-                            isRouting = isRouting,
-                            routeError = routeError,
-                            activeAlert = activeAlert,
-                            activeSosImpactG = activeSosImpactG,
-                            showOledHud = showOledHud,
-                            isThermalAuto = isThermalAuto,
-                            hydrationDue = hydrationDue,
-                            recenterNonce = recenterNonce,
-                            bikes = bikes,
-                            services = services,
-                            fuelLogs = fuelLogs,
-                            rides = rides,
-                            badges = badges,
-                            documents = documents,
-                            hazards = hazards,
-                            memos = memos,
-                            parkingPin = parkingPin,
-                            routeHistory = routeHistory,
-                            lyrics = lyrics,
-                            incomingCall = incomingCall,
-                            activeNotification = activeNotification,
-                            routeWeatherAlert = routeWeatherAlert,
-                            roadAlertNodes = roadAlertNodes,
-                            fuelStops = fuelStops,
-                            liveRideStats = liveRideStats,
-                            testOverspeedActive = testOverspeedActive,
-                            cityZonePrompt = cityZonePrompt,
-                            completedRideBanner = completedRideBanner,
-                            updateState = updateState,
-                            watchState = watchState,
-                            iceCard = iceCard,
-                            isRideRecording = activeRideId != null,
-                            onSelectTab = viewModel::selectTab,
-                            onToggleSettings = viewModel::toggleSettings,
-                            onToggleStylePicker = viewModel::toggleStylePicker,
-                            onOpenRouteLauncher = viewModel::openRouteLauncher,
-                            onCloseRouteLauncher = viewModel::closeRouteLauncher,
-                            onSearchQueryChange = viewModel::onSearchQueryChange,
-                            onClearSearchQuery = viewModel::clearSearchQuery,
-                            onFetchGps = viewModel::refreshOriginAndWeather,
-                            onSelectRouteProfile = viewModel::selectRouteProfile,
-                            onSelectSuggestion = viewModel::selectSuggestion,
-                            onSelectHistory = viewModel::startRouteFromHistory,
-                            onDeleteHistory = viewModel::deleteRouteHistoryItem,
-                            onClearHistory = viewModel::clearAllRouteHistory,
-                            onStartRoute = viewModel::startRoute,
-                            onImportGpx = viewModel::loadGpxRoute,
-                            onGpxError = viewModel::reportRouteError,
-                            onEndRoute = viewModel::endRoute,
-                            onRecenter = viewModel::triggerRecenter,
-                            onDropHazardPin = viewModel::dropHazardPin,
-                            onDropVoiceMemoPin = viewModel::dropVoiceMemoPin,
-                            onDeleteHazardPin = viewModel::deleteHazardPin,
-                            onDeleteVoiceMemoPin = viewModel::deleteVoiceMemoPin,
-                            onClearParkingPin = viewModel::clearParkingPin,
-                            onClearAllPins = viewModel::clearAllPins,
-                            onToggleTrafficOverlay = viewModel::toggleTrafficOverlay,
-                            onToggleRoadAlerts = viewModel::toggleRoadAlerts,
-                            onFindFuelStops = viewModel::findNearbyFuelStops,
-                            onDismissRouteWeather = viewModel::dismissRouteWeatherAlert,
-                            onDismissHydration = viewModel::dismissHydrationReminder,
-                            onCalibrateLeanZero = viewModel::calibrateLeanZero,
-                            onResetPeakLean = viewModel::resetPeakLean,
-                            onLoadRidePoints = viewModel::getTrackPointsForRide,
-                            onSelectMapStyle = viewModel::setMapStyle,
-                            onSelectRiderMarker = viewModel::setRiderMarker,
-                            onToggleOrientation = viewModel::toggleOrientation,
-                            onToggleFlip = viewModel::toggleFlip,
-                            onToggleDaylight = viewModel::toggleDaylight,
-                            onSelectAccent = viewModel::setAccent,
-                            onSelectUiStyle = viewModel::setUiStyle,
-                            onSelectSpeedLimit = viewModel::setOverspeedLimit,
-                            onCycleSpeedLimit = viewModel::cycleOverspeedLimit,
-                            onApplyCityZoneLimit = viewModel::applyCityZoneSpeedLimit,
-                            onDismissCityZone = viewModel::dismissCityZonePrompt,
-                            onShareCompletedRide = { viewModel.shareCompletedRideCard(this@MainActivity) },
-                            onShareCompletedRideGpx = { viewModel.shareCompletedRideGpx(this@MainActivity) },
-                            onDismissCompletedRide = viewModel::dismissCompletedRideBanner,
-                            onSelectHydrationMins = viewModel::setHydrationMins,
-                            onToggleNavMute = viewModel::toggleNavMute,
-                            onToggleWatchVibe = viewModel::toggleWatchVibe,
-                            onToggleWatchBleAdvertise = viewModel::toggleWatchBleAdvertise,
-                            onToggleWatchShowSpeed = viewModel::toggleWatchShowSpeed,
-                            onToggleWatchShowTurn = viewModel::toggleWatchShowTurn,
-                            onToggleWatchShowEta = viewModel::toggleWatchShowEta,
-                            onToggleWatchShowMedia = viewModel::toggleWatchShowMedia,
-                            onToggleWatchShowSos = viewModel::toggleWatchShowSos,
-                            onTestWatchBuzz = viewModel::testWatchHapticBuzz,
-                            onTestWatchSosSync = viewModel::testWatchSosSync,
-                            onToggleMovingLockout = viewModel::toggleMovingLockout,
-                            onToggleObdSync = viewModel::toggleObdSync,
-                            onToggleSmartMood = viewModel::toggleSmartMood,
-                            onToggleSpeedAdaptiveVol = viewModel::toggleSpeedAdaptiveVol,
-                            onToggleBtAutoResume = viewModel::toggleBtAutoResume,
-                            onSelectDuckingMode = viewModel::setDuckingMode,
-                            onTtsVolumeChange = viewModel::setTtsBalancePct,
-                            onMusicDuckChange = viewModel::setMusicBalancePct,
-                            onTtsSpeechRateChange = viewModel::setTtsSpeechRate,
-                            onToggleLyricsWipeFill = viewModel::toggleLyricsWipeFill,
-                            onToggleLyricsBlurDepth = viewModel::toggleLyricsBlurDepth,
-                            onToggleLyricsScaleGlow = viewModel::toggleLyricsScaleGlow,
-                            onToggleLyricsSpringSlide = viewModel::toggleLyricsSpringSlide,
-                            onToggleLyricsBeatGlow = viewModel::toggleLyricsBeatGlow,
-                            onToggleLyricsTypewriter = viewModel::toggleLyricsTypewriter,
-                            onToggleLyricsTiltFlip = viewModel::toggleLyricsTiltFlip,
-                            onSelectLyricsFontSize = viewModel::setLyricsFontSize,
-                            onBrightnessChange = viewModel::setScreenBrightness,
-                            onSelectThermalChime = viewModel::setThermalChime,
-                            onResetSettings = viewModel::resetSettings,
-                            onDismissAlert = viewModel::dismissAlert,
-                            onTestNavChime = viewModel::testNavChime,
-                            onTestOverspeedAlert = viewModel::testOverspeedAlert,
-                            onTestCall = viewModel::triggerTestCall,
-                            onTestNotification = viewModel::triggerTestNotification,
-                            onOpenNotification = viewModel::openActiveNotification,
-                            onDismissNotification = viewModel::dismissActiveNotification,
-                            onAnswerCall = viewModel::answerIncomingCall,
-                            onDeclineCall = viewModel::declineIncomingCall,
-                            onCheckUpdates = viewModel::checkForUpdatesManual,
-                            onStartUpdateDownload = viewModel::startUpdateDownload,
-                            onInstallUpdate = viewModel::installDownloadedUpdate,
-                            onDismissUpdate = viewModel::dismissUpdatePopup,
-                            onOpenOledHud = viewModel::openOledHud,
-                            onCloseOledHud = viewModel::closeOledHud,
-                            onTriggerTestSos = { viewModel.triggerCrashSos(4.8f) },
-                            onSosBeep = viewModel::playSosBeep,
-                            onCancelSos = viewModel::cancelCrashSos,
-                            onSosDispatched = viewModel::onSosDispatched,
-                            onSelectBike = viewModel::selectBike,
-                            onMarkServiceDone = viewModel::markServiceDone,
-                            onLogFuel = viewModel::logFuel,
-                            onToggleRideRecording = viewModel::toggleRideRecording,
-                            onExportRideGpx = { ride -> viewModel.exportRideGpx(this@MainActivity, ride) },
-                            onShareRideCard = { ride -> viewModel.shareRideCard(this@MainActivity, ride) },
-                            onSaveIceCard = viewModel::saveIceCard,
-                            onMediaPlayPause = viewModel.mediaBridge::playPause,
-                            onMediaNext = viewModel.mediaBridge::skipNext,
-                            onMediaPrev = viewModel.mediaBridge::skipPrev,
-                            onMediaSeekBy = viewModel.mediaBridge::seekByMs,
-                            onMediaSeekTo = viewModel.mediaBridge::seekToMs,
-                            onMediaToggleShuffle = viewModel.mediaBridge::toggleShuffle,
-                            onMediaCycleRepeat = viewModel.mediaBridge::cycleRepeatMode,
-                            onMediaSkipQueueItem = viewModel.mediaBridge::skipToQueueItem,
-                            onRequestLyrics = viewModel::requestLyricsForCurrentTrack,
-                            onOpenActiveMediaApp = { viewModel.mediaBridge.openActiveApp() },
-                            onSelectLibraryFolder = { folder ->
-                                viewModel.showAlert("MEDIA3 FOLDER", "Queued local folder: $folder", AlertSeverity.INFO)
-                            }
-                        )
+                        CockpitScreenHost(viewModel = viewModel, activity = this@MainActivity)
                     }
 
                     if (showBootOverlay) {
@@ -339,7 +149,7 @@ class MainActivity : ComponentActivity() {
                             accentColor = Color(prefs.brandAccent.hex),
                             onGantryLight = viewModel::playBootGantryBeep,
                             onLightsOut = viewModel::playLightsOutChime,
-                            onFinished = finishBoot
+                            onFinished = finishBoot,
                         )
                     }
                 }
@@ -351,11 +161,16 @@ class MainActivity : ComponentActivity() {
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
 
+    private fun checkSmsGranted(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) ==
+            PackageManager.PERMISSION_GRANTED
+
     private fun requiredRuntimePermissions(): Array<String> = buildList {
         add(Manifest.permission.ACCESS_FINE_LOCATION)
         add(Manifest.permission.ACCESS_COARSE_LOCATION)
         add(Manifest.permission.RECORD_AUDIO)
         add(Manifest.permission.ANSWER_PHONE_CALLS)
+        add(Manifest.permission.SEND_SMS)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             add(Manifest.permission.BLUETOOTH_CONNECT)
             add(Manifest.permission.BLUETOOTH_SCAN)
@@ -364,6 +179,8 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             add(Manifest.permission.POST_NOTIFICATIONS)
             add(Manifest.permission.READ_MEDIA_AUDIO)
+        } else {
+            add(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
     }.toTypedArray()
 
@@ -400,7 +217,7 @@ class MainActivity : ComponentActivity() {
         if (viewModel.mediaBridge.hasNotificationAccess()) {
             runCatching {
                 android.service.notification.NotificationListenerService.requestRebind(
-                    ComponentName(this, com.redline.os.feature.media.RedLineNotificationListener::class.java)
+                    ComponentName(this, com.redline.os.feature.media.RedLineNotificationListener::class.java),
                 )
             }
         }
@@ -446,4 +263,370 @@ class MainActivity : ComponentActivity() {
         }
         super.onDestroy()
     }
+}
+
+/**
+ * Holds remembered plain Kotlin callback references so Compose doesn't emit 90 auto-remember
+ * bytecode slots inside [CockpitScreenHost] (avoids the JVM 64 KB method bytecode limit).
+ */
+private class CockpitCallbacks(
+    viewModel: CockpitViewModel,
+    activity: MainActivity,
+) {
+    val onSelectTab: (com.redline.os.core.model.ActiveTab) -> Unit = { viewModel.selectTab(it) }
+    val onToggleSettings: () -> Unit = { viewModel.toggleSettings() }
+    val onToggleStylePicker: () -> Unit = { viewModel.toggleStylePicker() }
+    val onOpenRouteLauncher: () -> Unit = { viewModel.openRouteLauncher() }
+    val onCloseRouteLauncher: () -> Unit = { viewModel.closeRouteLauncher() }
+    val onSearchQueryChange: (String) -> Unit = { viewModel.onSearchQueryChange(it) }
+    val onClearSearchQuery: () -> Unit = { viewModel.clearSearchQuery() }
+    val onFetchGps: () -> Unit = { viewModel.refreshOriginAndWeather() }
+    val onSelectRouteProfile: (com.redline.os.feature.navigation.RouteProfile) -> Unit = { viewModel.selectRouteProfile(it) }
+    val onSelectSuggestion: (com.redline.os.feature.navigation.PlaceSuggestion) -> Unit = { viewModel.selectSuggestion(it) }
+    val onSelectHistory: (com.redline.os.core.database.RouteHistoryEntity) -> Unit = { viewModel.startRouteFromHistory(it) }
+    val onDeleteHistory: (String) -> Unit = { viewModel.deleteRouteHistoryItem(it) }
+    val onClearHistory: () -> Unit = { viewModel.clearAllRouteHistory() }
+    val onStartRoute: () -> Unit = { viewModel.startRoute() }
+    val onImportGpx: (com.redline.os.feature.navigation.RouteResult) -> Unit = { viewModel.loadGpxRoute(it) }
+    val onGpxError: (String) -> Unit = { viewModel.reportRouteError(it) }
+    val onEndRoute: () -> Unit = { viewModel.endRoute() }
+    val onRecenter: () -> Unit = { viewModel.triggerRecenter() }
+    val onDropHazardPin: () -> Unit = { viewModel.dropHazardPin() }
+    val onDropVoiceMemoPin: () -> Unit = { viewModel.dropVoiceMemoPin() }
+    val onDeleteHazardPin: (Long) -> Unit = { viewModel.deleteHazardPin(it) }
+    val onDeleteVoiceMemoPin: (Long) -> Unit = { viewModel.deleteVoiceMemoPin(it) }
+    val onClearParkingPin: () -> Unit = { viewModel.clearParkingPin() }
+    val onClearAllPins: () -> Unit = { viewModel.clearAllPins() }
+    val onToggleTrafficOverlay: () -> Unit = { viewModel.toggleTrafficOverlay() }
+    val onToggleRoadAlerts: () -> Unit = { viewModel.toggleRoadAlerts() }
+    val onFindFuelStops: () -> Unit = { viewModel.findNearbyFuelStops() }
+    val onDismissRouteWeather: () -> Unit = { viewModel.dismissRouteWeatherAlert() }
+    val onDismissHydration: () -> Unit = { viewModel.dismissHydrationReminder() }
+    val onCalibrateLeanZero: () -> Unit = { viewModel.calibrateLeanZero() }
+    val onResetPeakLean: () -> Unit = { viewModel.resetPeakLean() }
+    val onLoadRidePoints: suspend (Long) -> List<com.redline.os.core.database.TrackPointEntity> = { viewModel.getTrackPointsForRide(it) }
+    val onSelectMapStyle: (com.redline.os.core.model.MapStyleOption) -> Unit = { viewModel.setMapStyle(it) }
+    val onSelectRiderMarker: (com.redline.os.core.model.RiderMarkerStyle) -> Unit = { viewModel.setRiderMarker(it) }
+    val onToggleOrientation: () -> Unit = { viewModel.toggleOrientation() }
+    val onToggleFlip: () -> Unit = { viewModel.toggleFlip() }
+    val onToggleDaylight: () -> Unit = { viewModel.toggleDaylight() }
+    val onSelectAccent: (com.redline.os.core.model.BrandAccent) -> Unit = { viewModel.setAccent(it) }
+    val onSelectUiStyle: (com.redline.os.core.model.AppUiStyle) -> Unit = { viewModel.setUiStyle(it) }
+    val onSelectSpeedLimit: (Int) -> Unit = { viewModel.setOverspeedLimit(it) }
+    val onCycleSpeedLimit: () -> Unit = { viewModel.cycleOverspeedLimit() }
+    val onApplyCityZoneLimit: (Int) -> Unit = { viewModel.applyCityZoneSpeedLimit(it) }
+    val onDismissCityZone: () -> Unit = { viewModel.dismissCityZonePrompt() }
+    val onShareCompletedRide: () -> Unit = { viewModel.shareCompletedRideCard(activity) }
+    val onShareCompletedRideGpx: () -> Unit = { viewModel.shareCompletedRideGpx(activity) }
+    val onDismissCompletedRide: () -> Unit = { viewModel.dismissCompletedRideBanner() }
+    val onSelectHydrationMins: (Int) -> Unit = { viewModel.setHydrationMins(it) }
+    val onToggleNavMute: () -> Unit = { viewModel.toggleNavMute() }
+    val onToggleWatchVibe: () -> Unit = { viewModel.toggleWatchVibe() }
+    val onToggleWatchBleAdvertise: () -> Unit = { viewModel.toggleWatchBleAdvertise() }
+    val onToggleWatchShowSpeed: () -> Unit = { viewModel.toggleWatchShowSpeed() }
+    val onToggleWatchShowTurn: () -> Unit = { viewModel.toggleWatchShowTurn() }
+    val onToggleWatchShowEta: () -> Unit = { viewModel.toggleWatchShowEta() }
+    val onToggleWatchShowMedia: () -> Unit = { viewModel.toggleWatchShowMedia() }
+    val onToggleWatchShowSos: () -> Unit = { viewModel.toggleWatchShowSos() }
+    val onTestWatchBuzz: () -> Unit = { viewModel.testWatchHapticBuzz() }
+    val onTestWatchSosSync: () -> Unit = { viewModel.testWatchSosSync() }
+    val onToggleMovingLockout: () -> Unit = { viewModel.toggleMovingLockout() }
+    val onToggleObdSync: () -> Unit = { viewModel.toggleObdSync() }
+    val onToggleSmartMood: () -> Unit = { viewModel.toggleSmartMood() }
+    val onToggleSpeedAdaptiveVol: () -> Unit = { viewModel.toggleSpeedAdaptiveVol() }
+    val onToggleBtAutoResume: () -> Unit = { viewModel.toggleBtAutoResume() }
+    val onSelectDuckingMode: (com.redline.os.core.model.DuckingMode) -> Unit = { viewModel.setDuckingMode(it) }
+    val onTtsVolumeChange: (Int) -> Unit = { viewModel.setTtsBalancePct(it) }
+    val onMusicDuckChange: (Int) -> Unit = { viewModel.setMusicBalancePct(it) }
+    val onTtsSpeechRateChange: (Float) -> Unit = { viewModel.setTtsSpeechRate(it) }
+    val onToggleLyricsWipeFill: () -> Unit = { viewModel.toggleLyricsWipeFill() }
+    val onToggleLyricsBlurDepth: () -> Unit = { viewModel.toggleLyricsBlurDepth() }
+    val onToggleLyricsScaleGlow: () -> Unit = { viewModel.toggleLyricsScaleGlow() }
+    val onToggleLyricsSpringSlide: () -> Unit = { viewModel.toggleLyricsSpringSlide() }
+    val onToggleLyricsBeatGlow: () -> Unit = { viewModel.toggleLyricsBeatGlow() }
+    val onToggleLyricsTypewriter: () -> Unit = { viewModel.toggleLyricsTypewriter() }
+    val onToggleLyricsTiltFlip: () -> Unit = { viewModel.toggleLyricsTiltFlip() }
+    val onSelectLyricsFontSize: (com.redline.os.core.model.LyricsFontSize) -> Unit = { viewModel.setLyricsFontSize(it) }
+    val onBrightnessChange: (Float) -> Unit = { viewModel.setScreenBrightness(it) }
+    val onSelectThermalChime: (com.redline.os.core.model.ThermalChimeMode) -> Unit = { viewModel.setThermalChime(it) }
+    val onResetSettings: () -> Unit = { viewModel.resetSettings() }
+    val onDismissAlert: () -> Unit = { viewModel.dismissAlert() }
+    val onTestNavChime: () -> Unit = { viewModel.testNavChime() }
+    val onTestOverspeedAlert: () -> Unit = { viewModel.testOverspeedAlert() }
+    val onTestCall: () -> Unit = { viewModel.triggerTestCall() }
+    val onTestNotification: () -> Unit = { viewModel.triggerTestNotification() }
+    val onOpenNotification: () -> Unit = { viewModel.openActiveNotification() }
+    val onDismissNotification: () -> Unit = { viewModel.dismissActiveNotification() }
+    val onAnswerCall: () -> Unit = { viewModel.answerIncomingCall() }
+    val onDeclineCall: () -> Unit = { viewModel.declineIncomingCall() }
+    val onCheckUpdates: () -> Unit = { viewModel.checkForUpdatesManual() }
+    val onStartUpdateDownload: (com.redline.os.feature.update.AppUpdateInfo) -> Unit = { viewModel.startUpdateDownload(it) }
+    val onInstallUpdate: (java.io.File) -> Unit = { viewModel.installDownloadedUpdate(it) }
+    val onDismissUpdate: () -> Unit = { viewModel.dismissUpdatePopup() }
+    val onOpenOledHud: () -> Unit = { viewModel.openOledHud() }
+    val onCloseOledHud: () -> Unit = { viewModel.closeOledHud() }
+    val onTriggerTestSos: () -> Unit = { viewModel.triggerCrashSos(4.8f) }
+    val onSosBeep: () -> Unit = { viewModel.playSosBeep() }
+    val onCancelSos: () -> Unit = { viewModel.cancelCrashSos() }
+    val onSosDispatched: () -> Unit = { viewModel.onSosDispatched() }
+    val onSelectBike: (Long) -> Unit = { viewModel.selectBike(it) }
+    val onMarkServiceDone: (com.redline.os.core.database.ServiceItemEntity, Int) -> Unit = { s, o -> viewModel.markServiceDone(s, o) }
+    val onLogFuel: (Float, Float) -> Unit = { l, c -> viewModel.logFuel(l, c) }
+    val onToggleRideRecording: () -> Unit = { viewModel.toggleRideRecording() }
+    val onExportRideGpx: (com.redline.os.core.database.RideEntity) -> Unit = { ride ->
+        viewModel.exportRideGpx(activity, ride)
+    }
+    val onShareRideCard: (com.redline.os.core.database.RideEntity) -> Unit = { ride ->
+        viewModel.shareRideCard(activity, ride)
+    }
+    val onDeleteRide: (com.redline.os.core.database.RideEntity) -> Unit = { viewModel.deleteRide(it) }
+    val onSaveIceCard: (com.redline.os.core.database.IceCardEntity) -> Unit = { viewModel.saveIceCard(it) }
+    val onMediaPlayPause: () -> Unit = { viewModel.mediaBridge.playPause() }
+    val onMediaNext: () -> Unit = { viewModel.mediaBridge.skipNext() }
+    val onMediaPrev: () -> Unit = { viewModel.mediaBridge.skipPrev() }
+    val onMediaSeekBy: (Long) -> Unit = { viewModel.mediaBridge.seekByMs(it) }
+    val onMediaSeekTo: (Long) -> Unit = { viewModel.mediaBridge.seekToMs(it) }
+    val onMediaToggleShuffle: () -> Unit = { viewModel.mediaBridge.toggleShuffle() }
+    val onMediaCycleRepeat: () -> Unit = { viewModel.mediaBridge.cycleRepeatMode() }
+    val onMediaSkipQueueItem: (Long) -> Unit = { viewModel.mediaBridge.skipToQueueItem(it) }
+    val onRequestLyrics: (Boolean) -> Unit = { viewModel.requestLyricsForCurrentTrack(it) }
+    val onOpenActiveMediaApp: () -> Unit = { viewModel.mediaBridge.openActiveApp() }
+    val onPlayLocalQueue: (List<com.redline.os.feature.media.LocalAudioTrack>, Int) -> Unit = { t, i ->
+        viewModel.localPlayer.playQueue(t, i)
+    }
+    val onLocalTogglePlayPause: () -> Unit = { viewModel.localPlayer.togglePlayPause() }
+    val onLocalNext: () -> Unit = { viewModel.localPlayer.skipNext() }
+    val onLocalPrev: () -> Unit = { viewModel.localPlayer.skipPrev() }
+    val onLocalSeekBy: (Long) -> Unit = { viewModel.localPlayer.seekByMs(it) }
+    val onNotify: (String, String) -> Unit = { title, msg ->
+        viewModel.showAlert(title, msg, AlertSeverity.INFO)
+    }
+}
+
+/** Extracted from MainActivity.onCreate to keep Compose bytecode compact and fast. */
+@Composable
+private fun CockpitScreenHost(
+    viewModel: CockpitViewModel,
+    activity: MainActivity,
+) {
+    val cb = remember(viewModel, activity) { CockpitCallbacks(viewModel, activity) }
+    val prefs by viewModel.prefs.collectAsState()
+    val telemetry by viewModel.telemetry.collectAsStateWithLifecycle()
+    val obd by viewModel.obdState.collectAsStateWithLifecycle()
+    val media by viewModel.mediaState.collectAsStateWithLifecycle()
+    val activeTab by viewModel.activeTab.collectAsState()
+    val showSettings by viewModel.showSettings.collectAsState()
+    val showStylePicker by viewModel.showStylePicker.collectAsState()
+    val showRouteLauncher by viewModel.showRouteLauncher.collectAsState()
+    val originLabel by viewModel.originLabel.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
+    val suggestions by viewModel.suggestions.collectAsState()
+    val routeProfile by viewModel.routeProfile.collectAsState()
+    val activeRoute by viewModel.activeRoute.collectAsState()
+    val routeProgressIndex by viewModel.routeProgressIndex.collectAsState()
+    val isRouting by viewModel.isRouting.collectAsState()
+    val routeError by viewModel.routeError.collectAsState()
+    val activeAlert by viewModel.activeAlert.collectAsState()
+    val activeSosImpactG by viewModel.activeSosImpactG.collectAsState()
+    val sosDispatchStatus by viewModel.sosDispatchStatus.collectAsState()
+    val localPlayerState by viewModel.localPlayer.state.collectAsStateWithLifecycle()
+    val showOledHud by viewModel.showOledHud.collectAsState()
+    val isThermalAuto by viewModel.isThermalAuto.collectAsState()
+    val hydrationDue by viewModel.hydrationDue.collectAsState()
+    val recenterNonce by viewModel.recenterNonce.collectAsState()
+    val bikes by viewModel.bikes.collectAsState()
+    val services by viewModel.services.collectAsState()
+    val fuelLogs by viewModel.fuelLogs.collectAsState()
+    val rides by viewModel.rides.collectAsState()
+    val badges by viewModel.badges.collectAsState()
+    val documents by viewModel.documents.collectAsState()
+    val hazards by viewModel.hazards.collectAsState()
+    val memos by viewModel.memos.collectAsState()
+    val parkingPin by viewModel.parkingPin.collectAsState()
+    val routeHistory by viewModel.routeHistory.collectAsState()
+    val iceCard by viewModel.iceCard.collectAsState()
+    val activeRideId by viewModel.activeRideId.collectAsState()
+    val lyrics by viewModel.lyricsState.collectAsStateWithLifecycle()
+    val incomingCall by viewModel.incomingCall.collectAsStateWithLifecycle()
+    val activeNotification by viewModel.activeNotification.collectAsStateWithLifecycle()
+    val routeWeatherAlert by viewModel.routeWeatherAlert.collectAsState()
+    val roadAlertNodes by viewModel.roadAlertNodes.collectAsState()
+    val fuelStops by viewModel.fuelStops.collectAsState()
+    val liveRideStats by viewModel.liveRideStats.collectAsStateWithLifecycle()
+    val testOverspeedActive by viewModel.testOverspeedActive.collectAsState()
+    val cityZonePrompt by viewModel.cityZonePrompt.collectAsState()
+    val completedRideBanner by viewModel.completedRideBanner.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
+    val watchState by viewModel.watchState.collectAsState()
+
+    CockpitScreen(
+        prefs = prefs,
+        telemetry = telemetry,
+        obdSnapshot = obd,
+        media = media,
+        activeTab = activeTab,
+        showSettings = showSettings,
+        showStylePicker = showStylePicker,
+        showRouteLauncher = showRouteLauncher,
+        originLabel = originLabel,
+        searchQuery = searchQuery,
+        suggestions = suggestions,
+        routeProfile = routeProfile,
+        activeRoute = activeRoute,
+        routeProgressIndex = routeProgressIndex,
+        isRouting = isRouting,
+        routeError = routeError,
+        activeAlert = activeAlert,
+        activeSosImpactG = activeSosImpactG,
+        sosDispatchStatus = sosDispatchStatus,
+        localPlayerState = localPlayerState,
+        showOledHud = showOledHud,
+        isThermalAuto = isThermalAuto,
+        hydrationDue = hydrationDue,
+        recenterNonce = recenterNonce,
+        bikes = bikes,
+        services = services,
+        fuelLogs = fuelLogs,
+        rides = rides,
+        badges = badges,
+        documents = documents,
+        hazards = hazards,
+        memos = memos,
+        parkingPin = parkingPin,
+        routeHistory = routeHistory,
+        lyrics = lyrics,
+        incomingCall = incomingCall,
+        activeNotification = activeNotification,
+        routeWeatherAlert = routeWeatherAlert,
+        roadAlertNodes = roadAlertNodes,
+        fuelStops = fuelStops,
+        liveRideStats = liveRideStats,
+        testOverspeedActive = testOverspeedActive,
+        cityZonePrompt = cityZonePrompt,
+        completedRideBanner = completedRideBanner,
+        updateState = updateState,
+        watchState = watchState,
+        iceCard = iceCard,
+        isRideRecording = activeRideId != null,
+        onSelectTab = cb.onSelectTab,
+        onToggleSettings = cb.onToggleSettings,
+        onToggleStylePicker = cb.onToggleStylePicker,
+        onOpenRouteLauncher = cb.onOpenRouteLauncher,
+        onCloseRouteLauncher = cb.onCloseRouteLauncher,
+        onSearchQueryChange = cb.onSearchQueryChange,
+        onClearSearchQuery = cb.onClearSearchQuery,
+        onFetchGps = cb.onFetchGps,
+        onSelectRouteProfile = cb.onSelectRouteProfile,
+        onSelectSuggestion = cb.onSelectSuggestion,
+        onSelectHistory = cb.onSelectHistory,
+        onDeleteHistory = cb.onDeleteHistory,
+        onClearHistory = cb.onClearHistory,
+        onStartRoute = cb.onStartRoute,
+        onImportGpx = cb.onImportGpx,
+        onGpxError = cb.onGpxError,
+        onEndRoute = cb.onEndRoute,
+        onRecenter = cb.onRecenter,
+        onDropHazardPin = cb.onDropHazardPin,
+        onDropVoiceMemoPin = cb.onDropVoiceMemoPin,
+        onDeleteHazardPin = cb.onDeleteHazardPin,
+        onDeleteVoiceMemoPin = cb.onDeleteVoiceMemoPin,
+        onClearParkingPin = cb.onClearParkingPin,
+        onClearAllPins = cb.onClearAllPins,
+        onToggleTrafficOverlay = cb.onToggleTrafficOverlay,
+        onToggleRoadAlerts = cb.onToggleRoadAlerts,
+        onFindFuelStops = cb.onFindFuelStops,
+        onDismissRouteWeather = cb.onDismissRouteWeather,
+        onDismissHydration = cb.onDismissHydration,
+        onCalibrateLeanZero = cb.onCalibrateLeanZero,
+        onResetPeakLean = cb.onResetPeakLean,
+        onLoadRidePoints = cb.onLoadRidePoints,
+        onSelectMapStyle = cb.onSelectMapStyle,
+        onSelectRiderMarker = cb.onSelectRiderMarker,
+        onToggleOrientation = cb.onToggleOrientation,
+        onToggleFlip = cb.onToggleFlip,
+        onToggleDaylight = cb.onToggleDaylight,
+        onSelectAccent = cb.onSelectAccent,
+        onSelectUiStyle = cb.onSelectUiStyle,
+        onSelectSpeedLimit = cb.onSelectSpeedLimit,
+        onCycleSpeedLimit = cb.onCycleSpeedLimit,
+        onApplyCityZoneLimit = cb.onApplyCityZoneLimit,
+        onDismissCityZone = cb.onDismissCityZone,
+        onShareCompletedRide = cb.onShareCompletedRide,
+        onShareCompletedRideGpx = cb.onShareCompletedRideGpx,
+        onDismissCompletedRide = cb.onDismissCompletedRide,
+        onSelectHydrationMins = cb.onSelectHydrationMins,
+        onToggleNavMute = cb.onToggleNavMute,
+        onToggleWatchVibe = cb.onToggleWatchVibe,
+        onToggleWatchBleAdvertise = cb.onToggleWatchBleAdvertise,
+        onToggleWatchShowSpeed = cb.onToggleWatchShowSpeed,
+        onToggleWatchShowTurn = cb.onToggleWatchShowTurn,
+        onToggleWatchShowEta = cb.onToggleWatchShowEta,
+        onToggleWatchShowMedia = cb.onToggleWatchShowMedia,
+        onToggleWatchShowSos = cb.onToggleWatchShowSos,
+        onTestWatchBuzz = cb.onTestWatchBuzz,
+        onTestWatchSosSync = cb.onTestWatchSosSync,
+        onToggleMovingLockout = cb.onToggleMovingLockout,
+        onToggleObdSync = cb.onToggleObdSync,
+        onToggleSmartMood = cb.onToggleSmartMood,
+        onToggleSpeedAdaptiveVol = cb.onToggleSpeedAdaptiveVol,
+        onToggleBtAutoResume = cb.onToggleBtAutoResume,
+        onSelectDuckingMode = cb.onSelectDuckingMode,
+        onTtsVolumeChange = cb.onTtsVolumeChange,
+        onMusicDuckChange = cb.onMusicDuckChange,
+        onTtsSpeechRateChange = cb.onTtsSpeechRateChange,
+        onToggleLyricsWipeFill = cb.onToggleLyricsWipeFill,
+        onToggleLyricsBlurDepth = cb.onToggleLyricsBlurDepth,
+        onToggleLyricsScaleGlow = cb.onToggleLyricsScaleGlow,
+        onToggleLyricsSpringSlide = cb.onToggleLyricsSpringSlide,
+        onToggleLyricsBeatGlow = cb.onToggleLyricsBeatGlow,
+        onToggleLyricsTypewriter = cb.onToggleLyricsTypewriter,
+        onToggleLyricsTiltFlip = cb.onToggleLyricsTiltFlip,
+        onSelectLyricsFontSize = cb.onSelectLyricsFontSize,
+        onBrightnessChange = cb.onBrightnessChange,
+        onSelectThermalChime = cb.onSelectThermalChime,
+        onResetSettings = cb.onResetSettings,
+        onDismissAlert = cb.onDismissAlert,
+        onTestNavChime = cb.onTestNavChime,
+        onTestOverspeedAlert = cb.onTestOverspeedAlert,
+        onTestCall = cb.onTestCall,
+        onTestNotification = cb.onTestNotification,
+        onOpenNotification = cb.onOpenNotification,
+        onDismissNotification = cb.onDismissNotification,
+        onAnswerCall = cb.onAnswerCall,
+        onDeclineCall = cb.onDeclineCall,
+        onCheckUpdates = cb.onCheckUpdates,
+        onStartUpdateDownload = cb.onStartUpdateDownload,
+        onInstallUpdate = cb.onInstallUpdate,
+        onDismissUpdate = cb.onDismissUpdate,
+        onOpenOledHud = cb.onOpenOledHud,
+        onCloseOledHud = cb.onCloseOledHud,
+        onTriggerTestSos = cb.onTriggerTestSos,
+        onSosBeep = cb.onSosBeep,
+        onCancelSos = cb.onCancelSos,
+        onSosDispatched = cb.onSosDispatched,
+        onSelectBike = cb.onSelectBike,
+        onMarkServiceDone = cb.onMarkServiceDone,
+        onLogFuel = cb.onLogFuel,
+        onToggleRideRecording = cb.onToggleRideRecording,
+        onExportRideGpx = cb.onExportRideGpx,
+        onShareRideCard = cb.onShareRideCard,
+        onDeleteRide = cb.onDeleteRide,
+        onSaveIceCard = cb.onSaveIceCard,
+        onMediaPlayPause = cb.onMediaPlayPause,
+        onMediaNext = cb.onMediaNext,
+        onMediaPrev = cb.onMediaPrev,
+        onMediaSeekBy = cb.onMediaSeekBy,
+        onMediaSeekTo = cb.onMediaSeekTo,
+        onMediaToggleShuffle = cb.onMediaToggleShuffle,
+        onMediaCycleRepeat = cb.onMediaCycleRepeat,
+        onMediaSkipQueueItem = cb.onMediaSkipQueueItem,
+        onRequestLyrics = cb.onRequestLyrics,
+        onOpenActiveMediaApp = cb.onOpenActiveMediaApp,
+        onPlayLocalQueue = cb.onPlayLocalQueue,
+        onLocalTogglePlayPause = cb.onLocalTogglePlayPause,
+        onLocalNext = cb.onLocalNext,
+        onLocalPrev = cb.onLocalPrev,
+        onLocalSeekBy = cb.onLocalSeekBy,
+        onNotify = cb.onNotify,
+    )
 }

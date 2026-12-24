@@ -83,6 +83,8 @@ import com.redline.os.core.model.MediaUiState
 import com.redline.os.core.model.RiderMarkerStyle
 import com.redline.os.core.model.ThermalChimeMode
 import com.redline.os.core.model.UserPrefs
+import com.redline.os.core.ui.theme.GlassTopReflection
+import com.redline.os.core.ui.theme.LocalRedLineBrushes
 import com.redline.os.core.ui.theme.LocalRedLineColors
 import com.redline.os.core.ui.theme.LocalRedLineUiTokens
 import com.redline.os.feature.watch.WatchBridgeState
@@ -161,6 +163,7 @@ fun SettingsOverlay(
 ) {
     val c = LocalRedLineColors.current
     val ui = LocalRedLineUiTokens.current
+    val brushes = LocalRedLineBrushes.current
     var activeTab by remember { mutableStateOf(SettingsTab.DISPLAY) }
     var searchQuery by remember { mutableStateOf("") }
     val q = searchQuery.trim().lowercase()
@@ -168,16 +171,16 @@ fun SettingsOverlay(
 
     Surface(
         modifier = Modifier.fillMaxSize().padding(bottom = 86.dp),
-        color = if (ui.isGlass) Color.Transparent else c.bgCockpit.copy(alpha = ui.overlayAlpha)
+        color = if (ui.isGlass || ui.isCyber) Color.Transparent else c.bgCockpit.copy(alpha = ui.overlayAlpha)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (ui.isGlass) {
+                    if (ui.isGlass || ui.isCyber) {
                         Modifier
-                            .background(c.bgCockpit.copy(alpha = 0.52f))
-                            .background(ui.ambientBackdropBrush(c))
+                            .background(c.bgCockpit.copy(alpha = if (ui.isGlass) 0.52f else 0.78f))
+                            .background(brushes.ambientBackdrop)
                     } else Modifier
                 )
         ) {
@@ -186,8 +189,8 @@ fun SettingsOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(if (ui.isGlass) ui.glassCardBrush(c) else Brush.verticalGradient(listOf(c.bgPanel, c.bgPanel)))
-                    .border(ui.borderWidth, ui.cardBorderBrush(c), RoundedCornerShape(0.dp))
+                    .background(brushes.cardFill)
+                    .border(ui.borderWidth, brushes.cardBorder, RoundedCornerShape(0.dp))
                     .padding(horizontal = 18.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -938,23 +941,17 @@ private fun SettingsBadgedCard(
 ) {
     val c = LocalRedLineColors.current
     val ui = LocalRedLineUiTokens.current
+    val brushes = LocalRedLineBrushes.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(ui.cardCorner))
-            .background(ui.glassCardBrush(c))
-            .border(ui.borderWidth, ui.cardBorderBrush(c), RoundedCornerShape(ui.cardCorner))
+            .background(brushes.cardFill)
+            .border(ui.borderWidth, brushes.cardBorder, RoundedCornerShape(ui.cardCorner))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (ui.isGlass) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(ui.glassTopRimBrush())
-            )
-        }
+        GlassTopReflection()
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -984,17 +981,14 @@ private fun SettingToggleTile(
 ) {
     val c = LocalRedLineColors.current
     val ui = LocalRedLineUiTokens.current
+    val brushes = LocalRedLineBrushes.current
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(ui.controlCorner))
-            .background(ui.glassControlBrush(c, highlighted = checked))
+            .background(if (checked) brushes.controlFillActive else brushes.controlFill)
             .border(
                 width = ui.borderWidth,
-                color = when {
-                    checked -> c.accent.copy(alpha = 0.7f)
-                    ui.isGlass -> Color.White.copy(alpha = 0.34f)
-                    else -> c.borderHairline
-                },
+                color = if (checked) c.accent.copy(alpha = 0.78f) else brushes.controlRim,
                 shape = RoundedCornerShape(ui.controlCorner)
             )
             .clickable(onClick = onToggle)
