@@ -16,9 +16,9 @@ const TARGET_FILE = "FEEDBACK_AND_SUGGESTIONS.md";
 const TARGET_BRANCH = "main";
 
 const SECTION_MAP = {
-  "Bug Report": "## 2. Bug Reports & Glitches",
-  "UI / Audio Feedback": "## 3. UI, Ergonomics & Audio Feedback",
-  "Feature Request": "## 4. Feature Suggestions & Future Ideas",
+  "Bug Report": "## Bugs",
+  "UI / Audio Feedback": "## UI Feedback",
+  "Feature Request": "## Ideas",
 };
 
 const MAX_TITLE_LEN = 160;

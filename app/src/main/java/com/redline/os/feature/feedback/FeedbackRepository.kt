@@ -20,9 +20,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 enum class FeedbackCategory(val label: String, val sectionHeader: String) {
-    BUG("Bug Report", "## 2. Bug Reports & Glitches"),
-    FEATURE("Feature Request", "## 4. Feature Suggestions & Future Ideas"),
-    UI_FEEDBACK("UI / Audio Feedback", "## 3. UI, Ergonomics & Audio Feedback")
+    BUG("Bug Report", "## Bugs"),
+    FEATURE("Feature Request", "## Ideas"),
+    UI_FEEDBACK("UI / Audio Feedback", "## UI Feedback")
 }
 
 sealed class FeedbackSubmitResult {
@@ -80,14 +80,14 @@ class FeedbackRepository @Inject constructor(
         device: String,
         dateStr: String
     ): String {
-        val userId = "rider-${Build.MODEL.filter { it.isLetterOrDigit() }.takeLast(4).lowercase()}"
         val safeTitle = title.replace("|", "/").replace("\n", " ")
-        val safeDetails = details.ifBlank { "-" }.replace("|", "/").replace("\n", " ")
-        return if (category == FeedbackCategory.UI_FEEDBACK) {
-            "| `$userId` | `UI / Audio` | $safeTitle | $safeDetails | `$device • ${BuildConfig.VERSION_NAME}` | `$dateStr` | `New` |"
-        } else {
-            "| `$userId` | $safeTitle | $safeDetails | `$device • ${BuildConfig.VERSION_NAME}` | `$dateStr` | `New` |"
+        val shortMsg = details.ifBlank { "-" }.replace("|", "/").replace("\n", " ")
+        val shortType = when (category) {
+            FeedbackCategory.BUG -> "Bug"
+            FeedbackCategory.FEATURE -> "Idea"
+            FeedbackCategory.UI_FEEDBACK -> "UI"
         }
+        return "| $dateStr | $shortType | $safeTitle | $shortMsg ($device) | New |"
     }
 
     private fun postToProxy(endpoint: String, category: String, title: String, markdown: String): Boolean =
