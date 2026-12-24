@@ -20,6 +20,7 @@ import com.redline.os.core.database.UserPreferencesRepository
 import com.redline.os.core.database.VoiceMemoEntity
 import com.redline.os.core.model.ActiveTab
 import com.redline.os.core.model.AlertSeverity
+import com.redline.os.core.model.AppUiStyle
 import com.redline.os.core.model.BrandAccent
 import com.redline.os.core.model.CityZonePrompt
 import com.redline.os.core.model.CockpitAlert
@@ -1321,6 +1322,10 @@ class CockpitViewModel @Inject constructor(
     fun toggleFlip() = viewModelScope.launch { prefsRepo.setFlipped(!prefs.value.isMapRightFlipped) }
     fun toggleDaylight() = viewModelScope.launch { prefsRepo.setDaylight(!prefs.value.isDaylight) }
     fun setAccent(accent: BrandAccent) = viewModelScope.launch { prefsRepo.setAccent(accent) }
+    fun setUiStyle(style: AppUiStyle) = viewModelScope.launch {
+        prefsRepo.setUiStyle(style)
+        showAlert("UI STYLE", "Switched to ${style.label}", AlertSeverity.INFO)
+    }
     fun setMapStyle(style: MapStyleOption) = viewModelScope.launch {
         prefsRepo.setMapStyle(style)
         _showStylePicker.value = false

@@ -152,7 +152,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            RedLineTheme(isDaylight = prefs.isDaylight, brandAccent = prefs.brandAccent) {
+            RedLineTheme(
+                isDaylight = prefs.isDaylight,
+                brandAccent = prefs.brandAccent,
+                uiStyle = prefs.uiStyle
+            ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (!wizardDismissed) {
                         PermissionWizardScreen(
@@ -245,6 +249,7 @@ class MainActivity : ComponentActivity() {
                             onToggleFlip = viewModel::toggleFlip,
                             onToggleDaylight = viewModel::toggleDaylight,
                             onSelectAccent = viewModel::setAccent,
+                            onSelectUiStyle = viewModel::setUiStyle,
                             onSelectSpeedLimit = viewModel::setOverspeedLimit,
                             onCycleSpeedLimit = viewModel::cycleOverspeedLimit,
                             onApplyCityZoneLimit = viewModel::applyCityZoneSpeedLimit,

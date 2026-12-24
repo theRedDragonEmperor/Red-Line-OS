@@ -9,6 +9,12 @@ enum class BrandAccent(val hex: Long, val label: String) {
     YAMAHA(0xFF2563EB, "Yamaha Blue")
 }
 
+enum class AppUiStyle(val label: String, val subtitle: String) {
+    LIQUID_GLASS("Liquid Glass", "Frosted glass & soft glow"),
+    TACTICAL_CARBON("Tactical Carbon", "Matte steel & sharp lines"),
+    RETRO_CYBER("Neon Cyber", "Indigo void & cyan/magenta")
+}
+
 enum class MapStyleOption(val label: String) {
     STEALTH("Stealth"),
     TERRAIN("Terrain"),
@@ -137,6 +143,7 @@ data class UserPrefs(
     val isMapRightFlipped: Boolean = false,
     val isDaylight: Boolean = false,
     val brandAccent: BrandAccent = BrandAccent.REDLINE,
+    val uiStyle: AppUiStyle = AppUiStyle.LIQUID_GLASS,
     val mapStyle: MapStyleOption = MapStyleOption.STEALTH,
     val mapOrientation: MapOrientationMode = MapOrientationMode.AUTO,
     val riderMarker: RiderMarkerStyle = RiderMarkerStyle.DELTA,

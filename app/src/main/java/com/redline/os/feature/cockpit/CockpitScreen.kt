@@ -117,7 +117,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -168,6 +167,7 @@ import com.redline.os.core.database.ServiceItemEntity
 import com.redline.os.core.database.VoiceMemoEntity
 import com.redline.os.core.model.ActiveTab
 import com.redline.os.core.model.AlertSeverity
+import com.redline.os.core.model.AppUiStyle
 import com.redline.os.core.model.BrandAccent
 import com.redline.os.core.model.BtDeviceType
 import com.redline.os.core.model.CityZonePrompt
@@ -186,6 +186,7 @@ import com.redline.os.core.model.ThermalChimeMode
 import com.redline.os.core.model.UserPrefs
 import com.redline.os.core.util.DevicePerfProfile
 import com.redline.os.core.ui.theme.LocalRedLineColors
+import com.redline.os.core.ui.theme.LocalRedLineUiTokens
 import com.redline.os.feature.calls.IncomingCallState
 import com.redline.os.feature.calls.PhoneNotificationToast
 import com.redline.os.feature.garage.GarageScreen
@@ -298,6 +299,7 @@ fun CockpitScreen(
     onToggleFlip: () -> Unit,
     onToggleDaylight: () -> Unit,
     onSelectAccent: (BrandAccent) -> Unit,
+    onSelectUiStyle: (AppUiStyle) -> Unit,
     onSelectSpeedLimit: (Int) -> Unit,
     onCycleSpeedLimit: () -> Unit,
     onApplyCityZoneLimit: (Int) -> Unit,
@@ -605,6 +607,7 @@ fun CockpitScreen(
                             onToggleDaylight = onToggleDaylight,
                             onToggleFlip = onToggleFlip,
                             onSelectAccent = onSelectAccent,
+                            onSelectUiStyle = onSelectUiStyle,
                             onSelectRiderMarker = onSelectRiderMarker,
                             onToggleTraffic = onToggleTrafficOverlay,
                             onToggleRoadAlerts = onToggleRoadAlerts,
@@ -1487,14 +1490,31 @@ private fun MediaDeckPanel(
         animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
         label = "seekSmooth"
     )
-    val deckBackdrop = remember(showArt, smoothGlow) {
-        Brush.verticalGradient(
-            colors = if (showArt) {
-                listOf(smoothGlow.copy(alpha = 0.24f), Color(0xFF0A0C10), Color(0xFF050608))
-            } else {
-                listOf(Color(0xFF0C0E13), Color(0xFF07080B))
-            }
-        )
+    val ui = LocalRedLineUiTokens.current
+    val deckBackdrop = remember(showArt, smoothGlow, c.bgPanel, c.bgCockpit, ui.style) {
+        when (ui.style) {
+            AppUiStyle.LIQUID_GLASS -> Brush.verticalGradient(
+                colors = if (showArt) {
+                    listOf(smoothGlow.copy(alpha = 0.28f), c.bgPanel, c.bgCockpit)
+                } else {
+                    listOf(c.secondaryGlow.copy(alpha = 0.14f), c.bgPanel, c.bgCockpit)
+                }
+            )
+            AppUiStyle.RETRO_CYBER -> Brush.verticalGradient(
+                colors = if (showArt) {
+                    listOf(Color(0xFFFF2BD6).copy(alpha = 0.20f), c.bgPanel, c.bgCockpit)
+                } else {
+                    listOf(Color(0xFF00F0FF).copy(alpha = 0.16f), c.bgPanel, c.bgCockpit)
+                }
+            )
+            AppUiStyle.TACTICAL_CARBON -> Brush.verticalGradient(
+                colors = if (showArt) {
+                    listOf(smoothGlow.copy(alpha = 0.22f), c.bgPanel, c.bgCockpit)
+                } else {
+                    listOf(c.bgPanel, c.bgCockpit)
+                }
+            )
+        }
     }
 
     var gestureBadge by remember { mutableStateOf<String?>(null) }
@@ -1513,7 +1533,7 @@ private fun MediaDeckPanel(
     Box(
         modifier = modifier
             .background(deckBackdrop)
-            .border(1.dp, smoothGlow.copy(alpha = 0.35f))
+            .border(ui.borderWidth, ui.cardBorderBrush(c), RoundedCornerShape(0.dp))
             .pointerInput(media.isPlaying) {
                 var accumY = 0f
                 detectDragGestures(
@@ -2508,11 +2528,12 @@ private fun OsTaskbar(
     onToggleSettings: () -> Unit
 ) {
     val c = LocalRedLineColors.current
+    val ui = LocalRedLineUiTokens.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(c.surfaceCard)
-            .border(1.dp, c.borderHairline)
+            .background(c.bgPanel)
+            .border(ui.borderWidth, ui.cardBorderBrush(c), RoundedCornerShape(0.dp))
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -3150,10 +3171,11 @@ private fun TaskbarCallPopup(
 @Composable
 private fun TelemetryChip(label: String, value: String, valueColor: Color) {
     val c = LocalRedLineColors.current
+    val ui = LocalRedLineUiTokens.current
     Row(
         modifier = Modifier
-            .background(c.surfaceElevated, RoundedCornerShape(8.dp))
-            .border(1.dp, c.borderHairline, RoundedCornerShape(8.dp))
+            .background(c.surfaceElevated, RoundedCornerShape(ui.controlCorner * 0.75f))
+            .border(ui.borderWidth, c.borderHairline, RoundedCornerShape(ui.controlCorner * 0.75f))
             .padding(horizontal = 7.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -3166,6 +3188,7 @@ private fun TelemetryChip(label: String, value: String, valueColor: Color) {
 @Composable
 private fun DockTab(label: String, icon: ImageVector, active: Boolean, onClick: () -> Unit) {
     val c = LocalRedLineColors.current
+    val ui = LocalRedLineUiTokens.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scaleState = animateFloatAsState(
@@ -3196,9 +3219,9 @@ private fun DockTab(label: String, icon: ImageVector, active: Boolean, onClick: 
                 scaleX = s
                 scaleY = s
             }
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(ui.controlCorner))
             .background(bgColor)
-            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
+            .border(ui.borderWidth, borderColor, RoundedCornerShape(ui.controlCorner))
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -3247,513 +3270,6 @@ private fun MiniIconButton(icon: ImageVector, onClick: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(15.dp))
-    }
-}
-
-private enum class SettingsTab(val label: String, val subtitle: String, val icon: ImageVector) {
-    DISPLAY("Display", "Theme, layout & accent colors", Icons.Rounded.BrightnessMedium),
-    MAP_NAV("Map & Nav", "Rider marker, traffic & speed limit", Icons.Rounded.Navigation),
-    AUDIO_LYRICS("Audio & Lyrics", "Voice ducking, lyrics animations & font", Icons.Rounded.Subtitles),
-    ALERTS("Alerts", "Chimes, hydration, OBD-II & safety", Icons.Rounded.NotificationsActive),
-    WATCH("Watch", "WearOS & Apple Watch sync, preview & pairing", Icons.Rounded.Watch),
-    SYSTEM("System", "Test bench, updates & diagnostics", Icons.Rounded.Settings)
-}
-
-@Composable
-private fun SettingsOverlay(
-    prefs: UserPrefs,
-    telemetry: CockpitTelemetryState,
-    media: MediaUiState,
-    watchState: WatchBridgeState,
-    onClose: () -> Unit,
-    onToggleDaylight: () -> Unit,
-    onToggleFlip: () -> Unit,
-    onSelectAccent: (BrandAccent) -> Unit,
-    onSelectRiderMarker: (RiderMarkerStyle) -> Unit,
-    onToggleTraffic: () -> Unit,
-    onToggleRoadAlerts: () -> Unit,
-    onSelectSpeedLimit: (Int) -> Unit,
-    onSelectHydrationMins: (Int) -> Unit,
-    onToggleWatchVibe: () -> Unit,
-    onToggleWatchBleAdvertise: () -> Unit,
-    onToggleWatchShowSpeed: () -> Unit,
-    onToggleWatchShowTurn: () -> Unit,
-    onToggleWatchShowEta: () -> Unit,
-    onToggleWatchShowMedia: () -> Unit,
-    onToggleWatchShowSos: () -> Unit,
-    onTestWatchBuzz: () -> Unit,
-    onTestWatchSosSync: () -> Unit,
-    onToggleMovingLockout: () -> Unit,
-    onToggleObdSync: () -> Unit,
-    onSelectThermalChime: (ThermalChimeMode) -> Unit,
-    onSelectDuckingMode: (DuckingMode) -> Unit,
-    onTtsVolumeChange: (Int) -> Unit,
-    onMusicDuckChange: (Int) -> Unit,
-    onTtsSpeechRateChange: (Float) -> Unit,
-    onToggleLyricsWipeFill: () -> Unit,
-    onToggleLyricsBlurDepth: () -> Unit,
-    onToggleLyricsScaleGlow: () -> Unit,
-    onToggleLyricsSpringSlide: () -> Unit,
-    onToggleLyricsBeatGlow: () -> Unit,
-    onToggleLyricsTypewriter: () -> Unit,
-    onToggleLyricsTiltFlip: () -> Unit,
-    onSelectLyricsFontSize: (LyricsFontSize) -> Unit,
-    onTestNavChime: () -> Unit,
-    onTestOverspeedAlert: () -> Unit,
-    onTestCall: () -> Unit,
-    onTestNotification: () -> Unit,
-    onCheckUpdates: () -> Unit,
-    onOpenOledHud: () -> Unit,
-    onTriggerTestSos: () -> Unit,
-    onReset: () -> Unit
-) {
-    val c = LocalRedLineColors.current
-    var activeTab by remember { mutableStateOf(SettingsTab.DISPLAY) }
-
-    Surface(
-        modifier = Modifier.fillMaxSize().padding(bottom = 86.dp),
-        color = c.bgCockpit.copy(alpha = 0.98f)
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Clean Top Header Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(c.bgPanel)
-                    .border(1.dp, c.borderHairline)
-                    .padding(horizontal = 20.dp, vertical = 11.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text("RedLine OS Settings", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Black)
-                    Text(activeTab.subtitle, color = c.textSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MiniPillButton("Reset Defaults", onReset)
-                    MiniPillButton("✕ Close", onClose)
-                }
-            }
-
-            // Main Split Body: Left Sidebar Category Tabs | Right Uniform Card Grid
-            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                // Left Sidebar Tabs
-                Column(
-                    modifier = Modifier
-                        .width(178.dp)
-                        .fillMaxHeight()
-                        .background(c.bgPanel.copy(alpha = 0.82f))
-                        .border(1.dp, c.borderHairline)
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    SettingsTab.entries.forEach { tab ->
-                        val selected = activeTab == tab
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) c.accent.copy(alpha = 0.18f) else Color.Transparent)
-                                .border(
-                                    1.dp,
-                                    if (selected) c.accent.copy(alpha = 0.72f) else Color.Transparent,
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .clickable { activeTab = tab }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                tint = if (selected) c.accent else c.textSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = tab.label,
-                                color = if (selected) Color.White else c.textPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.weight(1f))
-
-                    Button(
-                        onClick = onClose,
-                        colors = ButtonDefaults.buttonColors(containerColor = c.accent),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().height(40.dp)
-                    ) {
-                        Text("Done", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp)
-                    }
-                }
-
-                // Right Content Pane: Smooth Crossfade between uniform cards per category
-                AnimatedContent(
-                    targetState = activeTab,
-                    transitionSpec = {
-                        (fadeIn(tween(210, easing = FastOutSlowInEasing)) +
-                            slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 20 }) togetherWith
-                            (fadeOut(tween(130, easing = FastOutSlowInEasing)) +
-                                slideOutVertically(tween(130, easing = FastOutSlowInEasing)) { -it / 28 })
-                    },
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    label = "settingsTabPane"
-                ) { tab ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        when (tab) {
-                            SettingsTab.DISPLAY -> {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        ToggleRow("Sun Daylight Mode", prefs.isDaylight, onToggleDaylight)
-                                    }
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        ToggleRow("Flip Cockpit (40/60)", prefs.isMapRightFlipped, onToggleFlip)
-                                    }
-                                }
-                                SettingsSectionCard(title = "BRAND ACCENT THEME") {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        BrandAccent.entries.forEach { acc ->
-                                            val isSelected = prefs.brandAccent == acc
-                                            Row(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(if (isSelected) Color(acc.hex).copy(alpha = 0.22f) else c.surfaceElevated)
-                                                    .border(
-                                                        if (isSelected) 1.5.dp else 1.dp,
-                                                        if (isSelected) Color(acc.hex) else c.borderHairline,
-                                                        RoundedCornerShape(10.dp)
-                                                    )
-                                                    .clickable { onSelectAccent(acc) }
-                                                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(16.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Color(acc.hex))
-                                                        .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
-                                                )
-                                                Text(
-                                                    acc.label,
-                                                    color = if (isSelected) Color.White else c.textPrimary,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            SettingsTab.MAP_NAV -> {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        ToggleRow("TomTom Live Traffic Layer", prefs.trafficOverlayEnabled, onToggleTraffic)
-                                    }
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        ToggleRow("Speed Camera & Toll Alerts", prefs.roadAlertsEnabled, onToggleRoadAlerts)
-                                    }
-                                }
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        OptionCardRow("Rider Marker") {
-                                            RiderMarkerStyle.entries.forEach { mk ->
-                                                ChipChoice(mk.label, prefs.riderMarker == mk) { onSelectRiderMarker(mk) }
-                                            }
-                                        }
-                                    }
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        OptionCardRow("Speed Limit") {
-                                            listOf(60, 80, 100, 120).forEach { lim ->
-                                                ChipChoice("$lim", prefs.overspeedLimitKmh == lim) { onSelectSpeedLimit(lim) }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            SettingsTab.AUDIO_LYRICS -> {
-                                // Card 1: Lyrics Animations & Font Size
-                                SettingsSectionCard(title = "LYRICS ANIMATIONS & FONT SIZE") {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            ToggleRow("Karaoke Wipe Fill", prefs.lyricsWipeFill, onToggleLyricsWipeFill)
-                                        }
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            ToggleRow("Blur / Depth Fade", prefs.lyricsBlurDepth, onToggleLyricsBlurDepth)
-                                        }
-                                    }
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            ToggleRow("Scale & Glow Highlight", prefs.lyricsScaleGlow, onToggleLyricsScaleGlow)
-                                        }
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            ToggleRow("Spring Bounce Slide", prefs.lyricsSpringSlide, onToggleLyricsSpringSlide)
-                                        }
-                                    }
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            ToggleRow("Neon Pulse Beat Glow", prefs.lyricsBeatGlow, onToggleLyricsBeatGlow)
-                                        }
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            ToggleRow("Typewriter Reveal", prefs.lyricsTypewriter, onToggleLyricsTypewriter)
-                                        }
-                                    }
-                                    ToggleRow("3D Tilt Flip-In", prefs.lyricsTiltFlip, onToggleLyricsTiltFlip)
-                                    OptionCardRow("Font Size") {
-                                        LyricsFontSize.entries.forEach { fs ->
-                                            ChipChoice(fs.label, prefs.lyricsFontSize == fs) { onSelectLyricsFontSize(fs) }
-                                        }
-                                    }
-                                }
-
-                                // Card 2: Voice & Helmet Intercom Ducking
-                                SettingsSectionCard(title = "VOICE & HELMET INTERCOM DUCKING") {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Ducking Mode", color = c.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            DuckingMode.entries.forEach { mode ->
-                                                ChipChoice(mode.label, prefs.duckingMode == mode) { onSelectDuckingMode(mode) }
-                                            }
-                                        }
-                                    }
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text("Voice ${prefs.ttsBalancePct}%", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(72.dp))
-                                            TacticalSlider(
-                                                value = ((prefs.ttsBalancePct - 20) / 80f).coerceIn(0f, 1f),
-                                                accentColor = c.accent,
-                                                trackColor = c.surfaceElevated,
-                                                onValueChange = { onTtsVolumeChange((20 + it * 80).toInt()) },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text("Duck ${prefs.musicBalancePct}%", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(68.dp))
-                                            TacticalSlider(
-                                                value = ((prefs.musicBalancePct - 10) / 80f).coerceIn(0f, 1f),
-                                                accentColor = Color(0xFF38BDF8),
-                                                trackColor = c.surfaceElevated,
-                                                onValueChange = { onMusicDuckChange((10 + it * 80).toInt()) },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                    }
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Voice Speed", color = c.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            listOf(0.85f to "0.85x", 1.0f to "1.0x", 1.15f to "1.15x", 1.3f to "1.3x").forEach { (rate, label) ->
-                                                ChipChoice(label, kotlin.math.abs(prefs.ttsSpeechRate - rate) < 0.05f) { onTtsSpeechRateChange(rate) }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            SettingsTab.ALERTS -> {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        ToggleRow("Watch Overspeed Vibration", prefs.watchOverspeedVibe, onToggleWatchVibe)
-                                    }
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        ToggleRow("OBD-II Bike Sync (ELM327)", prefs.obdSyncEnabled, onToggleObdSync)
-                                    }
-                                }
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        ToggleRow("Moving Typing Lockout (>10)", prefs.movingLockoutEnabled, onToggleMovingLockout)
-                                    }
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        OptionCardRow("Thermal Chime") {
-                                            ThermalChimeMode.entries.forEach { mode ->
-                                                ChipChoice(mode.label, prefs.thermalChimeMode == mode) { onSelectThermalChime(mode) }
-                                            }
-                                        }
-                                    }
-                                }
-                                OptionCardRow("Hydration Reminder") {
-                                    listOf(30, 60, 90, 120).forEach { mins ->
-                                        ChipChoice("${mins}m", prefs.hydrationMins == mins) { onSelectHydrationMins(mins) }
-                                    }
-                                }
-                            }
-
-                            SettingsTab.WATCH -> {
-                                WatchSettingsTab(
-                                    prefs = prefs,
-                                    telemetry = telemetry,
-                                    media = media,
-                                    watchState = watchState,
-                                    onToggleBleAdvertise = onToggleWatchBleAdvertise,
-                                    onToggleShowSpeed = onToggleWatchShowSpeed,
-                                    onToggleShowTurn = onToggleWatchShowTurn,
-                                    onToggleOverspeedVibe = onToggleWatchVibe,
-                                    onToggleShowEta = onToggleWatchShowEta,
-                                    onToggleShowMedia = onToggleWatchShowMedia,
-                                    onToggleShowSos = onToggleWatchShowSos,
-                                    onTestBuzz = onTestWatchBuzz,
-                                    onTestSosSync = onTestWatchSosSync
-                                )
-                            }
-
-                            SettingsTab.SYSTEM -> {
-                                SettingsSectionCard(title = "DIAGNOSTICS, UPDATES & TEST BENCH") {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        SettingsActionTile("Nav Chime", "Test turn alert SFX", c.accent, Modifier.weight(1f), onTestNavChime)
-                                        SettingsActionTile("Overspeed Alert", "Test shift beep", Color(0xFFF59E0B), Modifier.weight(1f), onTestOverspeedAlert)
-                                        SettingsActionTile("Test Call", "Preview incoming popup", Color(0xFF22C55E), Modifier.weight(1f), onTestCall)
-                                    }
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        SettingsActionTile("Test Notification", "Preview taskbar toast", Color(0xFF38BDF8), Modifier.weight(1f), onTestNotification)
-                                        SettingsActionTile("Check Updates", "Query GitHub Releases", c.accent, Modifier.weight(1f), onCheckUpdates)
-                                        SettingsActionTile("OLED Minimal HUD", "Open night saver mode", Color(0xFFE4E4E7), Modifier.weight(1f), onOpenOledHud)
-                                    }
-                                    SettingsActionTile("Trigger Test Crash SOS", "Opens countdown overlay safely", Color(0xFFEF4444), Modifier.fillMaxWidth(), onTriggerTestSos)
-                                }
-
-                                // Minimal About Section: App Version + Developer Credentials only
-                                val aboutCtx = LocalContext.current
-                                val shortSha = remember { BuildConfig.BUILD_GIT_SHA.take(7) }
-                                val versionLabel = remember {
-                                    buildString {
-                                        append("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                                        if (shortSha.isNotBlank()) append(" • $shortSha")
-                                    }
-                                }
-                                SettingsSectionCard(title = "ABOUT") {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    "RedLine OS",
-                                                    color = c.textPrimary,
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.Black
-                                                )
-                                                Text(
-                                                    versionLabel,
-                                                    color = c.accent,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    style = TextStyle(fontFeatureSettings = "tnum")
-                                                )
-                                            }
-                                            Text(
-                                                "Built by @theRedDragonEmperor",
-                                                color = c.textSecondary,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                        }
-                                        Row(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(9.dp))
-                                                .background(c.surfaceElevated)
-                                                .border(1.dp, c.borderHairline, RoundedCornerShape(9.dp))
-                                                .clickable {
-                                                    runCatching {
-                                                        val intent = Intent(
-                                                            Intent.ACTION_VIEW,
-                                                            Uri.parse("https://github.com/theRedDragonEmperor/Red-Line-OS")
-                                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                        aboutCtx.startActivity(intent)
-                                                    }
-                                                }
-                                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                "GitHub",
-                                                color = Color.White,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.ExtraBold
-                                            )
-                                            Text(
-                                                "↗",
-                                                color = c.accent,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Black
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsSectionCard(
-    title: String,
-    content: @Composable () -> Unit
-) {
-    val c = LocalRedLineColors.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(c.surfaceCard, RoundedCornerShape(12.dp))
-            .border(1.dp, c.borderHairline, RoundedCornerShape(12.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(title, color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
-        content()
-    }
-}
-
-@Composable
-private fun SettingsActionTile(
-    title: String,
-    subtitle: String,
-    accent: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val c = LocalRedLineColors.current
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(c.surfaceElevated)
-            .border(1.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, color = c.textSecondary, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -4061,75 +3577,6 @@ private fun TacticalSlider(
             }
         }
     )
-}
-
-@Composable
-private fun OptionCardRow(label: String, content: @Composable () -> Unit) {
-    val c = LocalRedLineColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(50.dp)
-            .background(c.surfaceCard, RoundedCornerShape(10.dp))
-            .border(1.dp, c.borderHairline, RoundedCornerShape(10.dp))
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun ToggleRow(label: String, checked: Boolean, onToggle: () -> Unit) {
-    val c = LocalRedLineColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(50.dp)
-            .background(c.surfaceCard, RoundedCornerShape(10.dp))
-            .border(1.dp, c.borderHairline, RoundedCornerShape(10.dp))
-            .clickable(onClick = onToggle)
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Switch(checked = checked, onCheckedChange = { onToggle() })
-    }
-}
-
-@Composable
-private fun ChipChoice(label: String, active: Boolean, onClick: () -> Unit) {
-    val c = LocalRedLineColors.current
-    val bgColor by animateColorAsState(
-        targetValue = if (active) c.accent else c.surfaceElevated,
-        animationSpec = tween(180, easing = FastOutSlowInEasing),
-        label = "chipBg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (active) c.accent else c.borderHairline,
-        animationSpec = tween(180, easing = FastOutSlowInEasing),
-        label = "chipBorder"
-    )
-    val fgColor by animateColorAsState(
-        targetValue = if (active) Color.White else c.textPrimary,
-        animationSpec = tween(160),
-        label = "chipFg"
-    )
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(bgColor)
-            .border(1.dp, borderColor, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp)
-    ) {
-        Text(label, color = fgColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-    }
 }
 
 private fun toggleTorch(context: Context, enable: Boolean): Boolean {

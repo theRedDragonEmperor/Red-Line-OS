@@ -1,0 +1,1118 @@
+package com.redline.os.feature.cockpit
+
+import android.content.Intent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BrightnessMedium
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Watch
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
+import com.redline.os.BuildConfig
+import com.redline.os.core.model.AppUiStyle
+import com.redline.os.core.model.BrandAccent
+import com.redline.os.core.model.CockpitTelemetryState
+import com.redline.os.core.model.DuckingMode
+import com.redline.os.core.model.LyricsFontSize
+import com.redline.os.core.model.MediaUiState
+import com.redline.os.core.model.RiderMarkerStyle
+import com.redline.os.core.model.ThermalChimeMode
+import com.redline.os.core.model.UserPrefs
+import com.redline.os.core.ui.theme.LocalRedLineColors
+import com.redline.os.core.ui.theme.LocalRedLineUiTokens
+import com.redline.os.feature.watch.WatchBridgeState
+import com.redline.os.feature.watch.WatchSettingsTab
+import kotlin.math.abs
+
+enum class SettingsTab(
+    val label: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val count: Int
+) {
+    DISPLAY("Display", "UI style, daylight mode & brand accents", Icons.Rounded.BrightnessMedium, 4),
+    MAP_NAV("Map & Nav", "Rider marker, live traffic & speed limit", Icons.Rounded.Navigation, 4),
+    AUDIO_LYRICS("Audio & Lyrics", "Helmet voice ducking, lyrics FX & font", Icons.Rounded.Subtitles, 11),
+    ALERTS("Alerts", "Chimes, hydration, OBD-II & safety", Icons.Rounded.NotificationsActive, 5),
+    WATCH("Watch", "WearOS & Apple Watch sync, preview & pairing", Icons.Rounded.Watch, 7),
+    SYSTEM("System", "Test bench, updates, OLED HUD & about", Icons.Rounded.Settings, 8)
+}
+
+/**
+ * Reworked RedLine OS Settings Overlay:
+ * - Sticky Header with live global Search Bar (filters across all categories)
+ * - Smoothly scrollable Left Sidebar with icon badges, active pill & item count badges
+ * - Scrollable right pane with icon-badged section cards & descriptive toggle subtitles
+ * - Sticky Footer with Reset Defaults & Done always accessible
+ */
+@Composable
+fun SettingsOverlay(
+    prefs: UserPrefs,
+    telemetry: CockpitTelemetryState,
+    media: MediaUiState,
+    watchState: WatchBridgeState,
+    onClose: () -> Unit,
+    onToggleDaylight: () -> Unit,
+    onToggleFlip: () -> Unit,
+    onSelectAccent: (BrandAccent) -> Unit,
+    onSelectUiStyle: (AppUiStyle) -> Unit,
+    onSelectRiderMarker: (RiderMarkerStyle) -> Unit,
+    onToggleTraffic: () -> Unit,
+    onToggleRoadAlerts: () -> Unit,
+    onSelectSpeedLimit: (Int) -> Unit,
+    onSelectHydrationMins: (Int) -> Unit,
+    onToggleWatchVibe: () -> Unit,
+    onToggleWatchBleAdvertise: () -> Unit,
+    onToggleWatchShowSpeed: () -> Unit,
+    onToggleWatchShowTurn: () -> Unit,
+    onToggleWatchShowEta: () -> Unit,
+    onToggleWatchShowMedia: () -> Unit,
+    onToggleWatchShowSos: () -> Unit,
+    onTestWatchBuzz: () -> Unit,
+    onTestWatchSosSync: () -> Unit,
+    onToggleMovingLockout: () -> Unit,
+    onToggleObdSync: () -> Unit,
+    onSelectThermalChime: (ThermalChimeMode) -> Unit,
+    onSelectDuckingMode: (DuckingMode) -> Unit,
+    onTtsVolumeChange: (Int) -> Unit,
+    onMusicDuckChange: (Int) -> Unit,
+    onTtsSpeechRateChange: (Float) -> Unit,
+    onToggleLyricsWipeFill: () -> Unit,
+    onToggleLyricsBlurDepth: () -> Unit,
+    onToggleLyricsScaleGlow: () -> Unit,
+    onToggleLyricsSpringSlide: () -> Unit,
+    onToggleLyricsBeatGlow: () -> Unit,
+    onToggleLyricsTypewriter: () -> Unit,
+    onToggleLyricsTiltFlip: () -> Unit,
+    onSelectLyricsFontSize: (LyricsFontSize) -> Unit,
+    onTestNavChime: () -> Unit,
+    onTestOverspeedAlert: () -> Unit,
+    onTestCall: () -> Unit,
+    onTestNotification: () -> Unit,
+    onCheckUpdates: () -> Unit,
+    onOpenOledHud: () -> Unit,
+    onTriggerTestSos: () -> Unit,
+    onReset: () -> Unit
+) {
+    val c = LocalRedLineColors.current
+    val ui = LocalRedLineUiTokens.current
+    var activeTab by remember { mutableStateOf(SettingsTab.DISPLAY) }
+    var searchQuery by remember { mutableStateOf("") }
+    val q = searchQuery.trim().lowercase()
+    val searching = q.isNotEmpty()
+
+    Surface(
+        modifier = Modifier.fillMaxSize().padding(bottom = 86.dp),
+        color = c.bgCockpit.copy(alpha = 0.98f)
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 1. STICKY HEADER: Title + Live Search Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(c.bgPanel)
+                    .border(ui.borderWidth, ui.cardBorderBrush(c), RoundedCornerShape(0.dp))
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(ui.controlCorner * 0.8f))
+                            .background(c.accent.copy(alpha = 0.16f))
+                            .border(1.dp, c.accent.copy(alpha = 0.5f), RoundedCornerShape(ui.controlCorner * 0.8f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = null,
+                            tint = c.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            "RedLine OS Settings",
+                            color = c.textPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        Text(
+                            if (searching) "Searching all categories for \"$searchQuery\"" else activeTab.subtitle,
+                            color = c.textSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Compact live search input pill
+                Row(
+                    modifier = Modifier
+                        .width(248.dp)
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(ui.controlCorner))
+                        .background(c.surfaceElevated)
+                        .border(
+                            width = ui.borderWidth,
+                            color = if (searching) c.accent.copy(alpha = 0.7f) else c.borderHairline,
+                            shape = RoundedCornerShape(ui.controlCorner)
+                        )
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search settings",
+                        tint = if (searching) c.accent else c.textSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                "Search settings...",
+                                color = c.textSecondary,
+                                fontSize = 11.5.sp
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = c.textPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            cursorBrush = SolidColor(c.accent),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (searching) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Clear search",
+                            tint = c.textSecondary,
+                            modifier = Modifier
+                                .size(15.dp)
+                                .clickable { searchQuery = "" }
+                        )
+                    }
+                }
+            }
+
+            // 2. SPLIT BODY: Scrollable Sidebar (Left) | Scrollable Content Pane (Right)
+            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                // Scrollable Left Sidebar with Icon Badges & Setting Count Chips
+                Column(
+                    modifier = Modifier
+                        .width(196.dp)
+                        .fillMaxHeight()
+                        .background(c.bgPanel.copy(alpha = 0.88f))
+                        .border(ui.borderWidth, c.borderHairline, RoundedCornerShape(0.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SettingsTab.entries.forEach { tab ->
+                        val selected = !searching && activeTab == tab
+                        val bg by animateColorAsState(
+                            targetValue = if (selected) c.accent.copy(alpha = 0.16f) else Color.Transparent,
+                            animationSpec = tween(180, easing = FastOutSlowInEasing),
+                            label = "settingsTabBg"
+                        )
+                        val borderCol by animateColorAsState(
+                            targetValue = if (selected) c.accent.copy(alpha = 0.72f) else Color.Transparent,
+                            animationSpec = tween(180, easing = FastOutSlowInEasing),
+                            label = "settingsTabBorder"
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(ui.controlCorner))
+                                .background(bg)
+                                .border(ui.borderWidth, borderCol, RoundedCornerShape(ui.controlCorner))
+                                .clickable {
+                                    searchQuery = ""
+                                    activeTab = tab
+                                }
+                                .padding(horizontal = 9.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            // Icon badge
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selected) c.accent.copy(alpha = 0.25f) else c.surfaceElevated),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.label,
+                                    tint = if (selected) c.accent else c.textSecondary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            Text(
+                                text = tab.label,
+                                color = if (selected) c.textPrimary else c.textSecondary,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = tab.count.toString(),
+                                color = if (selected) Color.White else c.textSecondary,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Black,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (selected) c.accent else c.surfaceElevated)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Right Scrollable Pane (switches smoothly between tabs OR shows live search results)
+                if (searching) {
+                    val quickResults = remember(q, prefs) {
+                        buildList {
+                            fun addIf(key: String, title: String, subtitle: String, tab: SettingsTab, checked: Boolean?, action: () -> Unit) {
+                                if (q in key.lowercase() || q in title.lowercase() || q in subtitle.lowercase() || q in tab.label.lowercase()) {
+                                    add(SearchSettingItem(title, subtitle, tab, checked, action))
+                                }
+                            }
+                            addIf("daylight sun theme light dark", "Sun Daylight Mode", "High-contrast light palette for direct sunlight", SettingsTab.DISPLAY, prefs.isDaylight, onToggleDaylight)
+                            addIf("flip cockpit layout 60 40 map left right", "Flip Cockpit (40/60)", "Swap map & media deck sides", SettingsTab.DISPLAY, prefs.isMapRightFlipped, onToggleFlip)
+                            addIf("ui style liquid glass tactical carbon neon cyber", "App UI Style", "Jump to Liquid Glass / Carbon / Neon Cyber", SettingsTab.DISPLAY, null) { searchQuery = ""; activeTab = SettingsTab.DISPLAY }
+                            addIf("brand accent color red ktm green blue", "Brand Accent Theme", "Jump to accent color selector", SettingsTab.DISPLAY, null) { searchQuery = ""; activeTab = SettingsTab.DISPLAY }
+                            addIf("traffic tomtom live layer", "TomTom Live Traffic Layer", "Show real-time traffic congestion overlay on map", SettingsTab.MAP_NAV, prefs.trafficOverlayEnabled, onToggleTraffic)
+                            addIf("speed camera toll road alerts", "Speed Camera & Toll Alerts", "Offline OSM warnings + voice chime", SettingsTab.MAP_NAV, prefs.roadAlertsEnabled, onToggleRoadAlerts)
+                            addIf("rider marker delta sportbike helmet naked", "Rider Marker Style", "Jump to map marker picker", SettingsTab.MAP_NAV, null) { searchQuery = ""; activeTab = SettingsTab.MAP_NAV }
+                            addIf("overspeed limit kmh", "Speed Limit Threshold", "Current limit: ${prefs.overspeedLimitKmh} km/h", SettingsTab.MAP_NAV, null) { searchQuery = ""; activeTab = SettingsTab.MAP_NAV }
+                            addIf("lyrics karaoke wipe fill", "Karaoke Wipe Fill", "Smooth horizontal progress fill on active lyric", SettingsTab.AUDIO_LYRICS, prefs.lyricsWipeFill, onToggleLyricsWipeFill)
+                            addIf("lyrics blur depth fade", "Blur / Depth Fade", "Soft focus falloff on inactive lyrics lines", SettingsTab.AUDIO_LYRICS, prefs.lyricsBlurDepth, onToggleLyricsBlurDepth)
+                            addIf("lyrics scale glow active", "Scale & Glow Active Line", "Emphasize the currently sung line", SettingsTab.AUDIO_LYRICS, prefs.lyricsScaleGlow, onToggleLyricsScaleGlow)
+                            addIf("lyrics spring slide scroll", "Spring Slide Scroll", "Bouncy vertical choreography between lines", SettingsTab.AUDIO_LYRICS, prefs.lyricsSpringSlide, onToggleLyricsSpringSlide)
+                            addIf("lyrics neon pulse beat glow", "Neon Pulse Beat Glow", "Ambient accent halo synced to playback", SettingsTab.AUDIO_LYRICS, prefs.lyricsBeatGlow, onToggleLyricsBeatGlow)
+                            addIf("lyrics typewriter reveal", "Typewriter Reveal", "Animate characters revealing smoothly", SettingsTab.AUDIO_LYRICS, prefs.lyricsTypewriter, onToggleLyricsTypewriter)
+                            addIf("lyrics 3d tilt flip", "3D Tilt Flip-In", "Perspective flip entrance for new lines", SettingsTab.AUDIO_LYRICS, prefs.lyricsTiltFlip, onToggleLyricsTiltFlip)
+                            addIf("voice ducking helmet intercom tts volume speed", "Voice & Ducking Controls", "Jump to helmet audio balance & speed", SettingsTab.AUDIO_LYRICS, null) { searchQuery = ""; activeTab = SettingsTab.AUDIO_LYRICS }
+                            addIf("watch overspeed vibration buzz", "Watch Overspeed Vibration", "Pulse wrist haptics when exceeding limit", SettingsTab.ALERTS, prefs.watchOverspeedVibe, onToggleWatchVibe)
+                            addIf("obd elm327 rpm coolant gear", "OBD-II Bike Sync (ELM327)", "Show live Gear, RPM & Coolant chip", SettingsTab.ALERTS, prefs.obdSyncEnabled, onToggleObdSync)
+                            addIf("moving typing lockout safety keyboard", "Moving Typing Lockout (>10 km/h)", "Prevent typing while bike is moving", SettingsTab.ALERTS, prefs.movingLockoutEnabled, onToggleMovingLockout)
+                            addIf("thermal chime overheat mode", "Thermal Chime Mode", "Current: ${prefs.thermalChimeMode.label}", SettingsTab.ALERTS, null) { searchQuery = ""; activeTab = SettingsTab.ALERTS }
+                            addIf("hydration reminder break timer", "Hydration Reminder", "Current: every ${prefs.hydrationMins} min", SettingsTab.ALERTS, null) { searchQuery = ""; activeTab = SettingsTab.ALERTS }
+                            addIf("ble advertise watch pair bluetooth apple ultra wearos", "BLE Advertise (Pair Watch)", "Broadcast encrypted GATT service 0000AB00", SettingsTab.WATCH, prefs.watchBleAdvertise, onToggleWatchBleAdvertise)
+                            addIf("watch speed limit", "Watch: Speed & Limit", "Show live speed & limit badge on wrist", SettingsTab.WATCH, prefs.watchShowSpeed, onToggleWatchShowSpeed)
+                            addIf("watch turn arrow navigation", "Watch: Turn Arrow & Dist", "Show next maneuver on wrist", SettingsTab.WATCH, prefs.watchShowTurn, onToggleWatchShowTurn)
+                            addIf("watch eta distance left", "Watch: ETA & Dist Left", "Display remaining time & km on watch", SettingsTab.WATCH, prefs.watchShowEta, onToggleWatchShowEta)
+                            addIf("watch media now playing music", "Watch: Now Playing", "Mirror song title & playback controls", SettingsTab.WATCH, prefs.watchShowMedia, onToggleWatchShowMedia)
+                            addIf("watch crash sos sync", "Watch: Crash SOS Sync", "Bidirectional cancel / send from wrist", SettingsTab.WATCH, prefs.watchShowSos, onToggleWatchShowSos)
+                            addIf("update github check version", "Check Updates", "Query latest GitHub release APK", SettingsTab.SYSTEM, null, onCheckUpdates)
+                            addIf("oled minimal hud night saver", "OLED Minimal HUD", "Open pure-black battery/thermal saver mode", SettingsTab.SYSTEM, null, onOpenOledHud)
+                            addIf("sos crash test emergency", "Trigger Test Crash SOS", "Safely preview countdown overlay", SettingsTab.SYSTEM, null, onTriggerTestSos)
+                            addIf("about version credits github", "About RedLine OS", "Version ${BuildConfig.VERSION_NAME} • @theRedDragonEmperor", SettingsTab.SYSTEM, null) { searchQuery = ""; activeTab = SettingsTab.SYSTEM }
+                        }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (quickResults.isEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 48.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Rounded.Search, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(30.dp))
+                                Text("No settings match \"$searchQuery\"", color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text("Try searching \"lyrics\", \"watch\", \"traffic\", \"speed\", or \"theme\"", color = c.textSecondary, fontSize = 11.sp)
+                            }
+                        } else {
+                            Text(
+                                "${quickResults.size} MATCHING SETTINGS",
+                                color = c.textSecondary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.sp
+                            )
+                            quickResults.forEach { item ->
+                                if (item.checked != null) {
+                                    SettingToggleTile(
+                                        title = item.title,
+                                        subtitle = "${item.tab.label} • ${item.subtitle}",
+                                        checked = item.checked,
+                                        onToggle = item.onAction
+                                    )
+                                } else {
+                                    SettingsActionRow(
+                                        title = item.title,
+                                        subtitle = "${item.tab.label} • ${item.subtitle}",
+                                        accent = c.accent,
+                                        onClick = item.onAction
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    AnimatedContent(
+                        targetState = activeTab,
+                        transitionSpec = {
+                            (fadeIn(tween(210, easing = FastOutSlowInEasing)) +
+                                slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 22 }) togetherWith
+                                (fadeOut(tween(130, easing = FastOutSlowInEasing)) +
+                                    slideOutVertically(tween(130, easing = FastOutSlowInEasing)) { -it / 28 })
+                        },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        label = "settingsTabPane"
+                    ) { tab ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            when (tab) {
+                                SettingsTab.DISPLAY -> {
+                                    SettingsBadgedCard(
+                                        title = "APPEARANCE & LAYOUT",
+                                        icon = Icons.Rounded.BrightnessMedium
+                                    ) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            SettingToggleTile(
+                                                title = "Sun Daylight Mode",
+                                                subtitle = "High-contrast light palette for bright rides",
+                                                checked = prefs.isDaylight,
+                                                modifier = Modifier.weight(1f),
+                                                onToggle = onToggleDaylight
+                                            )
+                                            SettingToggleTile(
+                                                title = "Flip Cockpit (40/60)",
+                                                subtitle = "Swap map panel and media deck positions",
+                                                checked = prefs.isMapRightFlipped,
+                                                modifier = Modifier.weight(1f),
+                                                onToggle = onToggleFlip
+                                            )
+                                        }
+                                    }
+
+                                    SettingsBadgedCard(
+                                        title = "APP UI STYLE (WHOLE COCKPIT)",
+                                        icon = Icons.Rounded.Palette
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            AppUiStyle.entries.forEach { st ->
+                                                val isSelected = prefs.uiStyle == st
+                                                val swatchBrush = when (st) {
+                                                    AppUiStyle.LIQUID_GLASS -> Brush.linearGradient(
+                                                        listOf(Color(0xFF1E3A5F), Color(0xFF0F172A), Color(0xFF38BDF8).copy(alpha = 0.55f))
+                                                    )
+                                                    AppUiStyle.TACTICAL_CARBON -> Brush.linearGradient(
+                                                        listOf(Color(0xFF18181F), Color(0xFF09090C))
+                                                    )
+                                                    AppUiStyle.RETRO_CYBER -> Brush.linearGradient(
+                                                        listOf(Color(0xFF2B1055), Color(0xFF00F0FF).copy(alpha = 0.5f), Color(0xFFFF2BD6).copy(alpha = 0.55f))
+                                                    )
+                                                }
+                                                val cardCorner = when (st) {
+                                                    AppUiStyle.LIQUID_GLASS -> 16.dp
+                                                    AppUiStyle.TACTICAL_CARBON -> 10.dp
+                                                    AppUiStyle.RETRO_CYBER -> 6.dp
+                                                }
+                                                Column(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(cardCorner))
+                                                        .background(if (isSelected) c.accent.copy(alpha = 0.14f) else c.surfaceElevated)
+                                                        .border(
+                                                            width = if (isSelected) 1.75.dp else 1.dp,
+                                                            color = if (isSelected) c.accent else c.borderHairline,
+                                                            shape = RoundedCornerShape(cardCorner)
+                                                        )
+                                                        .clickable { onSelectUiStyle(st) }
+                                                        .padding(10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(34.dp)
+                                                            .clip(RoundedCornerShape((cardCorner.value * 0.65f).dp))
+                                                            .background(swatchBrush)
+                                                            .border(
+                                                                1.dp,
+                                                                if (st == AppUiStyle.RETRO_CYBER) Color(0xFF00F0FF).copy(alpha = 0.65f)
+                                                                else Color.White.copy(alpha = 0.22f),
+                                                                RoundedCornerShape((cardCorner.value * 0.65f).dp)
+                                                            )
+                                                            .padding(horizontal = 8.dp),
+                                                        contentAlignment = Alignment.CenterStart
+                                                    ) {
+                                                        Row(
+                                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(8.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(if (st == AppUiStyle.RETRO_CYBER) Color(0xFF00F0FF) else c.accent)
+                                                            )
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .width(34.dp)
+                                                                    .height(5.dp)
+                                                                    .clip(RoundedCornerShape(3.dp))
+                                                                    .background(Color.White.copy(alpha = 0.55f))
+                                                            )
+                                                        }
+                                                    }
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            st.label,
+                                                            color = if (isSelected) c.textPrimary else c.textPrimary,
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.Black,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        if (isSelected) {
+                                                            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(c.accent))
+                                                        }
+                                                    }
+                                                    Text(st.subtitle, color = c.textSecondary, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    SettingsBadgedCard(
+                                        title = "BRAND ACCENT THEME",
+                                        icon = Icons.Rounded.Tune
+                                    ) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            BrandAccent.entries.forEach { acc ->
+                                                val isSelected = prefs.brandAccent == acc
+                                                Row(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(ui.controlCorner))
+                                                        .background(if (isSelected) Color(acc.hex).copy(alpha = 0.22f) else c.surfaceElevated)
+                                                        .border(
+                                                            if (isSelected) 1.5.dp else ui.borderWidth,
+                                                            if (isSelected) Color(acc.hex) else c.borderHairline,
+                                                            RoundedCornerShape(ui.controlCorner)
+                                                        )
+                                                        .clickable { onSelectAccent(acc) }
+                                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(16.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color(acc.hex))
+                                                            .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                                    )
+                                                    Text(
+                                                        acc.label,
+                                                        color = if (isSelected) Color.White else c.textPrimary,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                SettingsTab.MAP_NAV -> {
+                                    SettingsBadgedCard(
+                                        title = "LIVE MAP LAYERS & SAFETY",
+                                        icon = Icons.Rounded.Navigation
+                                    ) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            SettingToggleTile(
+                                                title = "TomTom Live Traffic",
+                                                subtitle = "Show real-time congestion flow overlay",
+                                                checked = prefs.trafficOverlayEnabled,
+                                                modifier = Modifier.weight(1f),
+                                                onToggle = onToggleTraffic
+                                            )
+                                            SettingToggleTile(
+                                                title = "Speed Cam & Toll Alerts",
+                                                subtitle = "Offline OSM warnings with voice chime",
+                                                checked = prefs.roadAlertsEnabled,
+                                                modifier = Modifier.weight(1f),
+                                                onToggle = onToggleRoadAlerts
+                                            )
+                                        }
+                                    }
+
+                                    SettingsBadgedCard(
+                                        title = "MARKER & SPEED LIMIT",
+                                        icon = Icons.Rounded.Speed
+                                    ) {
+                                        SettingsChipRow("Rider Marker Style", "Live GPS avatar on map") {
+                                            RiderMarkerStyle.entries.forEach { mk ->
+                                                SettingsChip(mk.label, prefs.riderMarker == mk) { onSelectRiderMarker(mk) }
+                                            }
+                                        }
+                                        SettingsChipRow("Overspeed Limit (km/h)", "Triggers full-screen flash & shift chime") {
+                                            listOf(40, 50, 60, 80, 100, 120).forEach { lim ->
+                                                SettingsChip("$lim", prefs.overspeedLimitKmh == lim) { onSelectSpeedLimit(lim) }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                SettingsTab.AUDIO_LYRICS -> {
+                                    SettingsBadgedCard(
+                                        title = "LYRICS ANIMATIONS & FONT SIZE",
+                                        icon = Icons.Rounded.Subtitles
+                                    ) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            SettingToggleTile("Karaoke Wipe Fill", "Smooth sweep fill across active line", prefs.lyricsWipeFill, Modifier.weight(1f), onToggleLyricsWipeFill)
+                                            SettingToggleTile("Blur / Depth Fade", "Soft focus fade on inactive lines", prefs.lyricsBlurDepth, Modifier.weight(1f), onToggleLyricsBlurDepth)
+                                        }
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            SettingToggleTile("Scale & Glow Active", "Zoom & halo current lyric line", prefs.lyricsScaleGlow, Modifier.weight(1f), onToggleLyricsScaleGlow)
+                                            SettingToggleTile("Spring Slide Scroll", "Bouncy glide between lyric lines", prefs.lyricsSpringSlide, Modifier.weight(1f), onToggleLyricsSpringSlide)
+                                        }
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            SettingToggleTile("Neon Pulse Beat Glow", "Ambient accent glow behind lyrics", prefs.lyricsBeatGlow, Modifier.weight(1f), onToggleLyricsBeatGlow)
+                                            SettingToggleTile("Typewriter Reveal", "Character-by-character entrance", prefs.lyricsTypewriter, Modifier.weight(1f), onToggleLyricsTypewriter)
+                                        }
+                                        SettingToggleTile("3D Tilt Flip-In", "Subtle perspective flip on new lines", prefs.lyricsTiltFlip, Modifier.fillMaxWidth(), onToggleLyricsTiltFlip)
+                                        SettingsChipRow("Lyrics Font Size", "Pick readability for handlebar mount") {
+                                            LyricsFontSize.entries.forEach { fs ->
+                                                SettingsChip(fs.label, prefs.lyricsFontSize == fs) { onSelectLyricsFontSize(fs) }
+                                            }
+                                        }
+                                    }
+
+                                    SettingsBadgedCard(
+                                        title = "VOICE & HELMET INTERCOM DUCKING",
+                                        icon = Icons.Rounded.RecordVoiceOver
+                                    ) {
+                                        SettingsChipRow("Ducking Mode", "How music lowers during announcements") {
+                                            DuckingMode.entries.forEach { mode ->
+                                                SettingsChip(mode.label, prefs.duckingMode == mode) { onSelectDuckingMode(mode) }
+                                            }
+                                        }
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Text("Voice ${prefs.ttsBalancePct}%", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.width(74.dp))
+                                                SettingsSlider(
+                                                    value = ((prefs.ttsBalancePct - 20) / 80f).coerceIn(0f, 1f),
+                                                    accentColor = c.accent,
+                                                    trackColor = c.surfaceElevated,
+                                                    onValueChange = { onTtsVolumeChange((20 + it * 80).toInt()) },
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Text("Duck ${prefs.musicBalancePct}%", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.width(68.dp))
+                                                SettingsSlider(
+                                                    value = ((prefs.musicBalancePct - 10) / 80f).coerceIn(0f, 1f),
+                                                    accentColor = Color(0xFF38BDF8),
+                                                    trackColor = c.surfaceElevated,
+                                                    onValueChange = { onMusicDuckChange((10 + it * 80).toInt()) },
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                        }
+                                        SettingsChipRow("Voice Speed", "TTS speaking pace for helmet audio") {
+                                            listOf(0.85f to "0.85x", 1.0f to "1.0x", 1.15f to "1.15x", 1.3f to "1.3x").forEach { (rate, label) ->
+                                                SettingsChip(label, abs(prefs.ttsSpeechRate - rate) < 0.05f) { onTtsSpeechRateChange(rate) }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                SettingsTab.ALERTS -> {
+                                    SettingsBadgedCard(
+                                        title = "RIDER SAFETY & SENSORS",
+                                        icon = Icons.Rounded.NotificationsActive
+                                    ) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            SettingToggleTile("Watch Overspeed Buzz", "Haptic wrist pulse above speed limit", prefs.watchOverspeedVibe, Modifier.weight(1f), onToggleWatchVibe)
+                                            SettingToggleTile("OBD-II Bike Sync", "Show Gear, RPM & Coolant chip if paired", prefs.obdSyncEnabled, Modifier.weight(1f), onToggleObdSync)
+                                        }
+                                        SettingToggleTile("Moving Typing Lockout (>10 km/h)", "Block keyboard entry while riding for safety", prefs.movingLockoutEnabled, Modifier.fillMaxWidth(), onToggleMovingLockout)
+                                    }
+
+                                    SettingsBadgedCard(
+                                        title = "CHIMES & REMINDERS",
+                                        icon = Icons.Rounded.Speed
+                                    ) {
+                                        SettingsChipRow("Thermal Warning Chime", "Alert sound when device overheats") {
+                                            ThermalChimeMode.entries.forEach { mode ->
+                                                SettingsChip(mode.label, prefs.thermalChimeMode == mode) { onSelectThermalChime(mode) }
+                                            }
+                                        }
+                                        SettingsChipRow("Hydration / Break Reminder", "Gentle banner prompt during long rides") {
+                                            listOf(30, 60, 90, 120).forEach { mins ->
+                                                SettingsChip("${mins}m", prefs.hydrationMins == mins) { onSelectHydrationMins(mins) }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                SettingsTab.WATCH -> {
+                                    WatchSettingsTab(
+                                        prefs = prefs,
+                                        telemetry = telemetry,
+                                        media = media,
+                                        watchState = watchState,
+                                        onToggleBleAdvertise = onToggleWatchBleAdvertise,
+                                        onToggleShowSpeed = onToggleWatchShowSpeed,
+                                        onToggleShowTurn = onToggleWatchShowTurn,
+                                        onToggleOverspeedVibe = onToggleWatchVibe,
+                                        onToggleShowEta = onToggleWatchShowEta,
+                                        onToggleShowMedia = onToggleWatchShowMedia,
+                                        onToggleShowSos = onToggleWatchShowSos,
+                                        onTestBuzz = onTestWatchBuzz,
+                                        onTestSosSync = onTestWatchSosSync
+                                    )
+                                }
+
+                                SettingsTab.SYSTEM -> {
+                                    SettingsBadgedCard(
+                                        title = "DIAGNOSTICS, UPDATES & TEST BENCH",
+                                        icon = Icons.Rounded.Settings
+                                    ) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            SettingsTileButton("Nav Chime", "Test turn alert SFX", c.accent, Modifier.weight(1f), onTestNavChime)
+                                            SettingsTileButton("Overspeed Alert", "Test shift beep & flash", Color(0xFFF59E0B), Modifier.weight(1f), onTestOverspeedAlert)
+                                            SettingsTileButton("Test Call", "Preview incoming popup", Color(0xFF22C55E), Modifier.weight(1f), onTestCall)
+                                        }
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            SettingsTileButton("Test Notification", "Preview taskbar toast", Color(0xFF38BDF8), Modifier.weight(1f), onTestNotification)
+                                            SettingsTileButton("Check Updates", "Query GitHub Releases", c.accent, Modifier.weight(1f), onCheckUpdates)
+                                            SettingsTileButton("OLED Minimal HUD", "Open night saver mode", Color(0xFFE4E4E7), Modifier.weight(1f), onOpenOledHud)
+                                        }
+                                        SettingsTileButton("Trigger Test Crash SOS", "Safely preview countdown overlay", Color(0xFFEF4444), Modifier.fillMaxWidth(), onTriggerTestSos)
+                                    }
+
+                                    // Minimal About Card (App Version + Developer Credentials only)
+                                    val aboutCtx = LocalContext.current
+                                    val shortSha = remember { BuildConfig.BUILD_GIT_SHA.take(7) }
+                                    val versionLabel = remember {
+                                        buildString {
+                                            append("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                                            if (shortSha.isNotBlank()) append(" • $shortSha")
+                                        }
+                                    }
+                                    SettingsBadgedCard(
+                                        title = "ABOUT",
+                                        icon = Icons.Rounded.Info
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text("RedLine OS", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                                                    Text(
+                                                        versionLabel,
+                                                        color = c.accent,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        style = TextStyle(fontFeatureSettings = "tnum")
+                                                    )
+                                                }
+                                                Text("Built by @theRedDragonEmperor", color = c.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(ui.controlCorner))
+                                                    .background(c.surfaceElevated)
+                                                    .border(ui.borderWidth, c.borderHairline, RoundedCornerShape(ui.controlCorner))
+                                                    .clickable {
+                                                        runCatching {
+                                                            val intent = Intent(
+                                                                Intent.ACTION_VIEW,
+                                                                "https://github.com/theRedDragonEmperor/Red-Line-OS".toUri()
+                                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                            aboutCtx.startActivity(intent)
+                                                        }
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text("GitHub", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                                                Text("↗", color = c.accent, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. STICKY FOOTER: Always-visible Reset Defaults & Done
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(c.bgPanel)
+                    .border(ui.borderWidth, ui.cardBorderBrush(c), RoundedCornerShape(0.dp))
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "${prefs.uiStyle.label} • v${BuildConfig.VERSION_NAME}",
+                        color = c.textSecondary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        style = TextStyle(fontFeatureSettings = "tnum")
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(ui.controlCorner))
+                            .background(c.surfaceElevated)
+                            .border(ui.borderWidth, c.borderHairline, RoundedCornerShape(ui.controlCorner))
+                            .clickable(onClick = onReset)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(14.dp))
+                        Text("Reset Defaults", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = onClose,
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accent),
+                        shape = RoundedCornerShape(ui.controlCorner),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Text("Done", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class SearchSettingItem(
+    val title: String,
+    val subtitle: String,
+    val tab: SettingsTab,
+    val checked: Boolean?,
+    val onAction: () -> Unit
+)
+
+@Composable
+private fun SettingsBadgedCard(
+    title: String,
+    icon: ImageVector,
+    content: @Composable () -> Unit
+) {
+    val c = LocalRedLineColors.current
+    val ui = LocalRedLineUiTokens.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(c.surfaceCard, RoundedCornerShape(ui.cardCorner))
+            .border(ui.borderWidth, ui.cardBorderBrush(c), RoundedCornerShape(ui.cardCorner))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(c.accent.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = c.accent, modifier = Modifier.size(13.dp))
+            }
+            Text(title, color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
+        }
+        content()
+    }
+}
+
+@Composable
+private fun SettingToggleTile(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    onToggle: () -> Unit
+) {
+    val c = LocalRedLineColors.current
+    val ui = LocalRedLineUiTokens.current
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(ui.controlCorner))
+            .background(c.surfaceElevated)
+            .border(
+                width = ui.borderWidth,
+                color = if (checked) c.accent.copy(alpha = 0.5f) else c.borderHairline,
+                shape = RoundedCornerShape(ui.controlCorner)
+            )
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(title, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = c.textSecondary, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Switch(checked = checked, onCheckedChange = { onToggle() })
+    }
+}
+
+@Composable
+private fun SettingsChipRow(
+    title: String,
+    subtitle: String,
+    content: @Composable () -> Unit
+) {
+    val c = LocalRedLineColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(title, color = c.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = c.textSecondary, fontSize = 9.5.sp)
+        }
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsChip(label: String, active: Boolean, onClick: () -> Unit) {
+    val c = LocalRedLineColors.current
+    val ui = LocalRedLineUiTokens.current
+    val bg by animateColorAsState(
+        targetValue = if (active) c.accent else c.surfaceElevated,
+        animationSpec = tween(170, easing = FastOutSlowInEasing),
+        label = "settingsChipBg"
+    )
+    Text(
+        text = label,
+        color = if (active) Color.White else c.textPrimary,
+        fontSize = 11.sp,
+        fontWeight = if (active) FontWeight.Black else FontWeight.SemiBold,
+        style = TextStyle(fontFeatureSettings = "tnum"),
+        modifier = Modifier
+            .clip(RoundedCornerShape(ui.controlCorner * 0.75f))
+            .background(bg)
+            .border(ui.borderWidth, if (active) c.accent else c.borderHairline, RoundedCornerShape(ui.controlCorner * 0.75f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    )
+}
+
+@Composable
+private fun SettingsTileButton(
+    title: String,
+    subtitle: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val c = LocalRedLineColors.current
+    val ui = LocalRedLineUiTokens.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(ui.controlCorner))
+            .background(c.surfaceElevated)
+            .border(ui.borderWidth, accent.copy(alpha = 0.45f), RoundedCornerShape(ui.controlCorner))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(title, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, color = c.textSecondary, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    title: String,
+    subtitle: String,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    val c = LocalRedLineColors.current
+    val ui = LocalRedLineUiTokens.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(ui.controlCorner))
+            .background(c.surfaceElevated)
+            .border(ui.borderWidth, accent.copy(alpha = 0.42f), RoundedCornerShape(ui.controlCorner))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(title, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = c.textSecondary, fontSize = 9.5.sp)
+        }
+        Text("Open →", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsSlider(
+    value: Float,
+    accentColor: Color,
+    trackColor: Color,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Slider(
+        value = value.coerceIn(0f, 1f),
+        onValueChange = onValueChange,
+        modifier = modifier.height(22.dp),
+        colors = SliderDefaults.colors(
+            thumbColor = accentColor,
+            activeTrackColor = accentColor,
+            inactiveTrackColor = trackColor
+        ),
+        thumb = {
+            Box(
+                modifier = Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .border(2.dp, accentColor, CircleShape)
+            )
+        }
+    )
+}

@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.redline.os.core.model.AppUiStyle
 import com.redline.os.core.model.BrandAccent
 import com.redline.os.core.model.DuckingMode
 import com.redline.os.core.model.LyricsFontSize
@@ -34,6 +35,7 @@ class UserPreferencesRepository @Inject constructor(
         val FLIPPED = booleanPreferencesKey("is_map_right_flipped")
         val DAYLIGHT = booleanPreferencesKey("is_daylight")
         val ACCENT = stringPreferencesKey("brand_accent")
+        val UI_STYLE = stringPreferencesKey("app_ui_style")
         val MAP_STYLE = stringPreferencesKey("preferred_map_style")
         val MAP_ORIENTATION = stringPreferencesKey("map_orientation_mode")
         val RIDER_MARKER = stringPreferencesKey("rider_marker_style")
@@ -76,6 +78,7 @@ class UserPreferencesRepository @Inject constructor(
             isMapRightFlipped = p[Keys.FLIPPED] ?: false,
             isDaylight = p[Keys.DAYLIGHT] ?: false,
             brandAccent = runCatching { BrandAccent.valueOf(p[Keys.ACCENT] ?: "") }.getOrDefault(BrandAccent.REDLINE),
+            uiStyle = runCatching { AppUiStyle.valueOf(p[Keys.UI_STYLE] ?: "") }.getOrDefault(AppUiStyle.LIQUID_GLASS),
             mapStyle = runCatching { MapStyleOption.valueOf(p[Keys.MAP_STYLE] ?: "") }.getOrDefault(MapStyleOption.STEALTH),
             mapOrientation = runCatching { MapOrientationMode.valueOf(p[Keys.MAP_ORIENTATION] ?: "") }.getOrDefault(MapOrientationMode.AUTO),
             riderMarker = runCatching { RiderMarkerStyle.valueOf(p[Keys.RIDER_MARKER] ?: "") }.getOrDefault(RiderMarkerStyle.DELTA),
@@ -117,6 +120,7 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setFlipped(value: Boolean) = context.redLineDataStore.edit { it[Keys.FLIPPED] = value }
     suspend fun setDaylight(value: Boolean) = context.redLineDataStore.edit { it[Keys.DAYLIGHT] = value }
     suspend fun setAccent(value: BrandAccent) = context.redLineDataStore.edit { it[Keys.ACCENT] = value.name }
+    suspend fun setUiStyle(value: AppUiStyle) = context.redLineDataStore.edit { it[Keys.UI_STYLE] = value.name }
     suspend fun setMapStyle(value: MapStyleOption) = context.redLineDataStore.edit { it[Keys.MAP_STYLE] = value.name }
     suspend fun setMapOrientation(value: MapOrientationMode) = context.redLineDataStore.edit { it[Keys.MAP_ORIENTATION] = value.name }
     suspend fun setRiderMarker(value: RiderMarkerStyle) = context.redLineDataStore.edit { it[Keys.RIDER_MARKER] = value.name }
