@@ -127,6 +127,7 @@ class MainActivity : ComponentActivity() {
             val cityZonePrompt by viewModel.cityZonePrompt.collectAsState()
             val completedRideBanner by viewModel.completedRideBanner.collectAsState()
             val updateState by viewModel.updateState.collectAsState()
+            val watchState by viewModel.watchState.collectAsState()
 
             var hasLocation by remember { mutableStateOf(checkLocationGranted()) }
             var wizardDismissed by remember { mutableStateOf(hasLocation && viewModel.mediaBridge.hasNotificationAccess()) }
@@ -205,6 +206,7 @@ class MainActivity : ComponentActivity() {
                             cityZonePrompt = cityZonePrompt,
                             completedRideBanner = completedRideBanner,
                             updateState = updateState,
+                            watchState = watchState,
                             iceCard = iceCard,
                             isRideRecording = activeRideId != null,
                             onSelectTab = viewModel::selectTab,
@@ -248,10 +250,19 @@ class MainActivity : ComponentActivity() {
                             onApplyCityZoneLimit = viewModel::applyCityZoneSpeedLimit,
                             onDismissCityZone = viewModel::dismissCityZonePrompt,
                             onShareCompletedRide = { viewModel.shareCompletedRideCard(this@MainActivity) },
+                            onShareCompletedRideGpx = { viewModel.shareCompletedRideGpx(this@MainActivity) },
                             onDismissCompletedRide = viewModel::dismissCompletedRideBanner,
                             onSelectHydrationMins = viewModel::setHydrationMins,
                             onToggleNavMute = viewModel::toggleNavMute,
                             onToggleWatchVibe = viewModel::toggleWatchVibe,
+                            onToggleWatchBleAdvertise = viewModel::toggleWatchBleAdvertise,
+                            onToggleWatchShowSpeed = viewModel::toggleWatchShowSpeed,
+                            onToggleWatchShowTurn = viewModel::toggleWatchShowTurn,
+                            onToggleWatchShowEta = viewModel::toggleWatchShowEta,
+                            onToggleWatchShowMedia = viewModel::toggleWatchShowMedia,
+                            onToggleWatchShowSos = viewModel::toggleWatchShowSos,
+                            onTestWatchBuzz = viewModel::testWatchHapticBuzz,
+                            onTestWatchSosSync = viewModel::testWatchSosSync,
                             onToggleMovingLockout = viewModel::toggleMovingLockout,
                             onToggleObdSync = viewModel::toggleObdSync,
                             onToggleSmartMood = viewModel::toggleSmartMood,

@@ -39,6 +39,12 @@ class UserPreferencesRepository @Inject constructor(
         val RIDER_MARKER = stringPreferencesKey("rider_marker_style")
         val OVERSPEED_LIMIT = intPreferencesKey("overspeed_limit_kmh")
         val WATCH_VIBE = booleanPreferencesKey("watch_overspeed_vibe")
+        val WATCH_BLE_ADV = booleanPreferencesKey("watch_ble_advertise")
+        val WATCH_SHOW_SPEED = booleanPreferencesKey("watch_show_speed")
+        val WATCH_SHOW_TURN = booleanPreferencesKey("watch_show_turn")
+        val WATCH_SHOW_ETA = booleanPreferencesKey("watch_show_eta")
+        val WATCH_SHOW_MEDIA = booleanPreferencesKey("watch_show_media")
+        val WATCH_SHOW_SOS = booleanPreferencesKey("watch_show_sos")
         val MOVING_LOCKOUT = booleanPreferencesKey("moving_lockout_enabled")
         val BT_AUTO_RESUME = booleanPreferencesKey("bt_auto_resume_enabled")
         val NAV_MUTED = booleanPreferencesKey("nav_voice_muted")
@@ -75,6 +81,12 @@ class UserPreferencesRepository @Inject constructor(
             riderMarker = runCatching { RiderMarkerStyle.valueOf(p[Keys.RIDER_MARKER] ?: "") }.getOrDefault(RiderMarkerStyle.DELTA),
             overspeedLimitKmh = p[Keys.OVERSPEED_LIMIT] ?: 80,
             watchOverspeedVibe = p[Keys.WATCH_VIBE] ?: true,
+            watchBleAdvertise = p[Keys.WATCH_BLE_ADV] ?: false,
+            watchShowSpeed = p[Keys.WATCH_SHOW_SPEED] ?: true,
+            watchShowTurn = p[Keys.WATCH_SHOW_TURN] ?: true,
+            watchShowEta = p[Keys.WATCH_SHOW_ETA] ?: true,
+            watchShowMedia = p[Keys.WATCH_SHOW_MEDIA] ?: true,
+            watchShowSos = p[Keys.WATCH_SHOW_SOS] ?: true,
             movingLockoutEnabled = p[Keys.MOVING_LOCKOUT] ?: true,
             btAutoResumeEnabled = p[Keys.BT_AUTO_RESUME] ?: true,
             navVoiceMuted = p[Keys.NAV_MUTED] ?: false,
@@ -110,6 +122,12 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setRiderMarker(value: RiderMarkerStyle) = context.redLineDataStore.edit { it[Keys.RIDER_MARKER] = value.name }
     suspend fun setOverspeedLimit(value: Int) = context.redLineDataStore.edit { it[Keys.OVERSPEED_LIMIT] = value }
     suspend fun setWatchOverspeedVibe(value: Boolean) = context.redLineDataStore.edit { it[Keys.WATCH_VIBE] = value }
+    suspend fun setWatchBleAdvertise(value: Boolean) = context.redLineDataStore.edit { it[Keys.WATCH_BLE_ADV] = value }
+    suspend fun setWatchShowSpeed(value: Boolean) = context.redLineDataStore.edit { it[Keys.WATCH_SHOW_SPEED] = value }
+    suspend fun setWatchShowTurn(value: Boolean) = context.redLineDataStore.edit { it[Keys.WATCH_SHOW_TURN] = value }
+    suspend fun setWatchShowEta(value: Boolean) = context.redLineDataStore.edit { it[Keys.WATCH_SHOW_ETA] = value }
+    suspend fun setWatchShowMedia(value: Boolean) = context.redLineDataStore.edit { it[Keys.WATCH_SHOW_MEDIA] = value }
+    suspend fun setWatchShowSos(value: Boolean) = context.redLineDataStore.edit { it[Keys.WATCH_SHOW_SOS] = value }
     suspend fun setMovingLockout(value: Boolean) = context.redLineDataStore.edit { it[Keys.MOVING_LOCKOUT] = value }
     suspend fun setBtAutoResume(value: Boolean) = context.redLineDataStore.edit { it[Keys.BT_AUTO_RESUME] = value }
     suspend fun setNavMuted(value: Boolean) = context.redLineDataStore.edit { it[Keys.NAV_MUTED] = value }

@@ -83,7 +83,11 @@ data class CompletedRideBanner(
     val maxSpeedKmh: Float,
     val avgSpeedKmh: Float,
     val peakLeanDeg: Float,
-    val elapsedSec: Long
+    val elapsedSec: Long,
+    val rideId: Long? = null,
+    val routeLabel: String = "",
+    val bikeLabel: String? = null,
+    val completedAtMs: Long = System.currentTimeMillis()
 )
 
 data class CockpitTelemetryState(
@@ -138,6 +142,12 @@ data class UserPrefs(
     val riderMarker: RiderMarkerStyle = RiderMarkerStyle.DELTA,
     val overspeedLimitKmh: Int = 80,
     val watchOverspeedVibe: Boolean = true,
+    val watchBleAdvertise: Boolean = false,
+    val watchShowSpeed: Boolean = true,
+    val watchShowTurn: Boolean = true,
+    val watchShowEta: Boolean = true,
+    val watchShowMedia: Boolean = true,
+    val watchShowSos: Boolean = true,
     val movingLockoutEnabled: Boolean = true,
     val btAutoResumeEnabled: Boolean = true,
     val navVoiceMuted: Boolean = false,

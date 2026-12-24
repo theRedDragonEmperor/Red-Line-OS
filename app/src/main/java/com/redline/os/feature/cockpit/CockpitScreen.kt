@@ -97,7 +97,6 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -195,6 +194,8 @@ import com.redline.os.feature.media.LyricsResult
 import com.redline.os.feature.navigation.GeoPoint
 import com.redline.os.feature.navigation.MapLibreMapView
 import com.redline.os.feature.navigation.PlaceSuggestion
+import com.redline.os.feature.watch.WatchBridgeState
+import com.redline.os.feature.watch.WatchSettingsTab
 import com.redline.os.feature.navigation.RoadAlertNode
 import com.redline.os.feature.navigation.RouteLauncherOverlay
 import com.redline.os.feature.navigation.RouteProfile
@@ -258,6 +259,7 @@ fun CockpitScreen(
     cityZonePrompt: CityZonePrompt?,
     completedRideBanner: CompletedRideBanner?,
     updateState: UpdateUiState,
+    watchState: WatchBridgeState,
     iceCard: IceCardEntity,
     isRideRecording: Boolean,
     onSelectTab: (ActiveTab) -> Unit,
@@ -301,10 +303,19 @@ fun CockpitScreen(
     onApplyCityZoneLimit: (Int) -> Unit,
     onDismissCityZone: () -> Unit,
     onShareCompletedRide: () -> Unit,
+    onShareCompletedRideGpx: () -> Unit,
     onDismissCompletedRide: () -> Unit,
     onSelectHydrationMins: (Int) -> Unit,
     onToggleNavMute: () -> Unit,
     onToggleWatchVibe: () -> Unit,
+    onToggleWatchBleAdvertise: () -> Unit,
+    onToggleWatchShowSpeed: () -> Unit,
+    onToggleWatchShowTurn: () -> Unit,
+    onToggleWatchShowEta: () -> Unit,
+    onToggleWatchShowMedia: () -> Unit,
+    onToggleWatchShowSos: () -> Unit,
+    onTestWatchBuzz: () -> Unit,
+    onTestWatchSosSync: () -> Unit,
     onToggleMovingLockout: () -> Unit,
     onToggleObdSync: () -> Unit,
     onToggleSmartMood: () -> Unit,
@@ -587,6 +598,9 @@ fun CockpitScreen(
                     ) {
                         SettingsOverlay(
                             prefs = prefs,
+                            telemetry = telemetry,
+                            media = media,
+                            watchState = watchState,
                             onClose = onToggleSettings,
                             onToggleDaylight = onToggleDaylight,
                             onToggleFlip = onToggleFlip,
@@ -597,6 +611,14 @@ fun CockpitScreen(
                             onSelectSpeedLimit = onSelectSpeedLimit,
                             onSelectHydrationMins = onSelectHydrationMins,
                             onToggleWatchVibe = onToggleWatchVibe,
+                            onToggleWatchBleAdvertise = onToggleWatchBleAdvertise,
+                            onToggleWatchShowSpeed = onToggleWatchShowSpeed,
+                            onToggleWatchShowTurn = onToggleWatchShowTurn,
+                            onToggleWatchShowEta = onToggleWatchShowEta,
+                            onToggleWatchShowMedia = onToggleWatchShowMedia,
+                            onToggleWatchShowSos = onToggleWatchShowSos,
+                            onTestWatchBuzz = onTestWatchBuzz,
+                            onTestWatchSosSync = onTestWatchSosSync,
                             onToggleMovingLockout = onToggleMovingLockout,
                             onToggleObdSync = onToggleObdSync,
                             onSelectThermalChime = onSelectThermalChime,
@@ -727,63 +749,20 @@ fun CockpitScreen(
             }
         }
 
-        // Completed Ride Summary Floating Card (with 1-tap Share Card shortcut)
+        // Full-screen Ride Complete Celebration Popup (checkered flag, confetti burst, count-up stats, 15s auto-dismiss)
         AnimatedVisibility(
             visible = completedRideBanner != null && activeSosImpactG == null,
-            enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.92f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)),
-            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.94f),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 92.dp, start = 20.dp, end = 20.dp)
+            enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                scaleIn(initialScale = 0.90f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)),
+            exit = fadeOut(tween(190)) + scaleOut(targetScale = 0.94f)
         ) {
             completedRideBanner?.let { b ->
-                val mins = (b.elapsedSec / 60L).coerceAtLeast(0L)
-                val secs = (b.elapsedSec % 60L).coerceAtLeast(0L)
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(c.bgCockpit.copy(alpha = 0.97f))
-                        .border(1.5.dp, c.success.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = c.success, modifier = Modifier.size(26.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(b.title.uppercase(Locale.US), color = c.success, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                        Text(
-                            String.format(
-                                Locale.US,
-                                "%.1f km • Max %.0f • Avg %.0f • Lean %.0f° • %d:%02d",
-                                b.distanceKm, b.maxSpeedKmh, b.avgSpeedKmh, b.peakLeanDeg, mins, secs
-                            ),
-                            color = c.textPrimary,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            style = TextStyle(fontFeatureSettings = "tnum")
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(c.accent)
-                            .clickable(onClick = onShareCompletedRide)
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(Icons.Rounded.Share, contentDescription = "Share Ride Card", tint = Color.White, modifier = Modifier.size(14.dp))
-                        Text("Share", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
-                    }
-                    Icon(
-                        Icons.Rounded.Close,
-                        contentDescription = "Dismiss summary",
-                        tint = c.textSecondary,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clickable(onClick = onDismissCompletedRide)
-                    )
-                }
+                RideCompleteOverlay(
+                    banner = b,
+                    onShareCard = onShareCompletedRide,
+                    onShareGpx = onShareCompletedRideGpx,
+                    onDismiss = onDismissCompletedRide
+                )
             }
         }
 
@@ -3276,12 +3255,16 @@ private enum class SettingsTab(val label: String, val subtitle: String, val icon
     MAP_NAV("Map & Nav", "Rider marker, traffic & speed limit", Icons.Rounded.Navigation),
     AUDIO_LYRICS("Audio & Lyrics", "Voice ducking, lyrics animations & font", Icons.Rounded.Subtitles),
     ALERTS("Alerts", "Chimes, hydration, OBD-II & safety", Icons.Rounded.NotificationsActive),
+    WATCH("Watch", "WearOS & Apple Watch sync, preview & pairing", Icons.Rounded.Watch),
     SYSTEM("System", "Test bench, updates & diagnostics", Icons.Rounded.Settings)
 }
 
 @Composable
 private fun SettingsOverlay(
     prefs: UserPrefs,
+    telemetry: CockpitTelemetryState,
+    media: MediaUiState,
+    watchState: WatchBridgeState,
     onClose: () -> Unit,
     onToggleDaylight: () -> Unit,
     onToggleFlip: () -> Unit,
@@ -3292,6 +3275,14 @@ private fun SettingsOverlay(
     onSelectSpeedLimit: (Int) -> Unit,
     onSelectHydrationMins: (Int) -> Unit,
     onToggleWatchVibe: () -> Unit,
+    onToggleWatchBleAdvertise: () -> Unit,
+    onToggleWatchShowSpeed: () -> Unit,
+    onToggleWatchShowTurn: () -> Unit,
+    onToggleWatchShowEta: () -> Unit,
+    onToggleWatchShowMedia: () -> Unit,
+    onToggleWatchShowSos: () -> Unit,
+    onTestWatchBuzz: () -> Unit,
+    onTestWatchSosSync: () -> Unit,
     onToggleMovingLockout: () -> Unit,
     onToggleObdSync: () -> Unit,
     onSelectThermalChime: (ThermalChimeMode) -> Unit,
@@ -3606,6 +3597,24 @@ private fun SettingsOverlay(
                                         ChipChoice("${mins}m", prefs.hydrationMins == mins) { onSelectHydrationMins(mins) }
                                     }
                                 }
+                            }
+
+                            SettingsTab.WATCH -> {
+                                WatchSettingsTab(
+                                    prefs = prefs,
+                                    telemetry = telemetry,
+                                    media = media,
+                                    watchState = watchState,
+                                    onToggleBleAdvertise = onToggleWatchBleAdvertise,
+                                    onToggleShowSpeed = onToggleWatchShowSpeed,
+                                    onToggleShowTurn = onToggleWatchShowTurn,
+                                    onToggleOverspeedVibe = onToggleWatchVibe,
+                                    onToggleShowEta = onToggleWatchShowEta,
+                                    onToggleShowMedia = onToggleWatchShowMedia,
+                                    onToggleShowSos = onToggleWatchShowSos,
+                                    onTestBuzz = onTestWatchBuzz,
+                                    onTestSosSync = onTestWatchSosSync
+                                )
                             }
 
                             SettingsTab.SYSTEM -> {

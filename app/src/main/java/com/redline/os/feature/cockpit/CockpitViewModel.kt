@@ -62,7 +62,9 @@ import com.redline.os.feature.telemetry.ObdSnapshot
 import com.redline.os.feature.update.AppUpdateInfo
 import com.redline.os.feature.update.AppUpdateManager
 import com.redline.os.feature.update.UpdateUiState
+import com.redline.os.feature.watch.WatchBridgeState
 import com.redline.os.feature.watch.WatchCompanionBridge
+import com.redline.os.feature.watch.WatchMediaCommand
 import com.redline.os.feature.watch.WatchSosCommand
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -107,6 +109,7 @@ class CockpitViewModel @Inject constructor(
     )
 
     val mediaState: StateFlow<MediaUiState> = mediaBridge.mediaState
+    val watchState: StateFlow<WatchBridgeState> = watchBridge.state
     val incomingCall: StateFlow<IncomingCallState?> = callBridge.incomingCall
     val activeNotification: StateFlow<PhoneNotificationToast?> = notifTicker.activeNotification
     val updateState: StateFlow<UpdateUiState> = updateManager.state
@@ -253,6 +256,13 @@ class CockpitViewModel @Inject constructor(
                 WatchSosCommand.TRIGGER -> triggerCrashSos(4.9f)
             }
         }
+        watchBridge.onWatchMediaCommand = { cmd ->
+            when (cmd) {
+                WatchMediaCommand.PLAY_PAUSE -> mediaBridge.playPause()
+                WatchMediaCommand.NEXT -> mediaBridge.skipNext()
+                WatchMediaCommand.PREV -> mediaBridge.skipPrev()
+            }
+        }
         imuEngine.onImpactDetected = { g ->
             val speedNow = _telemetry.value.speedKmh
             val speedDrop = preImpactSpeedKmh - speedNow
@@ -280,11 +290,20 @@ class CockpitViewModel @Inject constructor(
                 }
             }
         }
-        // Keep voice volume, speech rate & helmet ducking synced ONLY when prefs actually change (not every 1Hz GPS tick)
+        // Keep voice volume, speech rate, ducking & watch BLE advertise synced ONLY when prefs actually change
         viewModelScope.launch {
+            var lastBleAdv: Boolean? = null
             prefs.collect { p ->
                 audioFocusManager.configureDucking(p.duckingMode, p.musicBalancePct)
                 ttsEngine.configureVoice(p.ttsBalancePct, p.ttsSpeechRate)
+                if (lastBleAdv != p.watchBleAdvertise) {
+                    lastBleAdv = p.watchBleAdvertise
+                    if (p.watchBleAdvertise && !watchBridge.state.value.advertisingActive) {
+                        watchBridge.startAdvertising()
+                    } else if (!p.watchBleAdvertise && watchBridge.state.value.advertisingActive) {
+                        watchBridge.stopAdvertising()
+                    }
+                }
             }
         }
         viewModelScope.launch {
@@ -451,15 +470,35 @@ class CockpitViewModel @Inject constructor(
     fun shareCompletedRideCard(context: Context) {
         val b = _completedRideBanner.value ?: return
         val fakeRide = RideEntity(
-            title = b.title,
-            startedAt = System.currentTimeMillis() - (b.elapsedSec * 1000L),
-            endedAt = System.currentTimeMillis(),
+            title = b.routeLabel.ifBlank { b.title },
+            startedAt = b.completedAtMs - (b.elapsedSec * 1000L),
+            endedAt = b.completedAtMs,
             distanceMeters = b.distanceKm * 1000.0,
             durationMovingMs = b.elapsedSec * 1000L,
             maxSpeedKmh = b.maxSpeedKmh,
             maxLeanLeftDeg = b.peakLeanDeg
         )
         shareRideCard(context, fakeRide)
+    }
+
+    fun shareCompletedRideGpx(context: Context) {
+        val b = _completedRideBanner.value ?: return
+        val rId = b.rideId
+        val ride = RideEntity(
+            id = rId ?: 0L,
+            title = b.routeLabel.ifBlank { b.title },
+            startedAt = b.completedAtMs - (b.elapsedSec * 1000L),
+            endedAt = b.completedAtMs,
+            distanceMeters = b.distanceKm * 1000.0,
+            durationMovingMs = b.elapsedSec * 1000L,
+            maxSpeedKmh = b.maxSpeedKmh,
+            maxLeanLeftDeg = b.peakLeanDeg
+        )
+        if (rId != null) {
+            exportRideGpx(context, ride)
+        } else {
+            showAlert("NO GPS TRACK", "Start a recorded route to share GPX", AlertSeverity.WARNING)
+        }
     }
 
     fun answerIncomingCall() = callBridge.answerCall()
@@ -720,14 +759,30 @@ class CockpitViewModel @Inject constructor(
             }
         }
 
-        // Sync live telemetry to Watch BLE GATT / WearOS bridge only when values actually change
+        // Sync rich configurable telemetry snapshot to Watch BLE GATT / WearOS bridge only when values change
         val hudSpeed = state.speedKmh.toInt()
         val hudTurn = _telemetry.value.nextTurnText
+        val hudEta = _telemetry.value.etaText
+        val hudLeft = _telemetry.value.distLeftKm
         val hudVibe = isOver && p.watchOverspeedVibe
-        val hudKey = "$hudSpeed|$hudTurn|$hudVibe"
+        val mediaNow = mediaState.value
+        val hudKey = "$hudSpeed|${p.overspeedLimitKmh}|$hudTurn|$hudEta|${hudLeft.toInt()}|$hudVibe|${mediaNow.title}|${mediaNow.isPlaying}|${p.watchShowSpeed}${p.watchShowTurn}${p.watchShowEta}${p.watchShowMedia}"
         if (hudKey != lastWatchHudKey) {
             lastWatchHudKey = hudKey
-            watchBridge.sendHudUpdate(hudSpeed, hudTurn, hudVibe)
+            watchBridge.sendHudSnapshot(
+                speedKmh = hudSpeed,
+                speedLimitKmh = p.overspeedLimitKmh,
+                turnText = hudTurn,
+                etaText = hudEta,
+                distLeftKm = hudLeft,
+                overspeedBuzz = hudVibe,
+                mediaTitle = mediaNow.title,
+                isPlaying = mediaNow.isPlaying,
+                showSpeed = p.watchShowSpeed,
+                showTurn = p.watchShowTurn,
+                showEta = p.watchShowEta,
+                showMedia = p.watchShowMedia
+            )
         }
 
         // Adaptive high-precision TrackPoint recording:
@@ -1209,13 +1264,19 @@ class CockpitViewModel @Inject constructor(
             append("peak lean ${peakLean.toInt()} degrees.")
         }
         ttsEngine.speakTurn(spokenSummary, prefs.value.navVoiceMuted, urgent = true)
+        val activeBike = bikes.value.firstOrNull { it.id == prefs.value.activeBikeId } ?: bikes.value.firstOrNull()
+        val activeBikeLabel = activeBike?.let { "${it.name} • ${it.plate}" }
         _completedRideBanner.value = CompletedRideBanner(
             title = if (arrived) "Arrived • $prevLabel" else "Ride Complete • $prevLabel",
             distanceKm = distKm,
             maxSpeedKmh = peakSpeed,
             avgSpeedKmh = avgSpeed,
             peakLeanDeg = peakLean,
-            elapsedSec = elapsedSec
+            elapsedSec = elapsedSec,
+            rideId = activeRecId,
+            routeLabel = if (arrived) "Arrived at $prevLabel" else prevLabel,
+            bikeLabel = activeBikeLabel,
+            completedAtMs = System.currentTimeMillis()
         )
         _activeRoute.value = null
         _routeProgressIndex.value = 0
@@ -1302,6 +1363,34 @@ class CockpitViewModel @Inject constructor(
         showAlert("NAV VOICE", if (nextMuted) "Voice alerts muted" else "Helmet voice alerts enabled", AlertSeverity.INFO)
     }
     fun toggleWatchVibe() = viewModelScope.launch { prefsRepo.setWatchOverspeedVibe(!prefs.value.watchOverspeedVibe) }
+    fun toggleWatchBleAdvertise() = viewModelScope.launch {
+        val next = !prefs.value.watchBleAdvertise
+        prefsRepo.setWatchBleAdvertise(next)
+        if (next) {
+            val ok = watchBridge.startAdvertising()
+            showAlert(
+                if (ok) "BLE ADVERTISING" else "WATCH BLE",
+                if (ok) "Discoverable as RedLine OS (Service AB00)" else (watchBridge.state.value.lastError ?: "Check Bluetooth permission"),
+                if (ok) AlertSeverity.SUCCESS else AlertSeverity.WARNING
+            )
+        } else {
+            watchBridge.stopAdvertising()
+            showAlert("BLE ADVERTISING", "Watch pairing broadcast stopped", AlertSeverity.INFO)
+        }
+    }
+    fun toggleWatchShowSpeed() = viewModelScope.launch { prefsRepo.setWatchShowSpeed(!prefs.value.watchShowSpeed) }
+    fun toggleWatchShowTurn() = viewModelScope.launch { prefsRepo.setWatchShowTurn(!prefs.value.watchShowTurn) }
+    fun toggleWatchShowEta() = viewModelScope.launch { prefsRepo.setWatchShowEta(!prefs.value.watchShowEta) }
+    fun toggleWatchShowMedia() = viewModelScope.launch { prefsRepo.setWatchShowMedia(!prefs.value.watchShowMedia) }
+    fun toggleWatchShowSos() = viewModelScope.launch { prefsRepo.setWatchShowSos(!prefs.value.watchShowSos) }
+    fun testWatchHapticBuzz() {
+        watchBridge.sendTestHapticBuzz()
+        showAlert("WATCH TEST BUZZ", "Sent haptic buzz packet over BLE GATT", AlertSeverity.INFO)
+    }
+    fun testWatchSosSync() {
+        watchBridge.sendSosState(active = true, secondsLeft = 15)
+        showAlert("WATCH SOS SYNC", "Sent test SOS countdown to connected watch", AlertSeverity.WARNING)
+    }
     fun toggleMovingLockout() = viewModelScope.launch { prefsRepo.setMovingLockout(!prefs.value.movingLockoutEnabled) }
     fun toggleObdSync() = viewModelScope.launch {
         val next = !prefs.value.obdSyncEnabled
