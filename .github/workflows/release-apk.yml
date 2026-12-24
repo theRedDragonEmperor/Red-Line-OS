@@ -3,6 +3,12 @@ name: Build & Publish RedLine OS APK
 on:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - "FEEDBACK_AND_SUGGESTIONS.md"
+      - "README.md"
+      - "*.md"
+      - "cloudflare/**"
+      - "assets/**"
   workflow_dispatch:
 
 permissions:
