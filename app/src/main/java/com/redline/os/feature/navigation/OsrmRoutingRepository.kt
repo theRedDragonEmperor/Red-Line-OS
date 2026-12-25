@@ -34,30 +34,31 @@ class OsrmRoutingRepository @Inject constructor() {
         origin: GeoPoint,
         destination: GeoPoint,
         destLabel: String,
-        profile: RouteProfile
+        profile: RouteProfile,
+        avoid: RouteAvoidOptions = RouteAvoidOptions(),
     ): RouteResult? = withContext(Dispatchers.IO) {
         val ttKey = BuildConfig.TOMTOM_API_KEY
         val attempts: List<Pair<String, () -> RouteResult?>> = buildList {
             when (profile) {
                 RouteProfile.FASTEST -> {
-                    if (ttKey.isNotBlank()) add("TomTom-Live" to { fetchTomTom(origin, destination, destLabel, profile, ttKey) })
-                    add("FOSSGIS-OSRM" to { fetchOsrm(FOSSGIS_OSRM_BASE, origin, destination, destLabel, profile) })
-                    add("Valhalla" to { fetchValhalla(origin, destination, destLabel, profile) })
-                    add("Project-OSRM" to { fetchOsrm(PROJECT_OSRM_BASE, origin, destination, destLabel, profile) })
+                    if (ttKey.isNotBlank()) add("TomTom-Live" to { fetchTomTom(origin, destination, destLabel, profile, ttKey, avoid) })
+                    add("FOSSGIS-OSRM" to { fetchOsrm(FOSSGIS_OSRM_BASE, origin, destination, destLabel, profile, avoid) })
+                    add("Valhalla" to { fetchValhalla(origin, destination, destLabel, profile, avoid) })
+                    add("Project-OSRM" to { fetchOsrm(PROJECT_OSRM_BASE, origin, destination, destLabel, profile, avoid) })
                     add("BRouter" to { fetchBRouter(origin, destination, destLabel, profile) })
                 }
                 RouteProfile.TWISTY -> {
-                    if (ttKey.isNotBlank()) add("TomTom-Thrilling" to { fetchTomTom(origin, destination, destLabel, profile, ttKey) })
-                    add("Valhalla" to { fetchValhalla(origin, destination, destLabel, profile) })
-                    add("FOSSGIS-OSRM" to { fetchOsrm(FOSSGIS_OSRM_BASE, origin, destination, destLabel, profile) })
-                    add("Project-OSRM" to { fetchOsrm(PROJECT_OSRM_BASE, origin, destination, destLabel, profile) })
+                    if (ttKey.isNotBlank()) add("TomTom-Thrilling" to { fetchTomTom(origin, destination, destLabel, profile, ttKey, avoid) })
+                    add("Valhalla" to { fetchValhalla(origin, destination, destLabel, profile, avoid) })
+                    add("FOSSGIS-OSRM" to { fetchOsrm(FOSSGIS_OSRM_BASE, origin, destination, destLabel, profile, avoid) })
+                    add("Project-OSRM" to { fetchOsrm(PROJECT_OSRM_BASE, origin, destination, destLabel, profile, avoid) })
                     add("BRouter" to { fetchBRouter(origin, destination, destLabel, profile) })
                 }
                 RouteProfile.GRAVEL -> {
-                    add("Valhalla" to { fetchValhalla(origin, destination, destLabel, profile) })
-                    if (ttKey.isNotBlank()) add("TomTom-Thrilling" to { fetchTomTom(origin, destination, destLabel, profile, ttKey) })
-                    add("FOSSGIS-OSRM" to { fetchOsrm(FOSSGIS_OSRM_BASE, origin, destination, destLabel, profile) })
-                    add("Project-OSRM" to { fetchOsrm(PROJECT_OSRM_BASE, origin, destination, destLabel, profile) })
+                    add("Valhalla" to { fetchValhalla(origin, destination, destLabel, profile, avoid) })
+                    if (ttKey.isNotBlank()) add("TomTom-Thrilling" to { fetchTomTom(origin, destination, destLabel, profile, ttKey, avoid) })
+                    add("FOSSGIS-OSRM" to { fetchOsrm(FOSSGIS_OSRM_BASE, origin, destination, destLabel, profile, avoid) })
+                    add("Project-OSRM" to { fetchOsrm(PROJECT_OSRM_BASE, origin, destination, destLabel, profile, avoid) })
                     add("BRouter" to { fetchBRouter(origin, destination, destLabel, profile) })
                 }
             }
@@ -73,19 +74,85 @@ class OsrmRoutingRepository @Inject constructor() {
         null
     }
 
+    /** Generates a scenic multi-waypoint round-trip loop starting & ending at [origin]. */
+    suspend fun fetchLoopRoute(
+        origin: GeoPoint,
+        targetKm: Int,
+        profile: RouteProfile,
+        avoid: RouteAvoidOptions = RouteAvoidOptions(),
+        headingDeg: Double = 35.0,
+    ): RouteResult? = withContext(Dispatchers.IO) {
+        val (wp1, wp2) = RoutePlanningHelpers.computeLoopWaypoints(origin, targetKm.toDouble(), headingDeg)
+        val label = "${targetKm} km Scenic Loop"
+        // Prefer Valhalla multi-stop motorcycle costing, fallback to OSRM multi-waypoint
+        val valhalla = fetchValhallaMulti(listOf(origin, wp1, wp2, origin), label, profile, avoid)
+        if (valhalla != null && valhalla.coordinates.size >= 2) return@withContext valhalla
+        val osrmCoords = "${origin.lng},${origin.lat};${wp1.lng},${wp1.lat};${wp2.lng},${wp2.lat};${origin.lng},${origin.lat}"
+        val excludeParam = buildOsrmExclude(avoid)
+        val url = "$PROJECT_OSRM_BASE/$osrmCoords?overview=full&geometries=geojson&steps=true$excludeParam"
+        val body = httpGet(url) ?: return@withContext null
+        runCatching {
+            val root = JSONObject(body)
+            if (root.optString("code") != "Ok") return@runCatching null
+            val rt = root.optJSONArray("routes")?.optJSONObject(0) ?: return@runCatching null
+            val coordsArr = rt.getJSONObject("geometry").getJSONArray("coordinates")
+            val pts = buildList {
+                for (i in 0 until coordsArr.length()) {
+                    val pair = coordsArr.getJSONArray(i)
+                    add(GeoPoint(pair.getDouble(1), pair.getDouble(0)))
+                }
+            }
+            if (pts.size < 2) return@runCatching null
+            val distKm = (rt.optDouble("distance", 0.0) / 1000.0).coerceAtLeast(1.0)
+            val durMins = (rt.optDouble("duration", 0.0) / 60.0).toInt().coerceAtLeast(1)
+            val legs = rt.optJSONArray("legs")
+            val steps = buildList {
+                if (legs != null) {
+                    for (l in 0 until legs.length()) {
+                        val stepsArr = legs.optJSONObject(l)?.optJSONArray("steps") ?: continue
+                        for (i in 0 until stepsArr.length()) {
+                            val s = stepsArr.getJSONObject(i)
+                            val m = s.optJSONObject("maneuver") ?: continue
+                            val locArr = m.optJSONArray("location")
+                            val pt = if (locArr != null && locArr.length() >= 2) {
+                                GeoPoint(locArr.getDouble(1), locArr.getDouble(0))
+                            } else null
+                            add(
+                                TurnStep(
+                                    instruction = formatInstruction(m.optString("type", "continue"), m.optString("modifier", ""), s.optString("name", "")),
+                                    distanceMeters = s.optDouble("distance", 0.0),
+                                    maneuverType = m.optString("type", "continue"),
+                                    modifier = m.optString("modifier", ""),
+                                    maneuverPoint = pt,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+            RouteResult(label, pts, distKm, durMins, steps, profile)
+        }.getOrNull()
+    }
+
     /** TomTom Routing API with real live traffic delays, NH/SH road numbers & motorcycle profile. */
     private fun fetchTomTom(
         origin: GeoPoint,
         destination: GeoPoint,
         destLabel: String,
         profile: RouteProfile,
-        key: String
+        key: String,
+        avoid: RouteAvoidOptions = RouteAvoidOptions(),
     ): RouteResult? {
         val routeType = if (profile == RouteProfile.FASTEST) "fastest" else "thrilling"
         val extra = if (routeType == "thrilling") "&hilliness=normal&windingness=normal" else ""
+        val avoidParams = buildString {
+            if (avoid.avoidTolls) append("&avoid=tollRoads")
+            if (avoid.avoidHighways) append("&avoid=motorways")
+            if (avoid.avoidUnpaved) append("&avoid=unpavedRoads")
+        }
         val urlStr = "https://api.tomtom.com/routing/1/calculateRoute/" +
             "${origin.lat},${origin.lng}:${destination.lat},${destination.lng}/json" +
-            "?key=$key&traffic=true&travelMode=motorcycle&instructionsType=text&routeType=$routeType$extra"
+            "?key=$key&traffic=true&travelMode=motorcycle&instructionsType=text&routeType=$routeType$extra$avoidParams"
         val body = httpGet(urlStr) ?: return null
         return runCatching {
             val rt = JSONObject(body).optJSONArray("routes")?.optJSONObject(0) ?: return@runCatching null
@@ -153,6 +220,8 @@ class OsrmRoutingRepository @Inject constructor() {
                 .takeIf { it > 0.0 } ?: (haversineKm(origin, destination) * 1.22)
             val durMins = ((summary?.optDouble("travelTimeInSeconds", 0.0) ?: 0.0) / 60.0)
                 .toInt().coerceAtLeast(1)
+            val delayMins = ((summary?.optDouble("trafficDelayInSeconds", 0.0) ?: 0.0) / 60.0)
+                .toInt().coerceAtLeast(0)
 
             RouteResult(
                 destinationLabel = destLabel,
@@ -160,7 +229,8 @@ class OsrmRoutingRepository @Inject constructor() {
                 distanceKm = distKm,
                 durationMinutes = durMins,
                 steps = steps,
-                profile = profile
+                profile = profile,
+                trafficDelayMinutes = delayMins,
             )
         }.getOrNull()
     }
@@ -170,69 +240,73 @@ class OsrmRoutingRepository @Inject constructor() {
         origin: GeoPoint,
         destination: GeoPoint,
         destLabel: String,
-        profile: RouteProfile
+        profile: RouteProfile,
+        avoid: RouteAvoidOptions = RouteAvoidOptions(),
+    ): RouteResult? = fetchValhallaMulti(listOf(origin, destination), destLabel, profile, avoid)
+
+    private fun fetchValhallaMulti(
+        waypoints: List<GeoPoint>,
+        destLabel: String,
+        profile: RouteProfile,
+        avoid: RouteAvoidOptions = RouteAvoidOptions(),
     ): RouteResult? {
-        val (useHighways, useTrails) = when (profile) {
+        val (baseHighways, useTrails) = when (profile) {
             RouteProfile.FASTEST -> 1.0 to 0.0
             RouteProfile.TWISTY -> 0.1 to 0.25
             RouteProfile.GRAVEL -> 0.05 to 1.0
         }
+        val useHighways = if (avoid.avoidHighways) 0.0 else baseHighways
+        val locArray = org.json.JSONArray().apply {
+            waypoints.forEach { pt -> put(JSONObject().put("lat", pt.lat).put("lon", pt.lng)) }
+        }
+        val opts = JSONObject()
+            .put("use_highways", useHighways)
+            .put("use_trails", if (avoid.avoidUnpaved) 0.0 else useTrails)
+            .put("use_tolls", if (avoid.avoidTolls) 0.0 else 0.85)
+            .put("exclude_unpaved", avoid.avoidUnpaved)
         val payload = JSONObject().apply {
-            put(
-                "locations",
-                org.json.JSONArray()
-                    .put(JSONObject().put("lat", origin.lat).put("lon", origin.lng))
-                    .put(JSONObject().put("lat", destination.lat).put("lon", destination.lng))
-            )
+            put("locations", locArray)
             put("costing", "motorcycle")
-            put(
-                "costing_options",
-                JSONObject().put(
-                    "motorcycle",
-                    JSONObject()
-                        .put("use_highways", useHighways)
-                        .put("use_trails", useTrails)
-                )
-            )
+            put("costing_options", JSONObject().put("motorcycle", opts))
             put("units", "kilometers")
             put("alternates", 0)
         }
         val body = httpPostJson(VALHALLA_URL, payload.toString()) ?: return null
         return runCatching {
             val trip = JSONObject(body).optJSONObject("trip") ?: return@runCatching null
-            val leg = trip.optJSONArray("legs")?.optJSONObject(0) ?: return@runCatching null
-            val shape = leg.optString("shape")
-            val pts = decodePolyline6(shape)
-            if (pts.size < 2) return@runCatching null
-
-            val maneuvers = leg.optJSONArray("maneuvers")
-            val steps = buildList {
-                if (maneuvers != null) {
-                    for (i in 0 until maneuvers.length()) {
-                        val m = maneuvers.optJSONObject(i) ?: continue
-                        val typeCode = m.optInt("type", 0)
-                        val beginIdx = m.optInt("begin_shape_index", 0).coerceIn(0, pts.lastIndex)
-                        val instr = m.optString("instruction")
-                            .ifBlank { m.optString("verbal_pre_transition_instruction") }
-                            .ifBlank { "Continue ahead" }
-                            .trimEnd('.')
-                        val lenM = m.optDouble("length", 0.0) * 1000.0
-                        add(
-                            TurnStep(
-                                instruction = instr,
-                                distanceMeters = lenM,
-                                maneuverType = mapValhallaType(typeCode),
-                                modifier = mapValhallaModifier(typeCode),
-                                maneuverPoint = pts[beginIdx]
-                            )
-                        )
-                    }
+            val legs = trip.optJSONArray("legs") ?: return@runCatching null
+            val pts = ArrayList<GeoPoint>()
+            val steps = ArrayList<TurnStep>()
+            for (l in 0 until legs.length()) {
+                val leg = legs.optJSONObject(l) ?: continue
+                val legPts = decodePolyline6(leg.optString("shape"))
+                val baseIdx = pts.size
+                if (l > 0 && legPts.isNotEmpty()) pts.addAll(legPts.drop(1)) else pts.addAll(legPts)
+                val maneuvers = leg.optJSONArray("maneuvers") ?: continue
+                for (i in 0 until maneuvers.length()) {
+                    val m = maneuvers.optJSONObject(i) ?: continue
+                    val typeCode = m.optInt("type", 0)
+                    val beginIdx = (baseIdx + m.optInt("begin_shape_index", 0) - if (l > 0) 1 else 0).coerceIn(0, (pts.size - 1).coerceAtLeast(0))
+                    val instr = m.optString("instruction")
+                        .ifBlank { m.optString("verbal_pre_transition_instruction") }
+                        .ifBlank { "Continue ahead" }
+                        .trimEnd('.')
+                    val lenM = m.optDouble("length", 0.0) * 1000.0
+                    steps.add(
+                        TurnStep(
+                            instruction = instr,
+                            distanceMeters = lenM,
+                            maneuverType = mapValhallaType(typeCode),
+                            modifier = mapValhallaModifier(typeCode),
+                            maneuverPoint = pts.getOrNull(beginIdx),
+                        ),
+                    )
                 }
             }
-
+            if (pts.size < 2) return@runCatching null
             val summary = trip.optJSONObject("summary")
             val distKm = summary?.optDouble("length", 0.0)?.takeIf { it > 0.0 }
-                ?: (haversineKm(origin, destination) * 1.22)
+                ?: (haversineKm(waypoints.first(), waypoints.last()) * 1.22)
             val durMins = ((summary?.optDouble("time", 0.0) ?: 0.0) / 60.0).toInt().coerceAtLeast(1)
 
             RouteResult(
@@ -241,9 +315,17 @@ class OsrmRoutingRepository @Inject constructor() {
                 distanceKm = distKm,
                 durationMinutes = durMins,
                 steps = steps,
-                profile = profile
+                profile = profile,
             )
         }.getOrNull()
+    }
+
+    private fun buildOsrmExclude(avoid: RouteAvoidOptions): String {
+        val items = buildList {
+            if (avoid.avoidTolls) add("toll")
+            if (avoid.avoidHighways) add("motorway")
+        }
+        return if (items.isEmpty()) "" else "&exclude=${items.joinToString(",")}"
     }
 
     /** Generic OSRM v5 parser shared by FOSSGIS OSRM mirror & Project OSRM. */
@@ -252,11 +334,13 @@ class OsrmRoutingRepository @Inject constructor() {
         origin: GeoPoint,
         destination: GeoPoint,
         destLabel: String,
-        profile: RouteProfile
+        profile: RouteProfile,
+        avoid: RouteAvoidOptions = RouteAvoidOptions(),
     ): RouteResult? {
         val altFlag = if (profile != RouteProfile.FASTEST) "&alternatives=3" else ""
+        val excludeFlag = buildOsrmExclude(avoid)
         val urlStr = "$baseUrl/${origin.lng},${origin.lat};${destination.lng},${destination.lat}" +
-            "?overview=full&geometries=geojson&steps=true$altFlag"
+            "?overview=full&geometries=geojson&steps=true$altFlag$excludeFlag"
         val body = httpGet(urlStr) ?: return null
 
         return runCatching {

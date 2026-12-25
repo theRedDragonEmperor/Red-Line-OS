@@ -52,8 +52,12 @@ import androidx.compose.ui.unit.sp
 import com.redline.os.core.model.CockpitTelemetryState
 import com.redline.os.core.model.MediaUiState
 import com.redline.os.core.model.UserPrefs
+import com.redline.os.core.ui.theme.GlassTopReflection
 import com.redline.os.core.ui.theme.LocalRedLineColors
 import com.redline.os.core.ui.theme.redLineGlassCard
+import com.redline.os.core.ui.theme.redLineGlassChip
+import com.redline.os.core.ui.theme.redLineGlassControl
+import com.redline.os.core.ui.theme.redLineInsetCard
 import java.util.Locale
 
 private enum class WatchPreviewKind { WEAR_OS, APPLE_WATCH }
@@ -110,10 +114,8 @@ fun WatchSettingsTab(
                 )
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(c.surfaceElevated)
-                        .border(1.dp, c.borderHairline, RoundedCornerShape(8.dp))
-                        .padding(2.dp),
+                        .redLineGlassChip()
+                        .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     WatchKindChip("WearOS", previewKind == WatchPreviewKind.WEAR_OS) {
@@ -552,10 +554,10 @@ private fun WatchKindChip(label: String, selected: Boolean, onClick: () -> Unit)
         fontSize = 9.sp,
         fontWeight = if (selected) FontWeight.Black else FontWeight.SemiBold,
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(CircleShape)
             .background(if (selected) c.accent else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 7.dp, vertical = 3.dp)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
     )
 }
 
@@ -569,9 +571,8 @@ private fun WatchMiniToggle(
     val c = LocalRedLineColors.current
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(c.surfaceElevated)
-            .border(1.dp, if (checked) c.accent.copy(alpha = 0.45f) else c.borderHairline, RoundedCornerShape(10.dp))
+            .redLineInsetCard(accentRim = if (checked) c.accent else null)
+            .background(if (checked) c.accent.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(onClick = onToggle)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -593,17 +594,15 @@ private fun WatchActionPill(
     val c = LocalRedLineColors.current
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(c.surfaceElevated)
-            .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+            .redLineGlassControl(accentColor = accent, shapeOverride = RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
         Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(6.dp))
-        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(label, color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
     }
 }
 
@@ -617,12 +616,11 @@ private fun ConnectGuideCard(
     val c = LocalRedLineColors.current
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(c.surfaceElevated)
-            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-            .padding(10.dp),
+            .redLineInsetCard(accentRim = accent)
+            .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        GlassTopReflection()
         Text(title, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Black)
         Text(steps, color = c.textSecondary, fontSize = 9.5.sp, lineHeight = 14.sp)
     }

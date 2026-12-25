@@ -171,6 +171,9 @@ interface RideDao {
     @Query("UPDATE rides SET gpxFilePath = :gpxPath WHERE id = :id")
     suspend fun updateRideGpx(id: Long, gpxPath: String)
 
+    @Query("UPDATE rides SET title = :title WHERE id = :id")
+    suspend fun renameRide(id: Long, title: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTrackPoints(points: List<TrackPointEntity>)
 

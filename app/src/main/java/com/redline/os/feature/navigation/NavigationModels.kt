@@ -6,6 +6,26 @@ enum class RouteProfile(val label: String) {
     GRAVEL("Gravel")
 }
 
+data class RouteAvoidOptions(
+    val avoidTolls: Boolean = false,
+    val avoidHighways: Boolean = false,
+    val avoidUnpaved: Boolean = false,
+)
+
+enum class SavedPlaceSlot(val label: String) {
+    HOME("Home"),
+    WORK("Work"),
+    GARAGE("Garage"),
+    FAVORITE("Favorite"),
+}
+
+data class SavedPlace(
+    val slot: SavedPlaceSlot,
+    val label: String,
+    val lat: Double,
+    val lng: Double,
+)
+
 data class GeoPoint(val lat: Double, val lng: Double)
 
 data class TurnStep(
@@ -22,7 +42,8 @@ data class RouteResult(
     val distanceKm: Double,
     val durationMinutes: Int,
     val steps: List<TurnStep>,
-    val profile: RouteProfile
+    val profile: RouteProfile,
+    val trafficDelayMinutes: Int = 0,
 )
 
 data class PlaceSuggestion(

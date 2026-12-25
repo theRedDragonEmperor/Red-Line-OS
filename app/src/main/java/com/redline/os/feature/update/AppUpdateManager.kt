@@ -248,6 +248,8 @@ class AppUpdateManager @Inject constructor(
             // Record pending install only; it is promoted to installed after PackageInfo.lastUpdateTime advances
             prefs.edit()
                 .putString(KEY_PENDING_FP, info.fingerprint)
+                .putString(KEY_PENDING_TITLE, info.title)
+                .putString(KEY_PENDING_NOTES, info.notes)
                 .putLong(KEY_PENDING_UPDATE_TIME, currentInstalledLastUpdateTime())
                 .apply()
 
@@ -401,6 +403,31 @@ class AppUpdateManager @Inject constructor(
         }
     }
 
+    /** Returns a one-time concise overview if this installed build has not been shown yet. */
+    fun getPendingWhatsNewOrNull(): WhatsNewInfo? {
+        syncPendingInstallStatus()
+        val key = ReleaseNotes.currentReleaseKey()
+        val lastSeen = prefs.getString(KEY_LAST_SEEN_RELEASE_KEY, "").orEmpty()
+        if (lastSeen == key) return null
+
+        val savedNotes = prefs.getString(KEY_PENDING_NOTES, "").orEmpty()
+        val remoteBullets = ReleaseNotes.extractShortBullets(savedNotes)
+        val highlights = if (remoteBullets.isNotEmpty()) remoteBullets else ReleaseNotes.CURRENT_HIGHLIGHTS
+        return WhatsNewInfo(
+            versionLabel = ReleaseNotes.currentVersionLabel(),
+            title = ReleaseNotes.CURRENT_TITLE,
+            highlights = highlights,
+        )
+    }
+
+    fun markWhatsNewSeen() {
+        prefs.edit()
+            .putString(KEY_LAST_SEEN_RELEASE_KEY, ReleaseNotes.currentReleaseKey())
+            .remove(KEY_PENDING_TITLE)
+            .remove(KEY_PENDING_NOTES)
+            .apply()
+    }
+
     private fun currentInstalledLastUpdateTime(): Long = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
     }.getOrDefault(0L)
@@ -492,7 +519,10 @@ class AppUpdateManager @Inject constructor(
             "https://api.github.com/repos/theRedDragonEmperor/Red-Line-OS/releases?per_page=1"
         private const val KEY_LAST_INSTALLED_FP = "last_installed_fingerprint"
         private const val KEY_PENDING_FP = "pending_install_fingerprint"
+        private const val KEY_PENDING_TITLE = "pending_install_title"
+        private const val KEY_PENDING_NOTES = "pending_install_notes"
         private const val KEY_PENDING_UPDATE_TIME = "pending_install_update_time"
+        private const val KEY_LAST_SEEN_RELEASE_KEY = "last_seen_release_key"
         private const val MAX_APK_BYTES = 200L * 1024L * 1024L // 200 MB hard cap
         private const val MAX_JSON_BYTES = 2 * 1024 * 1024 // 2 MB metadata cap
         private val TRUSTED_UPDATE_HOSTS = setOf(

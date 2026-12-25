@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +56,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.redline.os.BuildConfig
 import com.redline.os.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -133,11 +133,11 @@ fun MotoGpBootOverlay(
         launch { entrance.animateTo(1f, tween(480, easing = FastOutSlowInEasing)) }
         launch { progress.animateTo(1f, tween(2350, easing = LinearEasing)) }
 
-        // Brief RGB glitch bursts as the emblem locks in
-        val glitchFrames = listOf(14f, -11f, 8f, -5f, 3f, 0f)
+        // Tighter RGB micro-glitch as the emblem locks into the glass shield
+        val glitchFrames = listOf(9f, -7f, 4f, -2f, 0f)
         for (g in glitchFrames) {
             glitchShiftPx = g
-            delay(48L)
+            delay(44L)
         }
 
         // Sequential F1 / MotoGP 5-pod starting lights gantry
@@ -146,11 +146,11 @@ fun MotoGpBootOverlay(
             litCount = step
             currentOnGantryLight(step)
             if (step == 3 || step == 5) {
-                glitchShiftPx = if (step == 3) -7f else 6f
-                delay(42L)
+                glitchShiftPx = if (step == 3) -4f else 3f
+                delay(38L)
                 glitchShiftPx = 0f
             }
-            delay(300L)
+            delay(280L)
         }
 
         if (isExiting) return@LaunchedEffect
@@ -240,6 +240,15 @@ fun MotoGpBootOverlay(
                     style = androidx.compose.ui.graphics.drawscope.Stroke(width = (1f - shockwave.value) * 18f)
                 )
             }
+
+            // Soft edge vignette behind gantry & logo so foreground stays razor sharp
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.Transparent, BootBackdrop.copy(alpha = 0.72f)),
+                    center = Offset(vpX, h * 0.5f),
+                    radius = w * 0.66f
+                )
+            )
         }
 
         // 2. Top F1 / MotoGP 5-Pod Starting Lights Gantry
@@ -248,9 +257,13 @@ fun MotoGpBootOverlay(
                 .align(Alignment.TopCenter)
                 .padding(top = 24.dp)
                 .width(340.dp)
-                .clip(CutCornerShape(10.dp))
-                .background(Color(0xFF0B0D14).copy(alpha = 0.92f))
-                .border(1.5.dp, Color.White.copy(alpha = 0.14f), CutCornerShape(10.dp))
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color(0xFF0C1424).copy(alpha = 0.72f))
+                .border(
+                    1.25.dp,
+                    Brush.linearGradient(listOf(Color.White.copy(alpha = 0.56f), Color(0xFF38BDF8).copy(alpha = 0.30f))),
+                    RoundedCornerShape(999.dp),
+                )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -276,18 +289,18 @@ fun MotoGpBootOverlay(
                             scaleX = podScale
                             scaleY = podScale
                         }
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(999.dp))
                         .background(
                             Brush.verticalGradient(
                                 if (activeRed || activeGreen) {
-                                    listOf(Color.White.copy(alpha = 0.72f), podColor, podColor)
-                                } else listOf(podColor, Color(0xFF11131A))
+                                    listOf(Color.White.copy(alpha = 0.88f), podColor, podColor.copy(alpha = 0.86f))
+                                } else listOf(Color.White.copy(alpha = 0.14f), podColor)
                             )
                         )
                         .border(
-                            1.dp,
-                            if (activeRed || activeGreen) Color.White.copy(alpha = 0.8f) else Color(0xFF2B2F3C),
-                            RoundedCornerShape(6.dp)
+                            if (activeRed || activeGreen) 1.3.dp else 1.dp,
+                            if (activeRed || activeGreen) Color.White.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.18f),
+                            RoundedCornerShape(999.dp)
                         )
                 )
             }
@@ -307,13 +320,17 @@ fun MotoGpBootOverlay(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            // Chamfered carbon shield with RGB chromatic-split glitch reveal
+            // Liquid Glass emblem shield with RGB chromatic-split glitch reveal
             Box(
                 modifier = Modifier
                     .size(116.dp)
-                    .clip(CutCornerShape(20.dp))
-                    .background(Color(0xFF0A0C12))
-                    .border(2.dp, activeAccent.copy(alpha = 0.85f), CutCornerShape(20.dp)),
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Color(0xFF0B1426).copy(alpha = 0.76f))
+                    .border(
+                        1.8.dp,
+                        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.72f), activeAccent, Color(0xFF38BDF8).copy(alpha = 0.45f))),
+                        RoundedCornerShape(28.dp),
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 if (glitchShiftPx != 0f) {
@@ -374,15 +391,47 @@ fun MotoGpBootOverlay(
                         letterSpacing = 3.sp
                     )
                 }
-                Text(
-                    text = if (lightsOut) "LIGHTS OUT • LAUNCHING COCKPIT" else "CYBER MOTORSPORT COCKPIT",
-                    color = if (lightsOut) LaunchGreen else activeAccent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 2.6.sp
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = if (lightsOut) "LIGHTS OUT • LAUNCHING COCKPIT" else "MOTORSPORT COCKPIT OS",
+                        color = if (lightsOut) LaunchGreen else activeAccent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 2.6.sp
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME}",
+                            color = Color(0xFFD4D4D8),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        )
+                    }
+                }
             }
         }
+
+        // Subtle tap-to-skip cue
+        Text(
+            text = "TAP TO SKIP",
+            color = Color.White.copy(alpha = 0.34f),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.6.sp,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 28.dp, end = 24.dp)
+        )
 
         // 4. Bottom Boot Telemetry Ticker + Progress Hairline
         Column(

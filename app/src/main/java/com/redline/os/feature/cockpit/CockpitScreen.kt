@@ -36,6 +36,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -53,15 +54,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -75,6 +77,7 @@ import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeviceThermostat
 import androidx.compose.material.icons.rounded.DirectionsCar
@@ -83,6 +86,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MyLocation
@@ -97,6 +101,7 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -106,14 +111,23 @@ import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Traffic
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.TurnLeft
+import androidx.compose.material.icons.rounded.TurnRight
+import androidx.compose.material.icons.rounded.TurnSharpLeft
+import androidx.compose.material.icons.rounded.TurnSharpRight
+import androidx.compose.material.icons.rounded.TurnSlightLeft
+import androidx.compose.material.icons.rounded.TurnSlightRight
 import androidx.compose.material.icons.rounded.TwoWheeler
+import androidx.compose.material.icons.rounded.UTurnLeft
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.RoundaboutLeft
+import androidx.compose.material.icons.rounded.Straight
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -167,7 +181,6 @@ import com.redline.os.core.database.ServiceItemEntity
 import com.redline.os.core.database.VoiceMemoEntity
 import com.redline.os.core.model.ActiveTab
 import com.redline.os.core.model.AlertSeverity
-import com.redline.os.core.model.AppUiStyle
 import com.redline.os.core.model.BrandAccent
 import com.redline.os.core.model.BtDeviceType
 import com.redline.os.core.model.CityZonePrompt
@@ -182,6 +195,7 @@ import com.redline.os.core.model.MapOrientationMode
 import com.redline.os.core.model.MapStyleOption
 import com.redline.os.core.model.MediaUiState
 import com.redline.os.core.model.RiderMarkerStyle
+import com.redline.os.core.model.TaskbarShortcut
 import com.redline.os.core.model.ThermalChimeMode
 import com.redline.os.core.model.UserPrefs
 import com.redline.os.core.util.DevicePerfProfile
@@ -189,8 +203,12 @@ import com.redline.os.core.ui.theme.GlassTopReflection
 import com.redline.os.core.ui.theme.LocalRedLineBrushes
 import com.redline.os.core.ui.theme.LocalRedLineColors
 import com.redline.os.core.ui.theme.LocalRedLineUiTokens
+import com.redline.os.core.ui.theme.redLineGlassCard
+import com.redline.os.core.ui.theme.redLineGlassChip
+import com.redline.os.core.ui.theme.redLineGlassControl
 import com.redline.os.core.ui.theme.redLineHudPill
 import com.redline.os.core.ui.theme.redLineInsetCard
+import com.redline.os.core.ui.theme.redLineOverlayBackdrop
 import com.redline.os.feature.calls.IncomingCallState
 import com.redline.os.feature.calls.PhoneNotificationToast
 import com.redline.os.feature.garage.GarageScreen
@@ -198,14 +216,20 @@ import com.redline.os.feature.media.LibraryScreen
 import com.redline.os.feature.media.LyricsResult
 import com.redline.os.feature.navigation.GeoPoint
 import com.redline.os.feature.navigation.MapLibreMapView
+import com.redline.os.feature.navigation.OpenMeteoWeatherRepository
 import com.redline.os.feature.navigation.PlaceSuggestion
+import com.redline.os.feature.navigation.RouteElevationProfile
 import com.redline.os.feature.watch.WatchBridgeState
 import com.redline.os.feature.watch.WatchSettingsTab
 import com.redline.os.feature.navigation.RoadAlertNode
+import com.redline.os.feature.navigation.RouteAvoidOptions
 import com.redline.os.feature.navigation.RouteLauncherOverlay
+import com.redline.os.feature.navigation.RoutePlanningHelpers
 import com.redline.os.feature.navigation.RouteProfile
 import com.redline.os.feature.navigation.RouteResult
 import com.redline.os.feature.navigation.RouteWeatherAlert
+import com.redline.os.feature.navigation.SavedPlace
+import com.redline.os.feature.navigation.SavedPlaceSlot
 import com.redline.os.feature.navigation.WeatherHazardKind
 import com.redline.os.feature.update.AppUpdateInfo
 import com.redline.os.feature.update.UpdateUiState
@@ -237,6 +261,7 @@ fun CockpitScreen(
     routeProgressIndex: Int,
     isRouting: Boolean,
     routeError: String?,
+    routeCandidates: List<RouteResult> = emptyList(),
     activeAlert: CockpitAlert?,
     activeSosImpactG: Float?,
     sosDispatchStatus: String? = null,
@@ -284,6 +309,17 @@ fun CockpitScreen(
     onSelectHistory: (RouteHistoryEntity) -> Unit,
     onDeleteHistory: (String) -> Unit,
     onClearHistory: () -> Unit,
+    onSelectSavedPlace: (SavedPlace) -> Unit = {},
+    onSavePlaceSlot: (SavedPlaceSlot) -> Unit = {},
+    onQuickFindNearby: (String) -> Unit = {},
+    onGenerateScenicLoop: (Int) -> Unit = {},
+    onReverseActiveRoute: () -> Unit = {},
+    onToggleAvoidTolls: () -> Unit = {},
+    onToggleAvoidHighways: () -> Unit = {},
+    onToggleAvoidUnpaved: () -> Unit = {},
+    onCompareRoutes: () -> Unit = {},
+    onSelectComparedRoute: (RouteResult) -> Unit = {},
+    onClearRouteCandidates: () -> Unit = {},
     onStartRoute: () -> Unit,
     onImportGpx: (RouteResult) -> Unit,
     onGpxError: (String) -> Unit,
@@ -297,6 +333,7 @@ fun CockpitScreen(
     onClearAllPins: () -> Unit,
     onToggleTrafficOverlay: () -> Unit,
     onToggleRoadAlerts: () -> Unit,
+    onToggleAutoSpeedLimit: () -> Unit = {},
     onFindFuelStops: () -> Unit,
     onDismissRouteWeather: () -> Unit,
     onDismissHydration: () -> Unit,
@@ -308,14 +345,20 @@ fun CockpitScreen(
     onToggleOrientation: () -> Unit,
     onToggleFlip: () -> Unit,
     onToggleDaylight: () -> Unit,
+    onToggleAutoDaylight: () -> Unit = {},
+    onToggleAutoPauseRide: () -> Unit = {},
+    onToggleTaskbarShortcut: (TaskbarShortcut) -> Unit = {},
+    onTriggerVoiceCommand: () -> Unit = {},
+    onShareRideBeacon: () -> Unit = {},
     onSelectAccent: (BrandAccent) -> Unit,
-    onSelectUiStyle: (AppUiStyle) -> Unit,
     onSelectSpeedLimit: (Int) -> Unit,
     onCycleSpeedLimit: () -> Unit,
     onApplyCityZoneLimit: (Int) -> Unit,
     onDismissCityZone: () -> Unit,
     onShareCompletedRide: () -> Unit,
     onShareCompletedRideGpx: () -> Unit,
+    onSaveArrivalParkingPin: () -> Unit = {},
+    onRenameCompletedRide: (String) -> Unit = {},
     onDismissCompletedRide: () -> Unit,
     onSelectHydrationMins: (Int) -> Unit,
     onToggleNavMute: () -> Unit,
@@ -401,11 +444,11 @@ fun CockpitScreen(
     val activeBike = bikes.firstOrNull { it.id == prefs.activeBikeId } ?: bikes.firstOrNull()
     var torchOn by remember { mutableStateOf(false) }
 
-    val ui = LocalRedLineUiTokens.current
+    val brushes = LocalRedLineBrushes.current
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ui.ambientBackdropBrush(c))
+            .background(brushes.ambientBackdrop)
             .then(if (isOverspeed) Modifier.border(3.dp, c.danger) else Modifier)
     ) {
         // Smooth two-way 450ms Crossfade + Scale transition between Full 60/40 Cockpit and OLED Minimal HUD
@@ -454,8 +497,6 @@ fun CockpitScreen(
                                     recenterNonce = recenterNonce,
                                     showStylePicker = showStylePicker,
                                     hydrationDue = hydrationDue,
-                                    activeAlert = if (activeSosImpactG == null) activeAlert else null,
-                                    onDismissAlert = onDismissAlert,
                                     onToggleStylePicker = onToggleStylePicker,
                                     onOpenRouteLauncher = onOpenRouteLauncher,
                                     onEndRoute = onEndRoute,
@@ -511,6 +552,7 @@ fun CockpitScreen(
                             incomingCall = incomingCall,
                             activeNotification = activeNotification,
                             isOverspeed = isOverspeed,
+                            isRideAutoPaused = liveRideStats.isAutoPaused,
                             activeTab = activeTab,
                             onSelectTab = onSelectTab,
                             onBrightnessChange = onBrightnessChange,
@@ -527,6 +569,12 @@ fun CockpitScreen(
                             onToggleTorch = {
                                 torchOn = toggleTorch(context, !torchOn)
                             },
+                            onToggleDaylight = onToggleDaylight,
+                            onOpenOledHud = onOpenOledHud,
+                            onTriggerVoice = onTriggerVoiceCommand,
+                            onShareBeacon = onShareRideBeacon,
+                            onDropHazard = onDropHazardPin,
+                            onFindFuel = onFindFuelStops,
                             onToggleSettings = onToggleSettings,
                             onResetPeakLean = onResetPeakLean
                         )
@@ -596,11 +644,21 @@ fun CockpitScreen(
                         enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220, easing = FastOutSlowInEasing)),
                         exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.97f, animationSpec = tween(160))
                     ) {
+                        val savedPlaces = remember(prefs.savedPlacesCsv) {
+                            RoutePlanningHelpers.decodeSavedPlaces(prefs.savedPlacesCsv)
+                        }
+                        val avoidOptions = remember(prefs.avoidTolls, prefs.avoidHighways, prefs.avoidUnpaved) {
+                            RouteAvoidOptions(prefs.avoidTolls, prefs.avoidHighways, prefs.avoidUnpaved)
+                        }
                         RouteLauncherOverlay(
                             originLabel = originLabel,
                             searchQuery = searchQuery,
                             suggestions = suggestions,
                             routeHistory = routeHistory,
+                            activeRoute = activeRoute,
+                            routeCandidates = routeCandidates,
+                            savedPlaces = savedPlaces,
+                            avoidOptions = avoidOptions,
                             selectedProfile = routeProfile,
                             typingLocked = prefs.movingLockoutEnabled && telemetry.speedKmh > 10f,
                             isRouting = isRouting,
@@ -613,6 +671,17 @@ fun CockpitScreen(
                             onSelectHistory = onSelectHistory,
                             onDeleteHistory = onDeleteHistory,
                             onClearHistory = onClearHistory,
+                            onSelectSavedPlace = onSelectSavedPlace,
+                            onSavePlaceSlot = onSavePlaceSlot,
+                            onQuickFind = onQuickFindNearby,
+                            onGenerateLoop = onGenerateScenicLoop,
+                            onReverseRoute = onReverseActiveRoute,
+                            onToggleAvoidTolls = onToggleAvoidTolls,
+                            onToggleAvoidHighways = onToggleAvoidHighways,
+                            onToggleAvoidUnpaved = onToggleAvoidUnpaved,
+                            onCompareRoutes = onCompareRoutes,
+                            onSelectComparedRoute = onSelectComparedRoute,
+                            onClearCandidates = onClearRouteCandidates,
                             onStartRoute = onStartRoute,
                             onImportGpx = onImportGpx,
                             onGpxError = onGpxError,
@@ -633,12 +702,15 @@ fun CockpitScreen(
                             watchState = watchState,
                             onClose = onToggleSettings,
                             onToggleDaylight = onToggleDaylight,
+                            onToggleAutoDaylight = onToggleAutoDaylight,
+                            onToggleAutoPauseRide = onToggleAutoPauseRide,
+                            onToggleTaskbarShortcut = onToggleTaskbarShortcut,
                             onToggleFlip = onToggleFlip,
                             onSelectAccent = onSelectAccent,
-                            onSelectUiStyle = onSelectUiStyle,
                             onSelectRiderMarker = onSelectRiderMarker,
                             onToggleTraffic = onToggleTrafficOverlay,
                             onToggleRoadAlerts = onToggleRoadAlerts,
+                            onToggleAutoSpeedLimit = onToggleAutoSpeedLimit,
                             onSelectSpeedLimit = onSelectSpeedLimit,
                             onSelectHydrationMins = onSelectHydrationMins,
                             onToggleWatchVibe = onToggleWatchVibe,
@@ -717,6 +789,73 @@ fun CockpitScreen(
             }
         }
 
+        // Floating Top-Center Liquid Glass Alert Toast (above map & media deck, never hides controls)
+        AnimatedVisibility(
+            visible = activeAlert != null && !showOverspeedFlash && activeSosImpactG == null && !showRouteLauncher && !showSettings,
+            enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                slideInVertically(tween(260, easing = FastOutSlowInEasing)) { -it } +
+                scaleIn(
+                    initialScale = 0.94f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                ),
+            exit = fadeOut(tween(170, easing = FastOutSlowInEasing)) +
+                slideOutVertically(tween(170, easing = FastOutSlowInEasing)) { -it / 2 } +
+                scaleOut(targetScale = 0.94f, animationSpec = tween(160)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 12.dp, start = 16.dp, end = 16.dp)
+        ) {
+            activeAlert?.let { alert ->
+                val tone = when (alert.severity) {
+                    AlertSeverity.SUCCESS -> c.success
+                    AlertSeverity.WARNING -> c.warning
+                    AlertSeverity.DANGER -> c.danger
+                    AlertSeverity.INFO -> Color(0xFF38BDF8)
+                }
+                Box(
+                    modifier = Modifier
+                        .height(40.dp)
+                        .redLineHudPill(cornerOverride = 20.dp, borderAccent = tone)
+                        .clickable(onClick = onDismissAlert)
+                ) {
+                    Box(
+                        modifier = Modifier.matchParentSize(),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        GlassTopReflection()
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(modifier = Modifier.size(8.dp).background(tone, CircleShape))
+                        Text(
+                            alert.title,
+                            color = tone,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.8.sp,
+                            maxLines = 1
+                        )
+                        Text(
+                            alert.message,
+                            color = c.textPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
         // Full-screen flashing overspeed takeover (flashes every 5s with chime until speed <= limit, or during Test)
         if (showOverspeedFlash) {
             OverspeedFlashOverlay(
@@ -732,7 +871,7 @@ fun CockpitScreen(
             exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it },
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 62.dp, start = 16.dp, end = 16.dp)
+                .padding(top = 64.dp, start = 16.dp, end = 16.dp)
         ) {
             cityZonePrompt?.let { prompt ->
                 val tone = if (prompt.isExitingCity) c.warning else Color(0xFF38BDF8)
@@ -807,6 +946,8 @@ fun CockpitScreen(
                     banner = b,
                     onShareCard = onShareCompletedRide,
                     onShareGpx = onShareCompletedRideGpx,
+                    onSaveParkingPin = onSaveArrivalParkingPin,
+                    onRenameRide = onRenameCompletedRide,
                     onDismiss = onDismissCompletedRide
                 )
             }
@@ -856,8 +997,6 @@ private fun MapPanelContainer(
     recenterNonce: Int,
     showStylePicker: Boolean,
     hydrationDue: Boolean,
-    activeAlert: CockpitAlert?,
-    onDismissAlert: () -> Unit,
     onToggleStylePicker: () -> Unit,
     onOpenRouteLauncher: () -> Unit,
     onEndRoute: () -> Unit,
@@ -878,16 +1017,41 @@ private fun MapPanelContainer(
 ) {
     val c = LocalRedLineColors.current
     var showPinManager by remember { mutableStateOf(false) }
+    var showStepsDrawer by remember { mutableStateOf(false) }
+    var elevationProfile by remember { mutableStateOf<RouteElevationProfile?>(null) }
+    val elevationRepo = remember { OpenMeteoWeatherRepository() }
+    LaunchedEffect(activeRoute) {
+        val coords = activeRoute?.coordinates
+        elevationProfile = if (coords != null && coords.size >= 3) {
+            elevationRepo.fetchRouteElevationProfile(coords)
+        } else null
+    }
     val totalPinCount = hazardPins.size + memoPins.size + (if (parkingPin != null) 1 else 0)
     LaunchedEffect(totalPinCount) {
         if (totalPinCount == 0) showPinManager = false
     }
-    val mapBg = when (prefs.mapStyle) {
+    LaunchedEffect(activeRoute) {
+        if (activeRoute == null) showStepsDrawer = false
+    }
+    val activeStepIdx = remember(activeRoute, telemetry.nextTurnStreet) {
+        val steps = activeRoute?.steps ?: return@remember -1
+        steps.indexOfFirst { it.instruction == telemetry.nextTurnStreet }.takeIf { it >= 0 } ?: 0
+    }
+    val thenStep = remember(activeRoute, activeStepIdx) {
+        val steps = activeRoute?.steps ?: return@remember null
+        if (activeStepIdx >= 0) steps.getOrNull(activeStepIdx + 1) else null
+    }
+    val mapBgTarget = when (prefs.mapStyle) {
         MapStyleOption.STEALTH -> Color(0xFF090B10)
         MapStyleOption.TERRAIN -> Color(0xFF0C1C14)
         MapStyleOption.SATELLITE -> Color(0xFF12231B)
         MapStyleOption.DAYLIGHT -> Color(0xFFEEF1F5)
     }
+    val mapBg by animateColorAsState(
+        targetValue = mapBgTarget,
+        animationSpec = tween(560, easing = com.redline.os.core.ui.theme.RedLineThemeTransitionEasing),
+        label = "mapBgSmooth",
+    )
     val nextTurnHint = remember(activeRoute, routeProgressIndex) {
         findNextRouteTurnHint(activeRoute, routeProgressIndex)
     }
@@ -936,24 +1100,121 @@ private fun MapPanelContainer(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
+                val turnIcon = resolveCockpitTurnIcon(telemetry.nextTurnStreet, telemetry.isRouteActive)
+                val turnDistM = parseCockpitTurnMeters(telemetry.nextTurnText)
+                val turnProgress = if (telemetry.isRouteActive && turnDistM != null) {
+                    (1f - (turnDistM / 500f).coerceIn(0f, 1f)).coerceIn(0.06f, 1f)
+                } else 0f
+                val smoothTurnProgress by animateFloatAsState(
+                    targetValue = turnProgress,
+                    animationSpec = tween(320, easing = FastOutSlowInEasing),
+                    label = "turnDistBar",
+                )
+                Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .padding(end = 8.dp)
-                        .redLineHudPill()
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        .padding(end = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Box(
-                        modifier = Modifier.size(36.dp).background(c.accent, RoundedCornerShape(9.dp)),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier
+                            .redLineHudPill(cornerOverride = 20.dp)
+                            .clickable(enabled = activeRoute != null && (activeRoute.steps.isNotEmpty())) {
+                                showStepsDrawer = !showStepsDrawer
+                            }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        Icon(Icons.Rounded.Navigation, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Box(
+                            modifier = Modifier.size(38.dp).background(c.accent, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(turnIcon, contentDescription = telemetry.nextTurnStreet, tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                telemetry.nextTurnText,
+                                color = c.textPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Black,
+                                maxLines = 1,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                            Text(
+                                telemetry.nextTurnStreet,
+                                color = c.textSecondary,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .widthIn(max = 180.dp)
+                                    .basicMarquee(
+                                        iterations = Int.MAX_VALUE,
+                                        repeatDelayMillis = 1200,
+                                        initialDelayMillis = 900,
+                                        velocity = 34.dp,
+                                    ),
+                            )
+                            if (telemetry.isRouteActive && turnDistM != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(124.dp)
+                                        .height(3.5.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.22f))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .fillMaxWidth(smoothTurnProgress)
+                                            .clip(CircleShape)
+                                            .background(if (turnDistM <= 120f) c.warning else c.accent)
+                                    )
+                                }
+                            }
+                        }
                     }
-                    Column {
-                        Text(telemetry.nextTurnText, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1)
-                        Text(telemetry.nextTurnStreet, color = c.textSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+                    // Next-After-Next Turn Hint mini-pill ("Then Left / Right") with smooth marquee scroll
+                    AnimatedVisibility(
+                        visible = telemetry.isRouteActive && thenStep != null && !showStepsDrawer,
+                        enter = fadeIn(tween(180)) + expandVertically(tween(200)),
+                        exit = fadeOut(tween(120)) + shrinkVertically(tween(140)),
+                    ) {
+                        thenStep?.let { nextUp ->
+                            Row(
+                                modifier = Modifier
+                                    .widthIn(max = 230.dp)
+                                    .redLineHudPill(cornerOverride = 999.dp)
+                                    .clickable { showStepsDrawer = true }
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Text("THEN", color = c.textSecondary, fontSize = 8.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
+                                Icon(
+                                    resolveCockpitTurnIcon(nextUp.instruction, true),
+                                    contentDescription = nextUp.instruction,
+                                    tint = c.accent,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    nextUp.instruction,
+                                    color = c.textPrimary,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .basicMarquee(
+                                            iterations = Int.MAX_VALUE,
+                                            repeatDelayMillis = 1200,
+                                            initialDelayMillis = 700,
+                                            velocity = 32.dp,
+                                        ),
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -981,9 +1242,7 @@ private fun MapPanelContainer(
                         Row(
                             modifier = Modifier
                                 .height(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(c.danger.copy(alpha = 0.18f))
-                                .border(1.dp, c.danger.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
+                                .redLineHudPill(cornerOverride = 999.dp, borderAccent = c.danger)
                                 .clickable(onClick = onEndRoute)
                                 .padding(horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1031,14 +1290,108 @@ private fun MapPanelContainer(
                 }
             }
 
+            // Tappable Turn-by-Turn Step List Drawer
+            AnimatedVisibility(
+                visible = showStepsDrawer && activeRoute != null && activeRoute.steps.isNotEmpty(),
+                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.94f, animationSpec = tween(200, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(130)) + scaleOut(targetScale = 0.94f, animationSpec = tween(140)),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 68.dp)
+            ) {
+                val upcomingSteps = remember(activeRoute, activeStepIdx) {
+                    val all = activeRoute?.steps.orEmpty()
+                    val start = activeStepIdx.coerceAtLeast(0).coerceAtMost((all.size - 1).coerceAtLeast(0))
+                    all.drop(start).take(12)
+                }
+                Column(
+                    modifier = Modifier
+                        .width(292.dp)
+                        .heightIn(max = 260.dp)
+                        .redLineHudPill(cornerOverride = 20.dp)
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "UPCOMING TURNS (${upcomingSteps.size})",
+                            color = c.textPrimary,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.9.sp,
+                        )
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "Close turns",
+                            tint = c.textSecondary,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .clickable { showStepsDrawer = false },
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        upcomingSteps.forEachIndexed { idx, step ->
+                            val isNow = idx == 0
+                            val distLabel = if (step.distanceMeters >= 1000.0) {
+                                String.format(Locale.US, "%.1f km", step.distanceMeters / 1000.0)
+                            } else {
+                                "${step.distanceMeters.toInt().coerceAtLeast(10)} m"
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .redLineInsetCard(
+                                        cornerOverride = 12.dp,
+                                        accentRim = if (isNow) c.accent else null,
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                Icon(
+                                    resolveCockpitTurnIcon(step.instruction, true),
+                                    contentDescription = null,
+                                    tint = if (isNow) c.accent else c.textPrimary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    step.instruction,
+                                    color = c.textPrimary,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (isNow) FontWeight.Black else FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    distLabel,
+                                    color = if (isNow) c.accent else c.textSecondary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    style = TextStyle(fontFeatureSettings = "tnum"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Live Weather Hazard Banner along active route (Rain / Fog / Storm / High Wind)
             AnimatedVisibility(
-                visible = routeWeatherAlert != null,
+                visible = routeWeatherAlert != null && !showStepsDrawer,
                 enter = fadeIn(tween(220)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { -it / 2 },
                 exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { -it / 2 },
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(top = 58.dp)
+                    .padding(top = 86.dp)
             ) {
                 routeWeatherAlert?.let { wx ->
                     val tone = when (wx.kind) {
@@ -1064,6 +1417,23 @@ private fun MapPanelContainer(
                 }
             }
 
+            // Upcoming Ghat / Elevation Profile Strip (shown along active route)
+            AnimatedVisibility(
+                visible = activeRoute != null && elevationProfile != null && !hydrationDue && !showStylePicker,
+                enter = fadeIn(tween(240)) + slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 2 },
+                exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 2 },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = 48.dp)
+            ) {
+                elevationProfile?.let { prof ->
+                    val progFrac = if (activeRoute != null && activeRoute.coordinates.size >= 2) {
+                        (routeProgressIndex.toFloat() / activeRoute.coordinates.lastIndex).coerceIn(0f, 1f)
+                    } else 0f
+                    UpcomingElevationStrip(profile = prof, progressFrac = progFrac)
+                }
+            }
+
             // Hydration / Break Reminder banner anchored directly above Recenter
             AnimatedVisibility(
                 visible = hydrationDue,
@@ -1075,16 +1445,14 @@ private fun MapPanelContainer(
             ) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF0C2434).copy(alpha = 0.96f))
-                        .border(1.5.dp, Color(0xFF38BDF8), RoundedCornerShape(10.dp))
+                        .redLineHudPill(cornerOverride = 999.dp, borderAccent = Color(0xFF38BDF8))
                         .clickable(onClick = onDismissHydration)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(Icons.Rounded.WaterDrop, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(14.dp))
-                    Text("Hydration Break (${prefs.hydrationMins}m) — Tap OK", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("Hydration Break (${prefs.hydrationMins}m) — Tap OK", color = c.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -1255,27 +1623,21 @@ private fun MapPanelContainer(
                         Row(
                             modifier = Modifier
                                 .height(30.dp)
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(if (showPinManager) c.danger.copy(alpha = 0.22f) else c.surfaceElevated)
-                                .border(
-                                    1.dp,
-                                    if (showPinManager) c.danger else c.borderHairline,
-                                    RoundedCornerShape(7.dp)
-                                )
+                                .redLineGlassChip(active = showPinManager, accentColor = if (showPinManager) c.danger else null)
                                 .clickable { showPinManager = !showPinManager }
-                                .padding(horizontal = 6.dp),
+                                .padding(horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Icon(
                                 Icons.Rounded.PushPin,
                                 contentDescription = "Manage pins",
-                                tint = if (showPinManager) c.danger else c.textPrimary,
+                                tint = if (showPinManager) Color.White else c.textPrimary,
                                 modifier = Modifier.size(12.dp)
                             )
                             Text(
                                 "$totalPinCount",
-                                color = if (showPinManager) c.danger else c.textPrimary,
+                                color = if (showPinManager) Color.White else c.textPrimary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Black
                             )
@@ -1283,65 +1645,7 @@ private fun MapPanelContainer(
                     }
                 }
 
-                // Inline Center Alert Capsule positioned cleanly BETWEEN left & right controls
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(38.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = activeAlert != null,
-                        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                            slideInVertically(tween(240, easing = FastOutSlowInEasing)) { -it / 2 } +
-                            scaleIn(
-                                initialScale = 0.92f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMedium
-                                )
-                            ),
-                        exit = fadeOut(tween(160, easing = FastOutSlowInEasing)) +
-                            slideOutVertically(tween(160, easing = FastOutSlowInEasing)) { -it / 3 } +
-                            scaleOut(targetScale = 0.92f, animationSpec = tween(160))
-                    ) {
-                        activeAlert?.let { alert ->
-                            val tone = when (alert.severity) {
-                                AlertSeverity.SUCCESS -> c.success
-                                AlertSeverity.WARNING -> c.warning
-                                AlertSeverity.DANGER -> c.danger
-                                AlertSeverity.INFO -> Color(0xFF38BDF8)
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .height(38.dp)
-                                    .redLineHudPill(borderAccent = tone)
-                                    .clickable(onClick = onDismissAlert)
-                                    .padding(horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(modifier = Modifier.size(7.dp).background(tone, CircleShape))
-                                Text(
-                                    alert.title,
-                                    color = tone,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Black,
-                                    letterSpacing = 0.6.sp,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    alert.message,
-                                    color = c.textPrimary,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
+                Spacer(modifier = Modifier.weight(1f))
 
                 // Bottom-right glass capsules: Style | TTS Mute | Recenter
                 Row(
@@ -1381,8 +1685,8 @@ private fun MapPanelContainer(
 private fun SmallMapAction(icon: ImageVector, tint: Color, desc: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(34.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .size(32.dp)
+            .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -1404,7 +1708,7 @@ private fun SavedPinRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .redLineInsetCard(cornerOverride = 9.dp)
+            .redLineInsetCard(cornerOverride = 12.dp)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -1417,8 +1721,7 @@ private fun SavedPinRow(
         Box(
             modifier = Modifier
                 .size(28.dp)
-                .clip(RoundedCornerShape(7.dp))
-                .background(c.danger.copy(alpha = 0.14f))
+                .redLineGlassControl(accentColor = c.danger, shapeOverride = CircleShape)
                 .clickable(onClick = onDelete),
             contentAlignment = Alignment.Center
         ) {
@@ -1524,40 +1827,24 @@ private fun MediaDeckPanel(
         label = "seekSmooth"
     )
     val ui = LocalRedLineUiTokens.current
-    val deckBackdrop = remember(showArt, smoothGlow, c.bgPanel, c.bgCockpit, c.surfaceCard, ui.style) {
-        when (ui.style) {
-            AppUiStyle.LIQUID_GLASS -> Brush.verticalGradient(
-                colors = if (showArt) {
-                    listOf(
-                        Color.White.copy(alpha = 0.24f),
-                        smoothGlow.copy(alpha = 0.30f),
-                        c.bgPanel,
-                        c.surfaceCard.copy(alpha = 0.22f)
-                    )
-                } else {
-                    listOf(
-                        Color.White.copy(alpha = 0.22f),
-                        c.secondaryGlow.copy(alpha = 0.16f),
-                        c.bgPanel,
-                        Color.White.copy(alpha = 0.05f)
-                    )
-                }
-            )
-            AppUiStyle.RETRO_CYBER -> Brush.verticalGradient(
-                colors = if (showArt) {
-                    listOf(Color(0xFFFF2BD6).copy(alpha = 0.20f), c.bgPanel, c.bgCockpit)
-                } else {
-                    listOf(Color(0xFF00F0FF).copy(alpha = 0.16f), c.bgPanel, c.bgCockpit)
-                }
-            )
-            AppUiStyle.TACTICAL_CARBON -> Brush.verticalGradient(
-                colors = if (showArt) {
-                    listOf(smoothGlow.copy(alpha = 0.22f), c.bgPanel, c.bgCockpit)
-                } else {
-                    listOf(c.bgPanel, c.bgCockpit)
-                }
-            )
-        }
+    val deckBackdrop = remember(showArt, smoothGlow, c.bgPanel, c.surfaceCard, c.secondaryGlow) {
+        Brush.verticalGradient(
+            colors = if (showArt) {
+                listOf(
+                    Color.White.copy(alpha = 0.24f),
+                    smoothGlow.copy(alpha = 0.30f),
+                    c.bgPanel,
+                    c.surfaceCard.copy(alpha = 0.22f)
+                )
+            } else {
+                listOf(
+                    Color.White.copy(alpha = 0.22f),
+                    c.secondaryGlow.copy(alpha = 0.16f),
+                    c.bgPanel,
+                    Color.White.copy(alpha = 0.05f)
+                )
+            }
+        )
     }
 
     var gestureBadge by remember { mutableStateOf<String?>(null) }
@@ -1625,7 +1912,8 @@ private fun MediaDeckPanel(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Cyber MotoGP Top Telemetry Bar: Source | EQ Badge | Mode Icons
+            // Liquid Glass Top Telemetry Bar: Source | EQ Badge | Mode Icons
+            GlassTopReflection()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1634,20 +1922,19 @@ private fun MediaDeckPanel(
                 Row(
                     modifier = Modifier
                         .height(26.dp)
-                        .background(Color(0xFF10131A), CutCornerShape(6.dp))
-                        .border(1.dp, smoothGlow.copy(alpha = 0.55f), CutCornerShape(6.dp))
-                        .padding(horizontal = 9.dp),
+                        .redLineHudPill(cornerOverride = 999.dp, borderAccent = smoothGlow.copy(alpha = 0.65f))
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(6.dp)
-                            .background(if (media.isPlaying) Color(0xFF22C55E) else Color(0xFFF59E0B))
+                            .background(if (media.isPlaying) Color(0xFF22C55E) else Color(0xFFF59E0B), CircleShape)
                     )
                     Text(
                         media.sourceLabel,
-                        color = Color.White,
+                        color = c.textPrimary,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.sp,
@@ -1658,8 +1945,7 @@ private fun MediaDeckPanel(
             Row(
                 modifier = Modifier
                     .height(28.dp)
-                    .background(c.bgCockpit.copy(alpha = 0.55f), RoundedCornerShape(9.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(9.dp))
+                    .redLineHudPill(cornerOverride = 999.dp)
                     .padding(horizontal = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1783,17 +2069,17 @@ private fun MediaDeckPanel(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Chamfered Hero Album Art with full Gesture Controls
+                            // Liquid Glass Hero Album Art with full Gesture Controls
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
                                     .aspectRatio(1f, matchHeightConstraintsFirst = true)
-                                    .clip(CutCornerShape(14.dp))
-                                    .background(Color(0xFF10131A))
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(c.bgPanel)
                                     .border(
-                                        width = 2.dp,
-                                        brush = Brush.linearGradient(listOf(smoothGlow, Color.White.copy(alpha = 0.45f), smoothGlow)),
-                                        shape = CutCornerShape(14.dp)
+                                        width = 1.5.dp,
+                                        brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.72f), smoothGlow, Color.White.copy(alpha = 0.34f))),
+                                        shape = RoundedCornerShape(20.dp)
                                     )
                                     .pointerInput(Unit) {
                                         detectTapGestures(
@@ -1887,7 +2173,7 @@ private fun MediaDeckPanel(
                                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(
                                         media.title,
-                                        color = Color.White,
+                                        color = c.textPrimary,
                                         fontSize = 15.5.sp,
                                         fontWeight = FontWeight.Black,
                                         maxLines = 2,
@@ -1896,7 +2182,7 @@ private fun MediaDeckPanel(
                                     )
                                     Text(
                                         media.artist,
-                                        color = Color(0xFF9CA3AF),
+                                        color = c.textSecondary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -1904,13 +2190,12 @@ private fun MediaDeckPanel(
                                     )
                                 }
 
-                                // Angular Volume Telemetry Bar
+                                // Liquid Glass Volume Capsule Bar
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(32.dp)
-                                        .background(Color(0xFF0E1117), CutCornerShape(6.dp))
-                                        .border(1.dp, Color.White.copy(alpha = 0.12f), CutCornerShape(6.dp))
+                                        .redLineHudPill(cornerOverride = 999.dp)
                                         .padding(horizontal = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1918,48 +2203,47 @@ private fun MediaDeckPanel(
                                     Box(
                                         modifier = Modifier
                                             .size(24.dp)
-                                            .clip(CutCornerShape(4.dp))
-                                            .background(Color(0xFF1A1F2A))
+                                            .redLineGlassControl(shapeOverride = CircleShape)
                                             .clickable {
                                                 audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0)
                                                 volumePercent = readVolumePercent()
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text("−", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                                        Text("−", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Black)
                                     }
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(6.dp)
-                                            .background(Color.White.copy(alpha = 0.12f))
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.16f))
                                     ) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxHeight()
                                                 .fillMaxWidth(smoothVolFrac.coerceIn(0f, 1f))
+                                                .clip(CircleShape)
                                                 .background(smoothGlow)
                                         )
                                     }
                                     Text(
                                         "$volumePercent%",
-                                        color = Color.White,
+                                        color = c.textPrimary,
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Black
                                     )
                                     Box(
                                         modifier = Modifier
                                             .size(24.dp)
-                                            .clip(CutCornerShape(4.dp))
-                                            .background(smoothGlow.copy(alpha = 0.25f))
-                                            .border(1.dp, smoothGlow.copy(alpha = 0.6f), CutCornerShape(4.dp))
+                                            .redLineGlassControl(accentColor = smoothGlow, shapeOverride = CircleShape)
                                             .clickable {
                                                 audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0)
                                                 volumePercent = readVolumePercent()
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text("+", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                                        Text("+", color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Black)
                                     }
                                 }
                             }
@@ -2005,13 +2289,11 @@ private fun MediaDeckPanel(
             }
         }
 
-        // Angular Cyber MotoGP Transport Dock
+        // Liquid Glass Transport Capsule Dock
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(CutCornerShape(10.dp))
-                .background(Color(0xFF0E1117))
-                .border(1.dp, smoothGlow.copy(alpha = 0.45f), CutCornerShape(10.dp))
+                .redLineHudPill(cornerOverride = 20.dp, borderAccent = smoothGlow.copy(alpha = 0.45f))
                 .padding(5.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -2020,8 +2302,8 @@ private fun MediaDeckPanel(
                 modifier = Modifier.weight(1f).height(46.dp),
                 icon = Icons.Rounded.SkipPrevious,
                 label = if (media.isPodcast) "-15s" else null,
-                bg = Color(0xFF171B24),
-                tint = Color.White,
+                bg = c.surfaceElevated.copy(alpha = 0.62f),
+                tint = c.textPrimary,
                 onClick = { if (media.isPodcast) onSeekBy(-15_000L) else onPrev() }
             )
             TransportButton(
@@ -2036,8 +2318,8 @@ private fun MediaDeckPanel(
                 modifier = Modifier.weight(1f).height(46.dp),
                 icon = Icons.Rounded.SkipNext,
                 label = if (media.isPodcast) "+15s" else null,
-                bg = Color(0xFF171B24),
-                tint = Color.White,
+                bg = c.surfaceElevated.copy(alpha = 0.62f),
+                tint = c.textPrimary,
                 onClick = { if (media.isPodcast) onSeekBy(15_000L) else onNext() }
             )
         }
@@ -2055,15 +2337,13 @@ private fun MediaDeckPanel(
         ) {
             Text(
                 text = gestureBadge.orEmpty(),
-                color = Color.White,
+                color = c.textPrimary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = 1.4.sp,
                 modifier = Modifier
-                    .clip(CutCornerShape(8.dp))
-                    .background(Color.Black.copy(alpha = 0.84f))
-                    .border(1.5.dp, smoothGlow, CutCornerShape(8.dp))
-                    .padding(horizontal = 14.dp, vertical = 7.dp)
+                    .redLineHudPill(cornerOverride = 999.dp, borderAccent = smoothGlow)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             )
         }
     }
@@ -2133,13 +2413,18 @@ private fun DeckModeIcon(
     )
     Box(
         modifier = Modifier
-            .size(22.dp)
+            .size(24.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (active) accent.copy(alpha = 0.18f) else Color.Transparent)
+            .clip(CircleShape)
+            .background(if (active) accent.copy(alpha = 0.22f) else Color.Transparent)
+            .border(
+                width = if (active) 1.dp else 0.dp,
+                color = if (active) accent.copy(alpha = 0.65f) else Color.Transparent,
+                shape = CircleShape,
+            )
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -2214,15 +2499,15 @@ private fun SyncedLyricsStage(
                 )
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (translationMode > 0) accent.copy(alpha = 0.22f) else c.surfaceElevated.copy(alpha = 0.7f))
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (translationMode > 0) accent.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.12f))
                         .border(
                             1.dp,
-                            if (translationMode > 0) accent.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.12f),
-                            RoundedCornerShape(8.dp)
+                            if (translationMode > 0) accent.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.24f),
+                            RoundedCornerShape(999.dp)
                         )
                         .clickable { translationMode = (translationMode + 1) % 3 }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -2518,8 +2803,9 @@ private fun TransportButton(
                 scaleX = s
                 scaleY = s
             }
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(bg)
+            .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(16.dp))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -2558,6 +2844,7 @@ private fun OsTaskbar(
     incomingCall: IncomingCallState?,
     activeNotification: PhoneNotificationToast?,
     isOverspeed: Boolean,
+    isRideAutoPaused: Boolean,
     activeTab: ActiveTab,
     onSelectTab: (ActiveTab) -> Unit,
     onBrightnessChange: (Float) -> Unit,
@@ -2568,6 +2855,12 @@ private fun OsTaskbar(
     onOpenCamera: () -> Unit,
     onOpenDialer: () -> Unit,
     onToggleTorch: () -> Unit,
+    onToggleDaylight: () -> Unit,
+    onOpenOledHud: () -> Unit,
+    onTriggerVoice: () -> Unit,
+    onShareBeacon: () -> Unit,
+    onDropHazard: () -> Unit,
+    onFindFuel: () -> Unit,
     onToggleSettings: () -> Unit,
     onResetPeakLean: () -> Unit
 ) {
@@ -2577,19 +2870,10 @@ private fun OsTaskbar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (ui.isGlass) {
-                    Modifier
-                        .padding(horizontal = 8.dp, vertical = 5.dp)
-                        .clip(RoundedCornerShape(ui.cardCorner))
-                        .background(brushes.cardFill)
-                        .border(ui.borderWidth, brushes.cardBorder, RoundedCornerShape(ui.cardCorner))
-                } else {
-                    Modifier
-                        .background(c.bgPanel)
-                        .border(ui.borderWidth, brushes.cardBorder, RoundedCornerShape(0.dp))
-                }
-            )
+            .padding(horizontal = 8.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(ui.cardCorner))
+            .background(brushes.cardFill)
+            .border(ui.borderWidth, brushes.cardBorder, RoundedCornerShape(ui.cardCorner))
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -2613,8 +2897,18 @@ private fun OsTaskbar(
                     value = "${telemetry.speedKmh.toInt()} km/h",
                     valueColor = if (isOverspeed) c.danger else c.textPrimary
                 )
+                if (isRideAutoPaused) {
+                    TelemetryChip("RIDE", "PAUSED", c.warning)
+                }
                 if (telemetry.isRouteActive) {
-                    TelemetryChip("ETA", telemetry.etaText, c.success)
+                    val delayM = telemetry.trafficDelayMin
+                    val etaColor = when {
+                        delayM > 10 -> c.danger
+                        delayM >= 3 -> c.warning
+                        else -> c.success
+                    }
+                    val etaValue = if (delayM >= 3) "${telemetry.etaText} (+${delayM}m)" else telemetry.etaText
+                    TelemetryChip("ETA", etaValue, etaColor)
                     TelemetryChip("LEFT", String.format(Locale.US, "%.1f km", telemetry.distLeftKm), c.textPrimary)
                 } else {
                     val absLean = kotlin.math.abs(telemetry.leanDeg)
@@ -2623,11 +2917,8 @@ private fun OsTaskbar(
                         absLean >= 10f -> c.warning
                         else -> c.textPrimary
                     }
-                    val peakSuffix = if (telemetry.peakLeanLeftDeg >= 1f || telemetry.peakLeanRightDeg >= 1f) {
-                        " (L${telemetry.peakLeanLeftDeg.toInt()}°/R${telemetry.peakLeanRightDeg.toInt()}°)"
-                    } else ""
                     Box(modifier = Modifier.clickable(onClick = onResetPeakLean)) {
-                        TelemetryChip("LEAN", "${telemetry.leanDeg.toInt()}°$peakSuffix", leanChipColor)
+                        TelemetryChip("LEAN", "${absLean.toInt()}°", leanChipColor)
                     }
                 }
                 TelemetryChip("COV", String.format(Locale.US, "%.1f km", telemetry.coveredKm), c.textPrimary)
@@ -2669,14 +2960,13 @@ private fun OsTaskbar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Tactical zero-permission Brightness slider
+                // Liquid Glass zero-permission Brightness slider
                 Row(
                     modifier = Modifier
                         .width(120.dp)
                         .height(34.dp)
-                        .background(c.surfaceElevated, RoundedCornerShape(10.dp))
-                        .border(1.dp, c.borderHairline, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 8.dp),
+                        .redLineGlassChip()
+                        .padding(horizontal = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -2767,9 +3057,8 @@ private fun OsTaskbar(
                                     Row(
                                         modifier = Modifier
                                             .height(34.dp)
-                                            .background(c.surfaceElevated, RoundedCornerShape(10.dp))
-                                            .border(1.dp, c.borderHairline, RoundedCornerShape(10.dp))
-                                            .padding(horizontal = 9.dp),
+                                            .redLineGlassChip()
+                                            .padding(horizontal = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
@@ -2813,9 +3102,22 @@ private fun OsTaskbar(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MiniIconButton(Icons.Rounded.CameraAlt, onOpenCamera)
-                MiniIconButton(Icons.Rounded.Phone, onOpenDialer)
-                MiniIconButton(Icons.Rounded.FlashlightOn, onToggleTorch)
+                prefs.taskbarShortcuts.forEach { shortcut ->
+                    when (shortcut) {
+                        TaskbarShortcut.DAYLIGHT -> MiniIconButton(
+                            icon = if (prefs.isDaylight) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                            onClick = onToggleDaylight,
+                        )
+                        TaskbarShortcut.VOICE -> MiniIconButton(Icons.Rounded.Mic, onTriggerVoice)
+                        TaskbarShortcut.BEACON -> MiniIconButton(Icons.Rounded.Share, onShareBeacon)
+                        TaskbarShortcut.CAMERA -> MiniIconButton(Icons.Rounded.CameraAlt, onOpenCamera)
+                        TaskbarShortcut.DIALER -> MiniIconButton(Icons.Rounded.Phone, onOpenDialer)
+                        TaskbarShortcut.TORCH -> MiniIconButton(Icons.Rounded.FlashlightOn, onToggleTorch)
+                        TaskbarShortcut.OLED -> MiniIconButton(Icons.Rounded.BrightnessMedium, onOpenOledHud)
+                        TaskbarShortcut.HAZARD -> MiniIconButton(Icons.Rounded.Warning, onDropHazard)
+                        TaskbarShortcut.FUEL -> MiniIconButton(Icons.Rounded.LocalGasStation, onFindFuel)
+                    }
+                }
                 MiniIconButton(Icons.Rounded.Settings, onToggleSettings)
             }
         }
@@ -2875,9 +3177,8 @@ private fun TaskbarClockChip() {
 
     Row(
         modifier = Modifier
-            .background(c.surfaceElevated, RoundedCornerShape(7.dp))
-            .border(1.dp, c.borderHairline, RoundedCornerShape(7.dp))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .redLineGlassChip()
+            .padding(horizontal = 10.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -2921,9 +3222,8 @@ private fun DeviceTempMiniChip(tempC: Float) {
     Row(
         modifier = Modifier
             .height(34.dp)
-            .background(c.surfaceElevated, RoundedCornerShape(10.dp))
-            .border(1.dp, tempColor.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-            .padding(horizontal = 9.dp),
+            .redLineGlassChip(accentColor = tempColor)
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -2949,11 +3249,9 @@ private fun TaskbarNotificationToast(
     Row(
         modifier = modifier
             .height(34.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(c.bgCockpit.copy(alpha = 0.96f))
-            .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+            .redLineHudPill(cornerOverride = 999.dp, borderAccent = Color(0xFF38BDF8))
             .clickable(onClick = onOpen)
-            .padding(start = 8.dp, end = 6.dp),
+            .padding(start = 10.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -3142,6 +3440,99 @@ private fun findNextRouteTurnHint(route: RouteResult?, progressIndex: Int): Pair
     return null
 }
 
+private fun resolveCockpitTurnIcon(instruction: String, routeActive: Boolean): ImageVector {
+    if (!routeActive) return Icons.Rounded.Navigation
+    val t = instruction.lowercase(Locale.US)
+    return when {
+        "arrive" in t || "destination" in t -> Icons.Rounded.Flag
+        "u-turn" in t || "uturn" in t -> Icons.Rounded.UTurnLeft
+        "roundabout" in t || "rotary" in t -> Icons.Rounded.RoundaboutLeft
+        "sharp left" in t -> Icons.Rounded.TurnSharpLeft
+        "sharp right" in t -> Icons.Rounded.TurnSharpRight
+        "slight left" in t || "keep left" in t -> Icons.Rounded.TurnSlightLeft
+        "slight right" in t || "keep right" in t -> Icons.Rounded.TurnSlightRight
+        "left" in t -> Icons.Rounded.TurnLeft
+        "right" in t -> Icons.Rounded.TurnRight
+        else -> Icons.Rounded.Straight
+    }
+}
+
+private fun parseCockpitTurnMeters(distText: String): Float? {
+    val t = distText.trim().lowercase(Locale.US)
+    val num = Regex("""([\d.]+)""").find(t)?.groupValues?.get(1)?.toFloatOrNull() ?: return null
+    return when {
+        "km" in t -> num * 1000f
+        "m" in t -> num
+        else -> null
+    }
+}
+
+@Composable
+private fun UpcomingElevationStrip(
+    profile: RouteElevationProfile,
+    progressFrac: Float,
+) {
+    val c = LocalRedLineColors.current
+    val linePath = remember { androidx.compose.ui.graphics.Path() }
+    val fillPath = remember { androidx.compose.ui.graphics.Path() }
+    val emerald = Color(0xFF34D399)
+    val fillBrush = remember {
+        Brush.verticalGradient(listOf(emerald.copy(alpha = 0.42f), Color.Transparent))
+    }
+    val span = (profile.peakM - profile.minM).coerceAtLeast(15f)
+    Column(
+        modifier = Modifier
+            .width(196.dp)
+            .redLineHudPill(cornerOverride = 16.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("GHAT / ELEV", color = c.textSecondary, fontSize = 8.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
+            Text(
+                String.format(Locale.US, "+%.0fm • %.0fm", profile.totalClimbM, profile.peakM),
+                color = emerald,
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.Black,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+        }
+        Canvas(modifier = Modifier.fillMaxWidth().height(26.dp)) {
+            val pts = profile.samplesM
+            val stepX = size.width / (pts.size - 1).coerceAtLeast(1)
+            linePath.reset()
+            fillPath.reset()
+            pts.forEachIndexed { idx, alt ->
+                val x = idx * stepX
+                val norm = ((alt - profile.minM) / span).coerceIn(0f, 1f)
+                val y = size.height - (norm * size.height * 0.80f) - (size.height * 0.10f)
+                if (idx == 0) {
+                    linePath.moveTo(x, y)
+                    fillPath.moveTo(x, size.height)
+                    fillPath.lineTo(x, y)
+                } else {
+                    linePath.lineTo(x, y)
+                    fillPath.lineTo(x, y)
+                }
+            }
+            fillPath.lineTo(size.width, size.height)
+            fillPath.close()
+            drawPath(fillPath, brush = fillBrush)
+            drawPath(linePath, color = emerald, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6.dp.toPx()))
+            val dotIdx = (progressFrac * pts.lastIndex).toInt().coerceIn(0, pts.lastIndex)
+            val dotX = dotIdx * stepX
+            val dotNorm = ((pts[dotIdx] - profile.minM) / span).coerceIn(0f, 1f)
+            val dotY = size.height - (dotNorm * size.height * 0.80f) - (size.height * 0.10f)
+            drawCircle(c.accent.copy(alpha = 0.55f), radius = 5.dp.toPx(), center = androidx.compose.ui.geometry.Offset(dotX, dotY))
+            drawCircle(Color.White, radius = 2.6.dp.toPx(), center = androidx.compose.ui.geometry.Offset(dotX, dotY))
+        }
+    }
+}
+
 @Composable
 private fun TaskbarCallPopup(
     call: IncomingCallState,
@@ -3161,10 +3552,8 @@ private fun TaskbarCallPopup(
         modifier = Modifier
             .fillMaxWidth()
             .height(34.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(c.bgCockpit.copy(alpha = 0.96f))
-            .border(1.5.dp, accentTone.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
-            .padding(start = 8.dp, end = 4.dp),
+            .redLineHudPill(cornerOverride = 999.dp, borderAccent = accentTone)
+            .padding(start = 10.dp, end = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -3202,10 +3591,10 @@ private fun TaskbarCallPopup(
                 Row(
                     modifier = Modifier
                         .height(26.dp)
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(RoundedCornerShape(999.dp))
                         .background(c.success)
                         .clickable(onClick = onAnswer)
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
@@ -3216,10 +3605,10 @@ private fun TaskbarCallPopup(
             Row(
                 modifier = Modifier
                     .height(26.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(RoundedCornerShape(999.dp))
                     .background(c.danger)
                     .clickable(onClick = onDecline)
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
@@ -3243,7 +3632,7 @@ private fun AppUpdatePopupOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.68f))
+            .redLineOverlayBackdrop()
             .clickable(
                 enabled = state !is UpdateUiState.Downloading && state !is UpdateUiState.Checking,
                 onClick = onDismiss
@@ -3253,13 +3642,12 @@ private fun AppUpdatePopupOverlay(
         Column(
             modifier = Modifier
                 .width(420.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(c.bgCockpit)
-                .border(1.5.dp, c.accent.copy(alpha = 0.85f), RoundedCornerShape(18.dp))
+                .redLineGlassCard(cornerOverride = 26.dp, accentRim = c.accent)
                 .clickable(enabled = false) {}
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            GlassTopReflection()
             when (state) {
                 is UpdateUiState.Checking -> {
                     Row(
@@ -3570,9 +3958,9 @@ private fun OverspeedFlashOverlay(
                             scaleX = s
                             scaleY = s
                         }
-                        .clip(CutCornerShape(18.dp))
-                        .background(Color.Black.copy(alpha = 0.72f))
-                        .border(2.5.dp, Color(0xFFEF4444), CutCornerShape(18.dp))
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(Color.Black.copy(alpha = 0.68f))
+                        .border(2.2.dp, Color(0xFFEF4444).copy(alpha = 0.92f), RoundedCornerShape(26.dp))
                         .padding(horizontal = 36.dp, vertical = 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)

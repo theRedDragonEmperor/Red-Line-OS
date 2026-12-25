@@ -21,6 +21,40 @@ data class RouteWeatherAlert(
     val windKmh: Int = 0
 )
 
+data class RouteElevationProfile(
+    val samplesM: List<Float>,
+    val minM: Float,
+    val peakM: Float,
+    val totalClimbM: Float,
+    val totalDescentM: Float,
+) {
+    companion object {
+        fun fromSamples(raw: List<Float>): RouteElevationProfile? {
+            if (raw.size < 3) return null
+            var minM = Float.MAX_VALUE
+            var peakM = -Float.MAX_VALUE
+            var climb = 0f
+            var descent = 0f
+            for (i in raw.indices) {
+                val e = raw[i]
+                if (e < minM) minM = e
+                if (e > peakM) peakM = e
+                if (i > 0) {
+                    val d = e - raw[i - 1]
+                    if (d > 2f) climb += d else if (d < -2f) descent += -d
+                }
+            }
+            return RouteElevationProfile(
+                samplesM = raw,
+                minM = minM,
+                peakM = peakM,
+                totalClimbM = climb,
+                totalDescentM = descent,
+            )
+        }
+    }
+}
+
 /**
  * 100% free, open-source, keyless live weather via Open-Meteo.
  * Includes batch route checkpoint sampling for Rain / Fog / Storm / High Wind rider warnings.
@@ -40,6 +74,30 @@ class OpenMeteoWeatherRepository @Inject constructor() {
                 condition = wmoLabel(cur.optInt("weather_code", -1)),
                 windKmh = cur.optDouble("wind_speed_10m", 0.0).roundToInt()
             )
+        }.getOrNull()
+    }
+
+    /**
+     * Fetches up to 36 evenly spaced elevation samples along an active route in a single
+     * free, keyless Open-Meteo Elevation API request for the upcoming ghat/climb preview strip.
+     */
+    suspend fun fetchRouteElevationProfile(coords: List<GeoPoint>): RouteElevationProfile? = withContext(Dispatchers.IO) {
+        if (coords.size < 3) return@withContext null
+        val targetCount = coords.size.coerceAtMost(36)
+        val stride = (coords.size - 1).toDouble() / (targetCount - 1).coerceAtLeast(1)
+        val sampled = List(targetCount) { i -> coords[(i * stride).toInt().coerceIn(0, coords.lastIndex)] }
+        val lats = sampled.joinToString(",") { String.format(Locale.US, "%.4f", it.lat) }
+        val lngs = sampled.joinToString(",") { String.format(Locale.US, "%.4f", it.lng) }
+        val url = "https://api.open-meteo.com/v1/elevation?latitude=$lats&longitude=$lngs"
+        runCatching {
+            val body = httpGet(url) ?: return@runCatching null
+            val arr = JSONObject(body).optJSONArray("elevation") ?: return@runCatching null
+            val values = ArrayList<Float>(arr.length())
+            for (i in 0 until arr.length()) {
+                val v = arr.optDouble(i, Double.NaN)
+                if (!v.isNaN()) values.add(v.toFloat())
+            }
+            RouteElevationProfile.fromSamples(values)
         }.getOrNull()
     }
 

@@ -49,6 +49,7 @@ import com.redline.os.core.model.LiveRideStats
 import com.redline.os.core.ui.theme.LocalRedLineColors
 import com.redline.os.core.ui.theme.LocalRedLineUiTokens
 import com.redline.os.core.ui.theme.redLineGlassCard
+import com.redline.os.core.ui.theme.redLineGlassChip
 import com.redline.os.core.ui.theme.redLineInsetCard
 import com.redline.os.core.ui.theme.redLineOverlayBackdrop
 import androidx.compose.runtime.LaunchedEffect
@@ -117,7 +118,7 @@ fun GarageScreen(
     }
 
     Surface(
-        modifier = Modifier.fillMaxSize().padding(bottom = 86.dp),
+        modifier = Modifier.fillMaxSize().padding(bottom = 92.dp),
         color = Color.Transparent
     ) {
         Column(
@@ -125,7 +126,7 @@ fun GarageScreen(
                 .fillMaxSize()
                 .redLineOverlayBackdrop()
                 .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             // Header + Multi-Bike Switcher
             Row(
@@ -138,10 +139,8 @@ fun GarageScreen(
                     if (bikes.isEmpty()) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(c.surfaceElevated)
-                                .border(1.dp, c.borderHairline, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .redLineGlassChip()
+                                .padding(horizontal = 11.dp, vertical = 5.dp)
                         ) {
                             Text("No OBD / Bike Connected", color = c.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
@@ -150,11 +149,9 @@ fun GarageScreen(
                             val active = b.id == activeBike?.id
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (active) c.accent else c.surfaceElevated)
-                                    .border(1.dp, if (active) c.accent else c.borderHairline, RoundedCornerShape(8.dp))
+                                    .redLineGlassChip(active = active)
                                     .clickable { onSelectBike(b.id) }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                                    .padding(horizontal = 11.dp, vertical = 5.dp)
                             ) {
                                 Text(b.name, color = if (active) Color.White else c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
@@ -177,11 +174,9 @@ fun GarageScreen(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(c.surfaceElevated)
-                        .border(1.dp, c.borderHairline, RoundedCornerShape(8.dp))
+                        .redLineGlassChip()
                         .clickable(onClick = onClose)
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
                     Text("✕ Cockpit", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
@@ -193,20 +188,20 @@ fun GarageScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Stats Grid (blank '--' until a bike / OBD-II dongle is connected)
+                // Stats Grid (clean '—' until a bike / OBD-II dongle is connected)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatCard(Modifier.weight(1f), "ODOMETER", if (hasBike) String.format(Locale.US, "%.1f km", odoKm) else "--", if (hasBike) c.textPrimary else c.textSecondary)
-                    StatCard(Modifier.weight(1f), "AVG MILEAGE", if (lastFuelKml != null) String.format(Locale.US, "%.1f km/L", lastFuelKml) else "--", if (lastFuelKml != null) c.success else c.textSecondary)
-                    StatCard(Modifier.weight(1f), "EST RANGE", if (estRangeKm != null) "$estRangeKm km" else "--", if (estRangeKm != null) c.success else c.textSecondary)
+                    StatCard(Modifier.weight(1f), "ODOMETER", if (hasBike) String.format(Locale.US, "%.1f km", odoKm) else "—", if (hasBike) c.textPrimary else c.textSecondary)
+                    StatCard(Modifier.weight(1f), "AVG MILEAGE", if (lastFuelKml != null) String.format(Locale.US, "%.1f km/L", lastFuelKml) else "—", if (lastFuelKml != null) c.success else c.textSecondary)
+                    StatCard(Modifier.weight(1f), "EST RANGE", if (estRangeKm != null) "$estRangeKm km" else "—", if (estRangeKm != null) c.success else c.textSecondary)
                     StatCard(
                         Modifier.weight(1f),
                         "TPMS F/R",
                         if (activeBike?.tpmsFrontPsi != null && activeBike.tpmsRearPsi != null) {
                             "${activeBike.tpmsFrontPsi.toInt()}/${activeBike.tpmsRearPsi.toInt()} PSI"
-                        } else "--",
+                        } else "—",
                         if (activeBike?.tpmsFrontPsi != null) Color(0xFF38BDF8) else c.textSecondary
                     )
-                    StatCard(Modifier.weight(1f), "PLATE (ICE)", activeBike?.plate ?: "--", if (activeBike != null) c.warning else c.textSecondary)
+                    StatCard(Modifier.weight(1f), "PLATE (ICE)", activeBike?.plate ?: "—", if (activeBike != null) c.warning else c.textSecondary)
                 }
 
                 // Live Ride Telemetry Recorder Bar (Session Timer, Max Speed, Avg Speed, Peak Lean)
@@ -375,10 +370,10 @@ fun GarageScreen(
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("QUICK FUEL LOG (₹ / L)", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            CompactField(Modifier.weight(1f), "L", fuelLitersText) { fuelLitersText = it }
-                            CompactField(Modifier.weight(1f), "₹", fuelCostText) { fuelCostText = it }
+                        Text("QUICK FUEL LOG", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.6.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CompactField(Modifier.weight(1f), "Liters (L)", fuelLitersText) { fuelLitersText = it }
+                            CompactField(Modifier.weight(1f), "Cost (₹)", fuelCostText) { fuelCostText = it }
                             Button(
                                 onClick = {
                                     val l = fuelLitersText.toFloatOrNull() ?: return@Button
@@ -386,10 +381,10 @@ fun GarageScreen(
                                     onLogFuel(l, cost)
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = c.success),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.height(40.dp)
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.height(48.dp)
                             ) {
-                                Text("Log", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                                Text("Log", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Black)
                             }
                         }
                         if (fuelLogs.isNotEmpty()) {
@@ -413,14 +408,21 @@ fun GarageScreen(
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("MEDICAL ICE CARD (SOS)", color = c.danger, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("MEDICAL ICE CARD (SOS)", color = c.danger, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.6.sp)
                             Text(
                                 if (showIceEditor) "Done" else "Edit",
                                 color = c.accent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable { showIceEditor = !showIceEditor }
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Black,
+                                modifier = Modifier
+                                    .redLineGlassChip(accentColor = c.accent)
+                                    .clickable { showIceEditor = !showIceEditor }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
                         if (!showIceEditor) {
@@ -491,10 +493,9 @@ fun GarageScreen(
                                         fontSize = 8.5.sp,
                                         fontWeight = FontWeight.Black,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (active) c.accent else c.surfaceElevated)
+                                            .redLineGlassChip(active = active)
                                             .clickable { selectedCardFormat = fmt }
-                                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                                            .padding(horizontal = 8.dp, vertical = 3.dp),
                                     )
                                 }
                             }
@@ -532,14 +533,13 @@ fun GarageScreen(
                                                     fontSize = 9.5.sp,
                                                     fontWeight = FontWeight.Black,
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .background(c.danger)
+                                                        .redLineGlassChip(active = true, accentColor = c.danger)
                                                         .clickable {
                                                             confirmDeleteRideId = null
                                                             if (expandedRideId == r.id) expandedRideId = null
                                                             onDeleteRide(r)
                                                         }
-                                                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                                                        .padding(horizontal = 8.dp, vertical = 3.dp)
                                                 )
                                                 Text(
                                                     "Cancel",
@@ -547,10 +547,9 @@ fun GarageScreen(
                                                     fontSize = 9.5.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .background(c.surfaceElevated)
+                                                        .redLineGlassChip()
                                                         .clickable { confirmDeleteRideId = null }
-                                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                                        .padding(horizontal = 8.dp, vertical = 3.dp)
                                                 )
                                             } else {
                                                 Text(
@@ -559,10 +558,9 @@ fun GarageScreen(
                                                     fontSize = 9.5.sp,
                                                     fontWeight = FontWeight.Black,
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .background(c.success.copy(alpha = 0.14f))
+                                                        .redLineGlassChip(accentColor = c.success)
                                                         .clickable { onShareRideCard(r, selectedCardFormat) }
-                                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                                        .padding(horizontal = 8.dp, vertical = 3.dp)
                                                 )
                                                 Text(
                                                     ".GPX",
@@ -570,10 +568,9 @@ fun GarageScreen(
                                                     fontSize = 9.5.sp,
                                                     fontWeight = FontWeight.Black,
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .background(c.accent.copy(alpha = 0.14f))
+                                                        .redLineGlassChip(accentColor = c.accent)
                                                         .clickable { onExportRideGpx(r) }
-                                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                                        .padding(horizontal = 8.dp, vertical = 3.dp)
                                                 )
                                                 Text(
                                                     "Delete",
@@ -581,10 +578,9 @@ fun GarageScreen(
                                                     fontSize = 9.5.sp,
                                                     fontWeight = FontWeight.Black,
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .background(c.danger.copy(alpha = 0.14f))
+                                                        .redLineGlassChip(accentColor = c.danger)
                                                         .clickable { confirmDeleteRideId = r.id }
-                                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                                        .padding(horizontal = 8.dp, vertical = 3.dp)
                                                 )
                                             }
                                         }
@@ -628,10 +624,10 @@ private fun StatCard(modifier: Modifier, label: String, value: String, valueColo
     Column(
         modifier = modifier
             .redLineInsetCard()
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Text(label, color = c.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-        Text(value, color = valueColor, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = c.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+        Text(value, color = valueColor, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

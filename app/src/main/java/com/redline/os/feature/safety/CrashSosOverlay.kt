@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.redline.os.core.ui.theme.GlassTopReflection
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -113,7 +115,15 @@ fun CrashSosOverlay(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF1A0507))
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF3A0A10),
+                        Color(0xFF1B0508),
+                        Color(0xFF0A0305),
+                    ),
+                ),
+            )
             .padding(22.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -202,15 +212,35 @@ fun CrashSosOverlay(
                 }
             }
 
-            // Medical ICE Card
+            // Crimson Liquid Glass Medical ICE Card
             Column(
                 modifier = Modifier
-                    .background(Color(0xFF0B0506), RoundedCornerShape(14.dp))
-                    .border(1.dp, ringColor.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
-                    .padding(16.dp),
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.14f),
+                                Color(0xFF14070A).copy(alpha = 0.78f),
+                                Color(0xFF0A0406).copy(alpha = 0.86f),
+                            ),
+                        ),
+                        RoundedCornerShape(22.dp),
+                    )
+                    .border(
+                        1.3.dp,
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.56f),
+                                ringColor.copy(alpha = 0.72f),
+                                Color.White.copy(alpha = 0.22f),
+                            ),
+                        ),
+                        RoundedCornerShape(22.dp),
+                    )
+                    .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Text("RESPONDER ICE INFO", color = Color(0xFFFCA5A5), fontSize = 10.sp, fontWeight = FontWeight.Black)
+                GlassTopReflection()
+                Text("RESPONDER ICE INFO", color = Color(0xFFFCA5A5), fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
                 Text("Rider: $riderName  •  Blood: $bloodGroup", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text("Allergies: $allergies", color = Color(0xFFE5E7EB), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(
@@ -227,7 +257,7 @@ fun CrashSosOverlay(
             Button(
                 onClick = onCancel,
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(999.dp),
                 modifier = Modifier.weight(1.4f).height(56.dp),
             ) {
                 Text("✓ I'M OK — CANCEL SOS", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 14.sp)
@@ -239,7 +269,7 @@ fun CrashSosOverlay(
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(999.dp),
                 modifier = Modifier.weight(0.9f).height(56.dp),
             ) {
                 Text("CALL ICE", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
@@ -252,7 +282,7 @@ fun CrashSosOverlay(
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(999.dp),
                 modifier = Modifier.weight(0.8f).height(56.dp),
             ) {
                 Text("SEND NOW", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 13.sp)

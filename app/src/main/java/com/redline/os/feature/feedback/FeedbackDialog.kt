@@ -1,7 +1,5 @@
 package com.redline.os.feature.feedback
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,8 +10,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -29,15 +29,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.redline.os.core.ui.theme.LocalRedLineBrushes
+import com.redline.os.core.ui.theme.GlassTopReflection
 import com.redline.os.core.ui.theme.LocalRedLineColors
 import com.redline.os.core.ui.theme.LocalRedLineUiTokens
 import com.redline.os.core.ui.theme.redLineGlassCard
+import com.redline.os.core.ui.theme.redLineGlassChip
+import com.redline.os.core.ui.theme.redLineGlassControl
 import com.redline.os.core.ui.theme.redLineOverlayBackdrop
 import kotlinx.coroutines.launch
 
@@ -48,7 +49,6 @@ fun FeedbackDialog(
 ) {
     val c = LocalRedLineColors.current
     val ui = LocalRedLineUiTokens.current
-    val brushes = LocalRedLineBrushes.current
     val scope = rememberCoroutineScope()
 
     var category by remember { mutableStateOf(FeedbackCategory.BUG) }
@@ -72,33 +72,30 @@ fun FeedbackDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
-                .redLineGlassCard()
+                .redLineGlassCard(cornerOverride = 26.dp)
                 .clickable(enabled = false) {}
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
+            GlassTopReflection()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Feedback", color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Black)
-                Text(
-                    "✕",
-                    color = c.textPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Black,
+                Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(ui.controlCorner * 0.6f))
-                        .background(brushes.controlFill)
-                        .border(ui.borderWidth, brushes.controlRim, RoundedCornerShape(ui.controlCorner * 0.6f))
-                        .clickable(onClick = onClose)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                )
+                        .size(32.dp)
+                        .redLineGlassControl(shapeOverride = CircleShape)
+                        .clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("✕", color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                }
             }
 
-            // Simple 3-pill selector matching FEEDBACK_AND_SUGGESTIONS.md tables
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FeedbackCategory.entries.forEach { cat ->
                     val active = cat == category
@@ -111,13 +108,7 @@ fun FeedbackDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(38.dp)
-                            .clip(RoundedCornerShape(ui.controlCorner))
-                            .background(if (active) c.accent else c.surfaceElevated)
-                            .border(
-                                ui.borderWidth,
-                                if (active) c.accent else brushes.controlRim,
-                                RoundedCornerShape(ui.controlCorner),
-                            )
+                            .redLineGlassChip(active = active)
                             .clickable { category = cat },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -135,9 +126,9 @@ fun FeedbackDialog(
                 focusedTextColor = c.textPrimary,
                 unfocusedTextColor = c.textPrimary,
                 focusedBorderColor = c.accent,
-                unfocusedBorderColor = c.borderHairline,
-                focusedContainerColor = c.bgPanel,
-                unfocusedContainerColor = c.bgPanel,
+                unfocusedBorderColor = c.borderHairline.copy(alpha = 0.55f),
+                focusedContainerColor = c.bgPanel.copy(alpha = 0.65f),
+                unfocusedContainerColor = c.bgPanel.copy(alpha = 0.45f),
             )
 
             OutlinedTextField(
@@ -197,7 +188,7 @@ fun FeedbackDialog(
                 },
                 enabled = !submitting && title.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = c.accent),
-                shape = RoundedCornerShape(ui.controlCorner),
+                shape = RoundedCornerShape(999.dp),
                 modifier = Modifier.fillMaxWidth().height(46.dp),
             ) {
                 Text(

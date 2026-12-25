@@ -70,10 +70,11 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.redline.os.core.model.MediaUiState
 import com.redline.os.core.model.UserPrefs
-import com.redline.os.core.ui.theme.LocalRedLineBrushes
 import com.redline.os.core.ui.theme.LocalRedLineColors
 import com.redline.os.core.ui.theme.LocalRedLineUiTokens
 import com.redline.os.core.ui.theme.redLineGlassCard
+import com.redline.os.core.ui.theme.redLineGlassChip
+import com.redline.os.core.ui.theme.redLineGlassControl
 import com.redline.os.core.ui.theme.redLineInsetCard
 import com.redline.os.core.ui.theme.redLineOverlayBackdrop
 import kotlinx.coroutines.delay
@@ -105,7 +106,6 @@ fun LibraryScreen(
 ) {
     val c = LocalRedLineColors.current
     val ui = LocalRedLineUiTokens.current
-    val brushes = LocalRedLineBrushes.current
     val context = LocalContext.current
     val audioPerm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -166,15 +166,15 @@ fun LibraryScreen(
     val localCurrent = localPlayer.currentTrack
 
     Surface(
-        modifier = Modifier.fillMaxSize().padding(bottom = 86.dp),
+        modifier = Modifier.fillMaxSize().padding(bottom = 92.dp),
         color = Color.Transparent,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .redLineOverlayBackdrop()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Header
             Row(
@@ -186,12 +186,19 @@ fun LibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("MEDIA LIBRARY", color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Black)
                     Box(
                         modifier = Modifier
-                            .background(brushes.controlFill, RoundedCornerShape(ui.controlCorner * 0.6f))
-                            .border(ui.borderWidth, brushes.controlRim, RoundedCornerShape(ui.controlCorner * 0.6f))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .size(34.dp)
+                            .redLineGlassControl(active = true, accentColor = c.accent, cornerOverride = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.LibraryMusic, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                    Text("MEDIA LIBRARY", color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 0.6.sp)
+                    Box(
+                        modifier = Modifier
+                            .redLineGlassChip()
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
                     ) {
                         Text(
                             if (prefs.smartMoodEnabled) "MOOD: $activeMood" else "MANUAL MOOD",
@@ -203,11 +210,9 @@ fun LibraryScreen(
                     if (hasAudioPerm) {
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(ui.controlCorner * 0.6f))
-                                .background(brushes.controlFill)
-                                .border(ui.borderWidth, brushes.controlRim, RoundedCornerShape(ui.controlCorner * 0.6f))
+                                .redLineGlassChip()
                                 .clickable { scanNonce++ }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -218,13 +223,11 @@ fun LibraryScreen(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(ui.controlCorner * 0.6f))
-                        .background(brushes.controlFill)
-                        .border(ui.borderWidth, brushes.controlRim, RoundedCornerShape(ui.controlCorner * 0.6f))
+                        .redLineGlassChip()
                         .clickable(onClick = onClose)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
                 ) {
-                    Text("✕ Back to Cockpit", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("✕ Cockpit", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -246,16 +249,25 @@ fun LibraryScreen(
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(10.dp)
-                                .background(
-                                    if (localPlayer.isPlaying || media.isPlaying) c.success else c.textSecondary,
-                                    CircleShape,
+                                .size(44.dp)
+                                .redLineGlassControl(
+                                    active = localPlayer.isPlaying || media.isPlaying,
+                                    accentColor = if (localPlayer.isPlaying || media.isPlaying) c.accent else null,
+                                    cornerOverride = 12.dp,
                                 ),
-                        )
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                if (localPlayer.isPlaying || media.isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.Album,
+                                contentDescription = null,
+                                tint = if (localPlayer.isPlaying || media.isPlaying) Color.White else c.textSecondary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 if (localCurrent != null) "LOCAL • ${localCurrent.folderName.uppercase()}" else media.sourceLabel,
@@ -334,14 +346,12 @@ fun LibraryScreen(
                         musicApps.forEach { app ->
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(ui.controlCorner * 0.65f))
-                                    .background(brushes.controlFill)
-                                    .border(ui.borderWidth, brushes.controlRim, RoundedCornerShape(ui.controlCorner * 0.65f))
+                                    .redLineGlassChip()
                                     .clickable {
                                         val ok = LocalAudioRepository.launchMusicApp(context, app.packageName)
                                         if (!ok) onNotify("APP LAUNCH", "Could not open ${app.label}")
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    .padding(horizontal = 11.dp, vertical = 6.dp),
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -547,8 +557,8 @@ private fun MiniLibIcon(icon: ImageVector, desc: String, onClick: () -> Unit) {
     val c = LocalRedLineColors.current
     Box(
         modifier = Modifier
-            .size(30.dp)
-            .clip(CircleShape)
+            .size(32.dp)
+            .redLineGlassControl(shapeOverride = CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -570,14 +580,14 @@ private fun FolderTile(
     val ui = LocalRedLineUiTokens.current
     Column(
         modifier = modifier
-            .height(68.dp)
-            .redLineInsetCard()
+            .height(74.dp)
+            .redLineInsetCard(accentRim = if (selected) c.accent else null)
             .then(
-                if (selected) Modifier.border(1.5.dp, c.accent, RoundedCornerShape(ui.controlCorner))
+                if (selected) Modifier.border(1.4.dp, c.accent, RoundedCornerShape(ui.controlCorner))
                 else Modifier,
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
@@ -609,13 +619,13 @@ private fun LibToggleRow(title: String, subtitle: String, checked: Boolean, onTo
             .fillMaxWidth()
             .redLineInsetCard()
             .clickable(onClick = onToggle)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 13.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = c.textSecondary, fontSize = 9.sp)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = c.textSecondary, fontSize = 9.5.sp)
         }
         Spacer(Modifier.size(6.dp))
         Switch(checked = checked, onCheckedChange = { onToggle() })

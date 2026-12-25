@@ -746,13 +746,13 @@ private fun parseTurnMeters(text: String): Float? {
 private fun OledMiniStatusPill(label: String, value: String, valueColor: Color) {
     Row(
         modifier = Modifier
-            .background(Color(0xFF0A0A0D), RoundedCornerShape(8.dp))
-            .border(1.dp, Color(0xFF1F1F24), RoundedCornerShape(8.dp))
-            .padding(horizontal = 9.dp, vertical = 4.dp),
+            .background(Color(0xFF0A0D14), RoundedCornerShape(999.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = Color(0xFF71717A), fontSize = 9.sp, fontWeight = FontWeight.Black)
+        Text(label, color = Color(0xFF94A3B8), fontSize = 9.sp, fontWeight = FontWeight.Black)
         Text(
             value,
             color = valueColor,
@@ -768,13 +768,13 @@ private fun OledMiniStatusPill(label: String, value: String, valueColor: Color) 
 private fun OledTelemetryPill(label: String, value: String, valueColor: Color) {
     Row(
         modifier = Modifier
-            .background(Color(0xFF0A0A0D), RoundedCornerShape(10.dp))
-            .border(1.dp, Color(0xFF1F1F24), RoundedCornerShape(10.dp))
-            .padding(horizontal = 13.dp, vertical = 9.dp),
+            .background(Color(0xFF0A0D14), RoundedCornerShape(999.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = Color(0xFF71717A), fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
+        Text(label, color = Color(0xFF94A3B8), fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
         Text(
             value,
             color = valueColor,

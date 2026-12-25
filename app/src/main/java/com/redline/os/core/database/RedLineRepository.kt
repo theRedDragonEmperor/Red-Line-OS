@@ -114,6 +114,11 @@ class RedLineRepository @Inject constructor(
         rideDao.getTrackPointsForRide(rideId)
     }
 
+    suspend fun renameRide(rideId: Long, newTitle: String) = withContext(Dispatchers.IO) {
+        val clean = newTitle.trim().take(60)
+        if (clean.isNotEmpty()) rideDao.renameRide(rideId, clean)
+    }
+
     suspend fun deleteRide(ride: RideEntity) = withContext(Dispatchers.IO) {
         synchronized(pendingPoints) {
             pendingPoints.removeAll { it.rideId == ride.id }

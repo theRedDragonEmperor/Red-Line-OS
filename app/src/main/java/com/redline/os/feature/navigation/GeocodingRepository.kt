@@ -38,6 +38,9 @@ import kotlin.math.sqrt
 @Singleton
 class GeocodingRepository @Inject constructor() {
 
+    private data class SearchCacheEntry(val results: List<PlaceSuggestion>, val fetchedAtMs: Long)
+    private val searchCache = LinkedHashMap<String, SearchCacheEntry>(40, 0.75f, true)
+
     suspend fun searchPlaces(query: String, bias: GeoPoint): List<PlaceSuggestion> =
         withContext(Dispatchers.IO) {
             val q = query.trim()
@@ -55,6 +58,18 @@ class GeocodingRepository @Inject constructor() {
             val mapplsKey = BuildConfig.MAPPLS_API_KEY
             val tomtomKey = BuildConfig.TOMTOM_API_KEY
             val geoKey = BuildConfig.GEOAPIFY_API_KEY
+
+            // 15-minute TTL cache keeps results snappy while staying fresh with live OSM updates
+            val cacheKey = "${q.lowercase(Locale.US)}|${(bias.lat * 20).toInt()}_${(bias.lng * 20).toInt()}"
+            val nowMs = System.currentTimeMillis()
+            synchronized(searchCache) {
+                val cached = searchCache[cacheKey]
+                if (cached != null && nowMs - cached.fetchedAtMs < SEARCH_CACHE_TTL_MS && cached.results.isNotEmpty()) {
+                    return@withContext cached.results
+                }
+            }
+
+            val isInsideIndia = bias.lat in 6.0..37.5 && bias.lng in 68.0..98.0
 
             val merged = coroutineScope {
                 val googleDef = async {
@@ -74,11 +89,15 @@ class GeocodingRepository @Inject constructor() {
                     if (geoKey.isNotBlank()) withTimeoutOrNull(6000L) { searchGeoapify(q, bias, geoKey) }.orEmpty()
                     else emptyList()
                 }
-                val phoDef = async { withTimeoutOrNull(6000L) { searchPhoton(q, bias) }.orEmpty() }
-                val nomDef = async { withTimeoutOrNull(6500L) { searchNominatim(q, bias) }.orEmpty() }
+                val phoDef = async { withTimeoutOrNull(6000L) { searchPhoton(q, bias, isInsideIndia) }.orEmpty() }
+                val nomDef = async { withTimeoutOrNull(6500L) { searchNominatim(q, bias, isInsideIndia) }.orEmpty() }
                 val omDef = async { withTimeoutOrNull(4500L) { searchOpenMeteo(q) }.orEmpty() }
+                val wikiDef = async {
+                    if (q.length >= 3) withTimeoutOrNull(4500L) { searchWikipediaGeo(q, isInsideIndia) }.orEmpty()
+                    else emptyList()
+                }
                 val ovpDef = async {
-                    if (q.length >= 3) withTimeoutOrNull(4500L) { searchOverpassNearby(q, bias) }.orEmpty()
+                    if (q.length >= 3) withTimeoutOrNull(5000L) { searchOverpassNearby(q, bias) }.orEmpty()
                     else emptyList()
                 }
 
@@ -91,12 +110,22 @@ class GeocodingRepository @Inject constructor() {
                     addAll(phoDef.await())
                     addAll(nomDef.await())
                     addAll(omDef.await())
+                    addAll(wikiDef.await())
                     addAll(ovpDef.await())
                 }
             }
 
-            val ranked = dedupeAndRank(merged, q, bias)
-            if (ranked.isNotEmpty()) return@withContext ranked.take(MAX_RESULTS)
+            val ranked = dedupeAndRank(merged, q, bias).take(MAX_RESULTS)
+            if (ranked.isNotEmpty()) {
+                synchronized(searchCache) {
+                    if (searchCache.size >= 40) {
+                        val eldest = searchCache.entries.firstOrNull()?.key
+                        if (eldest != null) searchCache.remove(eldest)
+                    }
+                    searchCache[cacheKey] = SearchCacheEntry(ranked, nowMs)
+                }
+                return@withContext ranked
+            }
 
             // Last-chance fuzzy retry using first significant token for multi-word typos
             val firstToken = q.split(Regex("\\s+")).firstOrNull { it.length >= 4 }
@@ -555,10 +584,11 @@ class GeocodingRepository @Inject constructor() {
             }
         }.getOrDefault(emptyList())
 
-    private fun searchPhoton(q: String, bias: GeoPoint): List<PlaceSuggestion> =
+    private fun searchPhoton(q: String, bias: GeoPoint, indiaBias: Boolean = true): List<PlaceSuggestion> =
         runCatching {
             val enc = URLEncoder.encode(q, "UTF-8")
-            val url = "https://photon.komoot.io/api/?q=$enc&limit=10&lat=${bias.lat}&lon=${bias.lng}&lang=en&location_bias_scale=0.5"
+            val bbox = if (indiaBias) "&bbox=68.0,6.5,97.5,37.2" else ""
+            val url = "https://photon.komoot.io/api/?q=$enc&limit=12&lat=${bias.lat}&lon=${bias.lng}&lang=en&location_bias_scale=0.8$bbox"
             val features = JSONObject(httpGet(url)).optJSONArray("features") ?: return@runCatching emptyList()
             buildList {
                 for (i in 0 until features.length()) {
@@ -579,13 +609,13 @@ class GeocodingRepository @Inject constructor() {
             }
         }.getOrDefault(emptyList())
 
-    private fun searchNominatim(q: String, bias: GeoPoint): List<PlaceSuggestion> =
+    private fun searchNominatim(q: String, bias: GeoPoint, indiaPriority: Boolean = true): List<PlaceSuggestion> =
         runCatching {
             val enc = URLEncoder.encode(q, "UTF-8")
-            // Non-bounded viewbox favors local POIs while still finding nationwide & global places
-            val delta = 1.8
+            val delta = 2.4
             val viewbox = "${bias.lng - delta},${bias.lat + delta},${bias.lng + delta},${bias.lat - delta}"
-            val url = "https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=10&viewbox=$viewbox&q=$enc"
+            val countryParam = if (indiaPriority) "&countrycodes=in" else ""
+            val url = "https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=12&viewbox=$viewbox$countryParam&q=$enc"
             val arr = JSONArray(httpGet(url))
             buildList {
                 for (i in 0 until arr.length()) {
@@ -594,6 +624,30 @@ class GeocodingRepository @Inject constructor() {
                     val lat = item.optString("lat").toDoubleOrNull() ?: continue
                     val lng = item.optString("lon").toDoubleOrNull() ?: continue
                     add(PlaceSuggestion(display, display.substringBefore(',').trim(), GeoPoint(lat, lng)))
+                }
+            }
+        }.getOrDefault(emptyList())
+
+    /** Free keyless Wikipedia Geo API — catches Indian ghats, forts, shrines, hills, beaches & towns. */
+    private fun searchWikipediaGeo(q: String, indiaBias: Boolean): List<PlaceSuggestion> =
+        runCatching {
+            val queryStr = if (indiaBias && !q.contains("india", ignoreCase = true)) "$q India" else q
+            val enc = URLEncoder.encode(queryStr, "UTF-8")
+            val url = "https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=$enc" +
+                "&gsrlimit=6&prop=coordinates|description&format=json"
+            val pages = JSONObject(httpGet(url)).optJSONObject("query")?.optJSONObject("pages") ?: return@runCatching emptyList()
+            val keys = pages.keys()
+            buildList {
+                while (keys.hasNext()) {
+                    val p = pages.optJSONObject(keys.next()) ?: continue
+                    val coord = p.optJSONArray("coordinates")?.optJSONObject(0) ?: continue
+                    val lat = coord.optDouble("lat", Double.NaN)
+                    val lng = coord.optDouble("lon", Double.NaN)
+                    if (lat.isNaN() || lng.isNaN()) continue
+                    val title = p.optString("title").takeIf { it.isNotBlank() } ?: continue
+                    val desc = p.optString("description").takeIf { it.isNotBlank() }
+                    val display = if (desc != null) "$title • $desc" else title
+                    add(PlaceSuggestion(display, title, GeoPoint(lat, lng)))
                 }
             }
         }.getOrDefault(emptyList())
@@ -627,7 +681,7 @@ class GeocodingRepository @Inject constructor() {
             // Strip regex special chars so user text never breaks the Overpass QL filter
             val safe = q.replace(Regex("[^A-Za-z0-9\\s\\-]"), "").trim()
             if (safe.length < 3) return@runCatching emptyList()
-            val ql = "[out:json][timeout:4];nwr[\"name\"~\"$safe\",i](around:15000,${bias.lat},${bias.lng});out center 10;"
+            val ql = "[out:json][timeout:5];nwr[\"name\"~\"$safe\",i](around:30000,${bias.lat},${bias.lng});out center 14;"
             val enc = URLEncoder.encode(ql, "UTF-8")
             val url = "https://overpass-api.de/api/interpreter?data=$enc"
             val elements = JSONObject(httpGet(url)).optJSONArray("elements") ?: return@runCatching emptyList()
@@ -706,6 +760,7 @@ class GeocodingRepository @Inject constructor() {
 
     companion object {
         private const val MAX_RESULTS = 15
+        private const val SEARCH_CACHE_TTL_MS = 15 * 60_000L
         private val COORD_REGEX = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$""")
         private val URL_IN_TEXT_REGEX = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
         private val GMAPS_3D_4D_REGEX = Regex("""!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)""")

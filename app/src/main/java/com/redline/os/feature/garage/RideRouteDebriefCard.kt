@@ -2,7 +2,6 @@ package com.redline.os.feature.garage
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,9 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.redline.os.core.database.TrackPointEntity
-import com.redline.os.core.ui.theme.LocalRedLineBrushes
 import com.redline.os.core.ui.theme.LocalRedLineColors
-import com.redline.os.core.ui.theme.LocalRedLineUiTokens
+import com.redline.os.core.ui.theme.redLineInsetCard
 import com.redline.os.feature.cockpit.RideTelemetryGraph
 import java.util.Locale
 import kotlin.math.abs
@@ -134,8 +132,6 @@ fun RideRouteDebriefCard(
     modifier: Modifier = Modifier,
 ) {
     val c = LocalRedLineColors.current
-    val ui = LocalRedLineUiTokens.current
-    val brushes = LocalRedLineBrushes.current
 
     if (points.size < 2) {
         Text(
@@ -168,9 +164,7 @@ fun RideRouteDebriefCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(ui.controlCorner))
-                .background(brushes.controlFill)
-                .border(ui.borderWidth, brushes.controlRim, RoundedCornerShape(ui.controlCorner))
+                .redLineInsetCard()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -272,9 +266,7 @@ fun RideRouteDebriefCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(ui.controlCorner))
-                .background(brushes.controlFill)
-                .border(ui.borderWidth, brushes.controlRim, RoundedCornerShape(ui.controlCorner))
+                .redLineInsetCard()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {

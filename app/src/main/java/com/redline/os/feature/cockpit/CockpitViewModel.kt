@@ -20,7 +20,6 @@ import com.redline.os.core.database.UserPreferencesRepository
 import com.redline.os.core.database.VoiceMemoEntity
 import com.redline.os.core.model.ActiveTab
 import com.redline.os.core.model.AlertSeverity
-import com.redline.os.core.model.AppUiStyle
 import com.redline.os.core.model.BrandAccent
 import com.redline.os.core.model.CityZonePrompt
 import com.redline.os.core.model.CockpitAlert
@@ -33,8 +32,13 @@ import com.redline.os.core.model.MapOrientationMode
 import com.redline.os.core.model.MapStyleOption
 import com.redline.os.core.model.MediaUiState
 import com.redline.os.core.model.RiderMarkerStyle
+import com.redline.os.core.model.TaskbarShortcut
 import com.redline.os.core.model.ThermalChimeMode
 import com.redline.os.core.model.UserPrefs
+import com.redline.os.core.util.SunCycleHelper
+import com.redline.os.core.util.VoiceAction
+import com.redline.os.core.util.VoiceCommandParser
+import com.redline.os.feature.safety.RideBeaconFormatter
 import com.redline.os.feature.calls.CallBridgeController
 import com.redline.os.feature.calls.IncomingCallState
 import com.redline.os.feature.calls.NotificationTickerController
@@ -47,15 +51,21 @@ import com.redline.os.feature.navigation.FuelFinderRepository
 import com.redline.os.feature.navigation.FuelStop
 import com.redline.os.feature.navigation.GeoPoint
 import com.redline.os.feature.navigation.GeocodingRepository
+import com.redline.os.feature.navigation.GpsSmoothingFilter
 import com.redline.os.feature.navigation.OpenMeteoWeatherRepository
 import com.redline.os.feature.navigation.OsrmRoutingRepository
 import com.redline.os.feature.navigation.PlaceSuggestion
 import com.redline.os.feature.navigation.RoadAlertKind
 import com.redline.os.feature.navigation.RoadAlertNode
 import com.redline.os.feature.navigation.RoadAlertRepository
+import com.redline.os.feature.navigation.RoadSpeedLimitRepository
+import com.redline.os.feature.navigation.RouteAvoidOptions
+import com.redline.os.feature.navigation.RoutePlanningHelpers
 import com.redline.os.feature.navigation.RouteProfile
 import com.redline.os.feature.navigation.RouteResult
 import com.redline.os.feature.navigation.RouteWeatherAlert
+import com.redline.os.feature.navigation.SavedPlace
+import com.redline.os.feature.navigation.SavedPlaceSlot
 import com.redline.os.feature.navigation.findNearestRouteIndex
 import com.redline.os.feature.telemetry.ImuTelemetryEngine
 import com.redline.os.feature.telemetry.ObdElm327Manager
@@ -69,6 +79,8 @@ import com.redline.os.feature.watch.WatchMediaCommand
 import com.redline.os.feature.watch.WatchSosCommand
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -99,6 +111,7 @@ class CockpitViewModel @Inject constructor(
     private val geocodingRepo: GeocodingRepository,
     private val weatherRepo: OpenMeteoWeatherRepository,
     private val roadAlertRepo: RoadAlertRepository,
+    private val roadSpeedLimitRepo: RoadSpeedLimitRepository,
     private val fuelFinderRepo: FuelFinderRepository,
     private val ttsEngine: TtsEngine,
     private val imuEngine: ImuTelemetryEngine,
@@ -117,6 +130,10 @@ class CockpitViewModel @Inject constructor(
     val incomingCall: StateFlow<IncomingCallState?> = callBridge.incomingCall
     val activeNotification: StateFlow<PhoneNotificationToast?> = notifTicker.activeNotification
     val updateState: StateFlow<UpdateUiState> = updateManager.state
+    private val _whatsNewInfo = MutableStateFlow<com.redline.os.feature.update.WhatsNewInfo?>(
+        updateManager.getPendingWhatsNewOrNull()
+    )
+    val whatsNewInfo: StateFlow<com.redline.os.feature.update.WhatsNewInfo?> = _whatsNewInfo.asStateFlow()
     val obdState: StateFlow<ObdSnapshot> = obdManager.state
 
     val bikes: StateFlow<List<BikeProfileEntity>> = repo.bikes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -174,6 +191,9 @@ class CockpitViewModel @Inject constructor(
 
     private val _routeError = MutableStateFlow<String?>(null)
     val routeError: StateFlow<String?> = _routeError.asStateFlow()
+
+    private val _routeCandidates = MutableStateFlow<List<RouteResult>>(emptyList())
+    val routeCandidates: StateFlow<List<RouteResult>> = _routeCandidates.asStateFlow()
 
     private val _recenterNonce = MutableStateFlow(0)
     val recenterNonce: StateFlow<Int> = _recenterNonce.asStateFlow()
@@ -243,6 +263,20 @@ class CockpitViewModel @Inject constructor(
     private var lastKnownCity: String? = null
     private var lastCityCheckMs = 0L
     private var lastCityCheckPoint: GeoPoint? = null
+    private var lastSpeedLimitCheckMs = 0L
+    private var lastSpeedLimitPoint: GeoPoint? = null
+    private var lastAutoThemeCheckMs = 0L
+    private var lastEtaVoiceUpdateMs = 0L
+    private var lastMilestoneKmBucket = 0
+    private var lastRideAltitudeM = Float.NaN
+    private var rideElevationGainM = 0f
+    private val rideRoutePts = mutableListOf<Pair<Double, Double>>()
+    private val gpsFilter = GpsSmoothingFilter()
+    private var stoppedSinceMs = 0L
+    private var rideAutoPaused = false
+    private var pauseStartedAtMs = 0L
+    private var totalPausedMs = 0L
+    private var loopHeadingOffsetDeg = 35.0
     private var testOverspeedJob: Job? = null
 
     private var selectedDestinationPoint: GeoPoint? = null
@@ -271,7 +305,6 @@ class CockpitViewModel @Inject constructor(
     private var imuIdleStopJob: Job? = null
 
     init {
-        ttsEngine.initialize()
         watchBridge.onWatchSosCommand = { cmd ->
             when (cmd) {
                 WatchSosCommand.CANCEL -> cancelCrashSos()
@@ -294,8 +327,14 @@ class CockpitViewModel @Inject constructor(
                 triggerCrashSos(g)
             }
         }
-        imuEngine.start()
+        // Defer non-critical engine warmup slightly off synchronous constructor so frame 0 paints smoothly
         viewModelScope.launch {
+            delay(80L)
+            ttsEngine.initialize()
+            imuEngine.start()
+        }
+        viewModelScope.launch {
+            delay(220L)
             repo.ensureSeeded()
             val (id, resumed) = repo.getOrStartActiveRide("Ride ${java.text.SimpleDateFormat("dd MMM HH:mm", Locale.US).format(java.util.Date())}")
             if (resumed) {
@@ -406,6 +445,11 @@ class CockpitViewModel @Inject constructor(
 
     fun dismissUpdatePopup() {
         updateManager.dismiss()
+    }
+
+    fun dismissWhatsNew() {
+        updateManager.markWhatsNewSeen()
+        _whatsNewInfo.value = null
     }
 
     fun dismissHydrationReminder() {
@@ -554,6 +598,30 @@ class CockpitViewModel @Inject constructor(
 
     fun dismissCompletedRideBanner() {
         _completedRideBanner.value = null
+    }
+
+    fun saveArrivalParkingPin() {
+        val b = _completedRideBanner.value ?: return
+        val lat = b.arrivalLat ?: _telemetry.value.latitude
+        val lng = b.arrivalLng ?: _telemetry.value.longitude
+        viewModelScope.launch {
+            repo.saveParkingPin(lat, lng, b.routeLabel.ifBlank { "Parked Ride" })
+            _completedRideBanner.value = _completedRideBanner.value?.copy(parkingSaved = true)
+            ttsEngine.playPinDropChime()
+            showAlert("PARKING SAVED", String.format(Locale.US, "Saved %.4f, %.4f", lat, lng), AlertSeverity.SUCCESS)
+        }
+    }
+
+    fun renameCompletedRide(newTitle: String) {
+        val clean = newTitle.trim().take(60)
+        if (clean.isEmpty()) return
+        val b = _completedRideBanner.value ?: return
+        _completedRideBanner.value = b.copy(routeLabel = clean, title = clean)
+        val rideId = b.rideId ?: return
+        viewModelScope.launch {
+            repo.renameRide(rideId, clean)
+            showAlert("RIDE TAGGED", clean, AlertSeverity.SUCCESS)
+        }
     }
 
     fun shareCompletedRideCard(context: Context) {
@@ -707,11 +775,17 @@ class CockpitViewModel @Inject constructor(
                 _activeRideId.value = newId
                 rideStartCoveredKm = t.coveredKm
                 maxSpeedDuringRide = t.speedKmh
+                speedSumKmh = 0.0
+                speedSampleCount = 0L
+                maxLeanDuringRide = 0f
+                sessionStartMs = System.currentTimeMillis()
+                resetAutoPauseState()
                 showAlert("RECORDING RIDE", "10s batched GPS tracking active", AlertSeverity.SUCCESS)
             } else {
                 val distM = ((t.coveredKm - rideStartCoveredKm).coerceAtLeast(0.0)) * 1000.0
                 val file = repo.finishRide(currentId, distM, maxSpeedDuringRide, t.latitude, t.longitude)
                 _activeRideId.value = null
+                resetAutoPauseState()
                 showAlert(
                     "RIDE SAVED",
                     if (file != null) "Saved & exported ${file.name}" else "Saved to Room & parking pin set",
@@ -836,20 +910,51 @@ class CockpitViewModel @Inject constructor(
 
         // Check city boundary crossing every >=90s & >=1.5km move while GPS locked
         maybeCheckCityBoundary(state)
+        maybeCheckRoadSpeedLimit(state, p)
+        maybeSyncAutoDaylight(state, p)
+
+        val nowTickMs = System.currentTimeMillis()
+        // Auto-Pause Ride Recording at traffic lights / fuel stops (<3 km/h for 10s; auto-resume >=5 km/h)
+        if (p.autoPauseRideEnabled && _activeRideId.value != null && state.gpsLocked) {
+            if (state.speedKmh < 3f) {
+                if (stoppedSinceMs == 0L) stoppedSinceMs = nowTickMs
+                if (!rideAutoPaused && nowTickMs - stoppedSinceMs >= 10_000L) {
+                    rideAutoPaused = true
+                    pauseStartedAtMs = nowTickMs
+                    showAlert("RIDE AUTO-PAUSED", "Stopped — resumes when you roll", AlertSeverity.INFO)
+                }
+            } else {
+                stoppedSinceMs = 0L
+                if (rideAutoPaused && state.speedKmh >= 5f) {
+                    totalPausedMs += (nowTickMs - pauseStartedAtMs).coerceAtLeast(0L)
+                    rideAutoPaused = false
+                    pauseStartedAtMs = 0L
+                    showAlert("RIDE RESUMED", "Rolling again — stats live", AlertSeverity.SUCCESS)
+                }
+            }
+        } else if (rideAutoPaused) {
+            totalPausedMs += (nowTickMs - pauseStartedAtMs).coerceAtLeast(0L)
+            rideAutoPaused = false
+            pauseStartedAtMs = 0L
+            stoppedSinceMs = 0L
+        }
+
         if (state.speedKmh > 12f) preImpactSpeedKmh = state.speedKmh
         if (state.speedKmh > maxSpeedDuringRide) maxSpeedDuringRide = state.speedKmh
-        if (state.speedKmh > 2f) {
+        if (!rideAutoPaused && state.speedKmh > 2f) {
             speedSumKmh += state.speedKmh
             speedSampleCount++
         }
         val absLean = kotlin.math.abs(_telemetry.value.leanDeg)
         if (absLean > maxLeanDuringRide) maxLeanDuringRide = absLean
         val avgSpd = if (speedSampleCount > 0L) (speedSumKmh / speedSampleCount).toFloat() else 0f
+        val pausedLiveMs = totalPausedMs + if (rideAutoPaused && pauseStartedAtMs > 0L) (nowTickMs - pauseStartedAtMs) else 0L
         _liveRideStats.value = LiveRideStats(
-            elapsedSec = ((System.currentTimeMillis() - sessionStartMs) / 1000L).coerceAtLeast(0L),
+            elapsedSec = ((nowTickMs - sessionStartMs - pausedLiveMs) / 1000L).coerceAtLeast(0L),
             maxSpeedKmh = maxSpeedDuringRide,
             avgSpeedKmh = avgSpd,
-            maxLeanDeg = maxLeanDuringRide
+            maxLeanDeg = maxLeanDuringRide,
+            isAutoPaused = rideAutoPaused,
         )
 
         // Optional OBD-II telemetry simulation synced with speed when enabled
@@ -920,8 +1025,30 @@ class CockpitViewModel @Inject constructor(
         val rideId = _activeRideId.value
         if (rideId != null && state.gpsLocked) {
             val nowMs = System.currentTimeMillis()
+            // Highway Milestone Callouts every 25 km
+            val rideKmNow = (state.coveredKm - rideStartCoveredKm).coerceAtLeast(0.0)
+            val milestoneBucket = (rideKmNow / 25.0).toInt()
+            if (milestoneBucket > lastMilestoneKmBucket && milestoneBucket >= 1) {
+                lastMilestoneKmBucket = milestoneBucket
+                val kmMark = milestoneBucket * 25
+                showAlert("MILESTONE • $kmMark KM", "Smooth riding — stay sharp & hydrated!", AlertSeverity.SUCCESS)
+                ttsEngine.speakTurn("$kmMark kilometer milestone reached. Ride safe.", p.navVoiceMuted, urgent = false)
+            }
             if (nowMs - lastSampleGraphMs >= 2_000L) {
                 lastSampleGraphMs = nowMs
+                if (!lastRideAltitudeM.isNaN()) {
+                    val altDelta = state.altitudeM - lastRideAltitudeM
+                    if (altDelta > 1.5f) rideElevationGainM += altDelta
+                }
+                lastRideAltitudeM = state.altitudeM.toFloat()
+                synchronized(rideRoutePts) {
+                    if (rideRoutePts.size >= 120) {
+                        val thinned = rideRoutePts.filterIndexed { idx, _ -> idx % 2 == 0 }
+                        rideRoutePts.clear()
+                        rideRoutePts.addAll(thinned)
+                    }
+                    rideRoutePts.add(state.latitude to state.longitude)
+                }
                 synchronized(rideSpeedSamples) {
                     if (rideSpeedSamples.size >= 96) {
                         // Compact down by half so graph always keeps the whole ride cleanly
@@ -1043,8 +1170,36 @@ class CockpitViewModel @Inject constructor(
             }
         }
 
+        val smoothed = gpsFilter.update(
+            lat = state.latitude,
+            lng = state.longitude,
+            speedKmh = state.speedKmh,
+            bearingDeg = state.bearingDeg,
+            gpsLocked = state.gpsLocked,
+        )
+        // Periodic calm 15-min voice ETA reminder during active routes
+        if (route != null && state.gpsLocked) {
+            val nowMsEta = System.currentTimeMillis()
+            if (lastEtaVoiceUpdateMs == 0L) lastEtaVoiceUpdateMs = nowMsEta
+            if (nowMsEta - lastEtaVoiceUpdateMs >= 15 * 60_000L) {
+                lastEtaVoiceUpdateMs = nowMsEta
+                val delayBit = if (route.trafficDelayMinutes >= 3) ", plus ${route.trafficDelayMinutes} min traffic" else ""
+                ttsEngine.speakTurn(
+                    "ETA update: ${String.format(Locale.US, "%.1f", distLeftKm)} km left$delayBit.",
+                    p.navVoiceMuted,
+                    urgent = false,
+                )
+            }
+        } else {
+            lastEtaVoiceUpdateMs = 0L
+        }
+
         _telemetry.update { prev ->
             state.copy(
+                latitude = smoothed.lat,
+                longitude = smoothed.lng,
+                speedKmh = smoothed.speedKmh,
+                bearingDeg = smoothed.bearingDeg,
                 leanDeg = prev.leanDeg,
                 peakLeanLeftDeg = prev.peakLeanLeftDeg,
                 peakLeanRightDeg = prev.peakLeanRightDeg,
@@ -1053,6 +1208,7 @@ class CockpitViewModel @Inject constructor(
                 nextTurnText = turnDistText,
                 nextTurnStreet = turnStreetText,
                 etaText = prev.etaText,
+                trafficDelayMin = route?.trafficDelayMinutes ?: 0,
                 distLeftKm = distLeftKm,
                 nextFuelKm = if (route != null) (distLeftKm * 0.42).coerceAtMost(distLeftKm) else 0.0,
                 nextHotelKm = if (route != null) (distLeftKm * 0.65).coerceAtMost(distLeftKm) else 0.0
@@ -1109,7 +1265,7 @@ class CockpitViewModel @Inject constructor(
         ttsEngine.speakTurn("Off route. Rerouting.", prefs.value.navVoiceMuted, urgent = false)
         rerouteJob = viewModelScope.launch {
             val newRoute = runCatching {
-                osrmRepo.fetchRoute(origin, dest, label, _routeProfile.value)
+                osrmRepo.fetchRoute(origin, dest, label, _routeProfile.value, currentAvoidOptions())
             }.getOrNull()
             isRerouting = false
             if (newRoute != null && _activeRoute.value != null) {
@@ -1180,34 +1336,87 @@ class CockpitViewModel @Inject constructor(
         } else {
             "Check visor, fuel & stay hydrated for highway ride"
         }
+        val autoUpdate = prefs.value.autoSpeedLimitEnabled
         ttsEngine.playCityBorderChime()
-        ttsEngine.speakTurn(
-            "Leaving $cityName. Highway mode active. $safetyTip.",
-            prefs.value.navVoiceMuted,
-            urgent = false
-        )
-        _cityZonePrompt.value = CityZonePrompt(
-            isExitingCity = true,
-            cityName = cityName,
-            suggestedLimitKmh = 80,
-            safetyTip = safetyTip
-        )
+        if (autoUpdate) {
+            viewModelScope.launch { prefsRepo.setOverspeedLimit(80) }
+            ttsEngine.speakTurn(
+                "Leaving $cityName. Highway mode active. Speed limit automatically updated to 80 km per hour. $safetyTip.",
+                prefs.value.navVoiceMuted,
+                urgent = false
+            )
+            showAlert("SPEED LIMIT • 80 KM/H", "Leaving $cityName — highway mode auto-updated", AlertSeverity.WARNING)
+            _cityZonePrompt.value = null
+        } else {
+            ttsEngine.speakTurn(
+                "Leaving $cityName. Highway mode active. $safetyTip.",
+                prefs.value.navVoiceMuted,
+                urgent = false
+            )
+            _cityZonePrompt.value = CityZonePrompt(
+                isExitingCity = true,
+                cityName = cityName,
+                suggestedLimitKmh = 80,
+                safetyTip = safetyTip
+            )
+        }
     }
 
     private fun announceCityEntry(cityName: String) {
         val safetyTip = "Slow down to city limit, watch pedestrians & traffic"
+        val autoUpdate = prefs.value.autoSpeedLimitEnabled
         ttsEngine.playCityBorderChime()
-        ttsEngine.speakTurn(
-            "Welcome to $cityName. $safetyTip.",
-            prefs.value.navVoiceMuted,
-            urgent = false
-        )
-        _cityZonePrompt.value = CityZonePrompt(
-            isExitingCity = false,
-            cityName = cityName,
-            suggestedLimitKmh = 50,
-            safetyTip = safetyTip
-        )
+        if (autoUpdate) {
+            viewModelScope.launch { prefsRepo.setOverspeedLimit(50) }
+            ttsEngine.speakTurn(
+                "Welcome to $cityName. Speed limit automatically updated to 50 km per hour. $safetyTip.",
+                prefs.value.navVoiceMuted,
+                urgent = false
+            )
+            showAlert("SPEED LIMIT • 50 KM/H", "$cityName city zone — auto-updated", AlertSeverity.INFO)
+            _cityZonePrompt.value = null
+        } else {
+            ttsEngine.speakTurn(
+                "Welcome to $cityName. $safetyTip.",
+                prefs.value.navVoiceMuted,
+                urgent = false
+            )
+            _cityZonePrompt.value = CityZonePrompt(
+                isExitingCity = false,
+                cityName = cityName,
+                suggestedLimitKmh = 50,
+                safetyTip = safetyTip
+            )
+        }
+    }
+
+    private fun maybeCheckRoadSpeedLimit(state: CockpitTelemetryState, p: UserPrefs) {
+        if (!p.autoSpeedLimitEnabled || !state.gpsLocked) return
+        val now = System.currentTimeMillis()
+        if (now - lastSpeedLimitCheckMs < 35_000L) return
+        val cur = GeoPoint(state.latitude, state.longitude)
+        val prevPt = lastSpeedLimitPoint
+        if (prevPt != null && haversineKm(prevPt, cur) < 0.3) return
+        lastSpeedLimitCheckMs = now
+        lastSpeedLimitPoint = cur
+
+        viewModelScope.launch {
+            val res = roadSpeedLimitRepo.fetchRoadSpeedLimit(cur) ?: return@launch
+            if (!prefs.value.autoSpeedLimitEnabled) return@launch
+            if (res.limitKmh != prefs.value.overspeedLimitKmh) {
+                prefsRepo.setOverspeedLimit(res.limitKmh)
+                ttsEngine.speakTurn(
+                    "Speed limit updated to ${res.limitKmh} km per hour",
+                    prefs.value.navVoiceMuted,
+                    urgent = false
+                )
+                showAlert(
+                    "SPEED LIMIT • ${res.limitKmh} KM/H",
+                    "${res.roadName} (${res.sourceLabel})",
+                    AlertSeverity.INFO
+                )
+            }
+        }
     }
 
     private fun refreshWeather() {
@@ -1324,7 +1533,7 @@ class CockpitViewModel @Inject constructor(
                 _routeError.value = "Destination is right at your current location."
                 return@launch
             }
-            val result = osrmRepo.fetchRoute(origin, dest, query, _routeProfile.value)
+            val result = osrmRepo.fetchRoute(origin, dest, query, _routeProfile.value, currentAvoidOptions())
             _isRouting.value = false
             if (result != null) {
                 viewModelScope.launch {
@@ -1416,7 +1625,8 @@ class CockpitViewModel @Inject constructor(
                 nextHotelKm = (result.distanceKm * 0.65).coerceAtMost(result.distanceKm),
                 nextTurnText = turnDist,
                 nextTurnStreet = turnText,
-                etaText = etaStr
+                etaText = etaStr,
+                trafficDelayMin = result.trafficDelayMinutes,
             )
         }
         // Auto-start ride recording whenever a new navigation route begins
@@ -1431,6 +1641,7 @@ class CockpitViewModel @Inject constructor(
             speedSampleCount = 0L
             maxLeanDuringRide = 0f
             sessionStartMs = System.currentTimeMillis()
+            resetAutoPauseState()
             viewModelScope.launch {
                 val (newId, _) = repo.getOrStartActiveRide(title)
                 if (_activeRoute.value != null && _activeRideId.value == null) {
@@ -1509,7 +1720,10 @@ class CockpitViewModel @Inject constructor(
         val peakSpeed = maxSpeedDuringRide
         val avgSpeed = if (speedSampleCount > 0L) (speedSumKmh / speedSampleCount).toFloat() else 0f
         val peakLean = maxLeanDuringRide
-        val elapsedSec = ((System.currentTimeMillis() - sessionStartMs) / 1000L).coerceAtLeast(0L)
+        val nowEndMs = System.currentTimeMillis()
+        val pausedFinalMs = totalPausedMs + if (rideAutoPaused && pauseStartedAtMs > 0L) (nowEndMs - pauseStartedAtMs) else 0L
+        val elapsedSec = ((nowEndMs - sessionStartMs - pausedFinalMs) / 1000L).coerceAtLeast(0L)
+        resetAutoPauseState()
         if (activeRecId != null) {
             lastTrackPointMs = 0L
             lastTrackBearingDeg = -1f
@@ -1522,38 +1736,52 @@ class CockpitViewModel @Inject constructor(
                 }
             }
         }
-        // Victory chime + full spoken ride stats summary + floating summary card banner
-        ttsEngine.playRideEndVictoryChime()
-        val spokenSummary = buildString {
-            if (arrived) append("You have arrived at $prevLabel. ")
-            append("Ride complete, stats saved. ")
-            append("Distance ${String.format(Locale.US, "%.1f", distKm)} kilometers, ")
-            append("max speed ${peakSpeed.toInt()} km per hour, ")
-            append("average ${avgSpeed.toInt()} km per hour, ")
-            append("peak lean ${peakLean.toInt()} degrees.")
-        }
-        ttsEngine.speakTurn(spokenSummary, prefs.value.navVoiceMuted, urgent = true)
         val activeBike = bikes.value.firstOrNull { it.id == prefs.value.activeBikeId } ?: bikes.value.firstOrNull()
         val activeBikeLabel = activeBike?.let { "${it.name} • ${it.plate}" }
         val (graphSpd, graphLean) = synchronized(rideSpeedSamples) {
             rideSpeedSamples.toList().also { rideSpeedSamples.clear() } to
                 rideLeanSamples.toList().also { rideLeanSamples.clear() }
         }
+        val silhouettePts = synchronized(rideRoutePts) {
+            rideRoutePts.toList().also { rideRoutePts.clear() }
+        }
+        val totalClimbM = rideElevationGainM
+        rideElevationGainM = 0f
+        lastRideAltitudeM = Float.NaN
+        lastMilestoneKmBucket = 0
         lastSampleGraphMs = 0L
-        _completedRideBanner.value = CompletedRideBanner(
-            title = if (arrived) "Arrived • $prevLabel" else "Ride Complete • $prevLabel",
-            distanceKm = distKm,
-            maxSpeedKmh = peakSpeed,
-            avgSpeedKmh = avgSpeed,
-            peakLeanDeg = peakLean,
-            elapsedSec = elapsedSec,
-            rideId = activeRecId,
-            routeLabel = if (arrived) "Arrived at $prevLabel" else prevLabel,
-            bikeLabel = activeBikeLabel,
-            completedAtMs = System.currentTimeMillis(),
-            speedSamples = graphSpd,
-            leanSamples = graphLean
-        )
+
+        // Skip full celebration popup for tiny <200m test rides / accidental taps
+        if (distKm >= 0.2) {
+            val spokenSummary = buildString {
+                if (arrived) append("You have arrived at $prevLabel. ")
+                else append("Ride ended. ")
+                append("Distance ${String.format(Locale.US, "%.1f", distKm)} kilometers, ")
+                append("max speed ${peakSpeed.toInt()} km per hour, ")
+                append("average ${avgSpeed.toInt()} km per hour.")
+            }
+            ttsEngine.speakTurn(spokenSummary, prefs.value.navVoiceMuted, urgent = true)
+            _completedRideBanner.value = CompletedRideBanner(
+                title = if (arrived) "Arrived • $prevLabel" else "Ride Complete • $prevLabel",
+                distanceKm = distKm,
+                maxSpeedKmh = peakSpeed,
+                avgSpeedKmh = avgSpeed,
+                peakLeanDeg = peakLean,
+                elapsedSec = elapsedSec,
+                rideId = activeRecId,
+                routeLabel = if (arrived) "Arrived at $prevLabel" else prevLabel,
+                bikeLabel = activeBikeLabel,
+                completedAtMs = System.currentTimeMillis(),
+                speedSamples = graphSpd,
+                leanSamples = graphLean,
+                routePoints = silhouettePts,
+                elevationGainM = totalClimbM,
+                arrivalLat = t.latitude,
+                arrivalLng = t.longitude,
+            )
+        } else {
+            showAlert("SHORT RIDE SAVED", "Skipped summary card (< 0.2 km)", AlertSeverity.INFO)
+        }
         _activeRoute.value = null
         _routeProgressIndex.value = 0
         activeDestinationPoint = null
@@ -1600,12 +1828,261 @@ class CockpitViewModel @Inject constructor(
     fun toggleStylePicker() { _showStylePicker.value = !_showStylePicker.value }
 
     fun toggleFlip() = viewModelScope.launch { prefsRepo.setFlipped(!prefs.value.isMapRightFlipped) }
-    fun toggleDaylight() = viewModelScope.launch { prefsRepo.setDaylight(!prefs.value.isDaylight) }
-    fun setAccent(accent: BrandAccent) = viewModelScope.launch { prefsRepo.setAccent(accent) }
-    fun setUiStyle(style: AppUiStyle) = viewModelScope.launch {
-        prefsRepo.setUiStyle(style)
-        showAlert("UI STYLE", "Switched to ${style.label}", AlertSeverity.INFO)
+    fun toggleDaylight() = viewModelScope.launch {
+        val next = !prefs.value.isDaylight
+        if (prefs.value.autoDaylightEnabled) prefsRepo.setAutoDaylight(false)
+        prefsRepo.setDaylight(next)
+        syncMapStyleWithTheme(next)
+        showAlert("DISPLAY MODE", if (next) "Liquid Glass Daylight" else "Liquid Glass Dark", AlertSeverity.INFO)
     }
+    fun toggleAutoDaylight() = viewModelScope.launch {
+        val next = !prefs.value.autoDaylightEnabled
+        prefsRepo.setAutoDaylight(next)
+        if (next) {
+            lastAutoThemeCheckMs = 0L
+            val t = _telemetry.value
+            val isDay = SunCycleHelper.isDaytimeNow(t.latitude, t.longitude)
+            prefsRepo.setDaylight(isDay)
+            syncMapStyleWithTheme(isDay)
+            showAlert("SUN-SYNC THEME", if (isDay) "Auto ON • Daylight active" else "Auto ON • Dark mode active", AlertSeverity.SUCCESS)
+        } else {
+            showAlert("SUN-SYNC THEME", "Auto sunrise/sunset switching OFF", AlertSeverity.INFO)
+        }
+    }
+    fun toggleAutoPauseRide() = viewModelScope.launch {
+        val next = !prefs.value.autoPauseRideEnabled
+        prefsRepo.setAutoPauseRide(next)
+        if (!next) resetAutoPauseState()
+        showAlert("AUTO-PAUSE", if (next) "Pauses stats at traffic stops" else "Continuous timer active", AlertSeverity.INFO)
+    }
+    fun toggleTaskbarShortcut(shortcut: TaskbarShortcut) = viewModelScope.launch {
+        val current = prefs.value.taskbarShortcuts.toMutableList()
+        if (shortcut in current) {
+            if (current.size <= 1) {
+                showAlert("TASKBAR", "Keep at least 1 shortcut active", AlertSeverity.WARNING)
+                return@launch
+            }
+            current.remove(shortcut)
+        } else {
+            if (current.size >= TaskbarShortcut.MAX_VISIBLE) {
+                showAlert("TASKBAR FULL", "Max ${TaskbarShortcut.MAX_VISIBLE} shortcuts (Settings pinned)", AlertSeverity.WARNING)
+                return@launch
+            }
+            current.add(shortcut)
+        }
+        prefsRepo.setTaskbarShortcuts(current)
+    }
+    private fun currentAvoidOptions(): RouteAvoidOptions {
+        val p = prefs.value
+        return RouteAvoidOptions(
+            avoidTolls = p.avoidTolls,
+            avoidHighways = p.avoidHighways,
+            avoidUnpaved = p.avoidUnpaved,
+        )
+    }
+    fun toggleAvoidTolls() = viewModelScope.launch {
+        val next = !prefs.value.avoidTolls
+        prefsRepo.setAvoidTolls(next)
+        showAlert("ROUTING", if (next) "Avoiding toll roads" else "Toll roads allowed", AlertSeverity.INFO)
+    }
+    fun toggleAvoidHighways() = viewModelScope.launch {
+        val next = !prefs.value.avoidHighways
+        prefsRepo.setAvoidHighways(next)
+        showAlert("ROUTING", if (next) "Avoiding highways" else "Highways allowed", AlertSeverity.INFO)
+    }
+    fun toggleAvoidUnpaved() = viewModelScope.launch {
+        val next = !prefs.value.avoidUnpaved
+        prefsRepo.setAvoidUnpaved(next)
+        showAlert("ROUTING", if (next) "Avoiding unpaved roads" else "Unpaved roads allowed", AlertSeverity.INFO)
+    }
+    fun savePlaceToSlot(slot: SavedPlaceSlot) = viewModelScope.launch {
+        val destPt = selectedDestinationPoint
+        val t = _telemetry.value
+        val point = destPt ?: GeoPoint(t.latitude, t.longitude)
+        val rawLabel = if (destPt != null && _searchQuery.value.isNotBlank()) _searchQuery.value.trim()
+        else String.format(Locale.US, "%s (%.3f, %.3f)", slot.label, point.lat, point.lng)
+        val current = RoutePlanningHelpers.decodeSavedPlaces(prefs.value.savedPlacesCsv)
+            .filterNot { it.slot == slot }
+            .toMutableList()
+        current.add(SavedPlace(slot, rawLabel, point.lat, point.lng))
+        prefsRepo.setSavedPlacesCsv(RoutePlanningHelpers.encodeSavedPlaces(current))
+        ttsEngine.playPinDropChime()
+        showAlert("${slot.label.uppercase()} SAVED", rawLabel, AlertSeverity.SUCCESS)
+    }
+    fun clearSavedPlace(slot: SavedPlaceSlot) = viewModelScope.launch {
+        val current = RoutePlanningHelpers.decodeSavedPlaces(prefs.value.savedPlacesCsv)
+            .filterNot { it.slot == slot }
+        prefsRepo.setSavedPlacesCsv(RoutePlanningHelpers.encodeSavedPlaces(current))
+        showAlert("PLACE CLEARED", "${slot.label} slot cleared", AlertSeverity.INFO)
+    }
+    fun navigateToSavedPlace(place: SavedPlace) {
+        selectedDestinationPoint = GeoPoint(place.lat, place.lng)
+        selectedDestinationAddress = place.label
+        _searchQuery.value = place.label
+        startRoute()
+    }
+    fun quickSearchNearby(category: String) {
+        if (category.equals("Fuel", ignoreCase = true)) {
+            findNearbyFuelStops()
+        }
+        _searchQuery.value = category
+        selectedDestinationPoint = null
+        onSearchQueryChange(category)
+    }
+    fun generateScenicLoop(targetKm: Int) {
+        if (_isRouting.value) return
+        val t = _telemetry.value
+        val origin = GeoPoint(t.latitude, t.longitude)
+        val heading = loopHeadingOffsetDeg
+        loopHeadingOffsetDeg = (loopHeadingOffsetDeg + 65.0) % 360.0
+        _isRouting.value = true
+        _routeError.value = null
+        viewModelScope.launch {
+            val res = osrmRepo.fetchLoopRoute(origin, targetKm, _routeProfile.value, currentAvoidOptions(), heading)
+            _isRouting.value = false
+            if (res != null) {
+                applyActiveRoute(res, announcementPrefix = "$targetKm kilometer scenic loop ready.")
+                showAlert("SCENIC LOOP", String.format(Locale.US, "%.1f km • %d min", res.distanceKm, res.durationMinutes), AlertSeverity.SUCCESS)
+            } else {
+                _routeError.value = "Could not generate loop route. Check internet & GPS."
+            }
+        }
+    }
+    fun reverseActiveRoute() {
+        val cur = _activeRoute.value ?: return
+        val reversed = RoutePlanningHelpers.reverseRoute(cur)
+        applyActiveRoute(reversed, announcementPrefix = "Return trip ready.")
+        showAlert("RETURN TRIP", reversed.destinationLabel, AlertSeverity.SUCCESS)
+    }
+    fun clearRouteCandidates() {
+        _routeCandidates.value = emptyList()
+    }
+    fun selectComparedRoute(route: RouteResult) {
+        _routeCandidates.value = emptyList()
+        applyActiveRoute(route, announcementPrefix = "${route.profile.label} route ready.")
+    }
+    fun compareRoutes() {
+        val query = _searchQuery.value.trim()
+        if (query.isEmpty() || _isRouting.value) return
+        _isRouting.value = true
+        _routeError.value = null
+        val t = _telemetry.value
+        val origin = GeoPoint(t.latitude, t.longitude)
+        val avoid = currentAvoidOptions()
+        viewModelScope.launch {
+            val dest = selectedDestinationPoint ?: geocodingRepo.searchPlaces(query, origin).firstOrNull()?.point
+            if (dest == null) {
+                _isRouting.value = false
+                _routeError.value = "Couldn't find \"$query\" to compare routes."
+                return@launch
+            }
+            val found = coroutineScope {
+                RouteProfile.entries.map { prof ->
+                    async { runCatching { osrmRepo.fetchRoute(origin, dest, query, prof, avoid) }.getOrNull() }
+                }.mapNotNull { it.await() }
+            }
+            _isRouting.value = false
+            if (found.isEmpty()) {
+                _routeError.value = "Could not compare routes. Check internet."
+            } else {
+                _routeCandidates.value = found
+            }
+        }
+    }
+    fun shareRideBeacon(context: Context) {
+        val msg = RideBeaconFormatter.buildMessage(_telemetry.value, activeDestinationLabel)
+        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_SUBJECT, "RedLine OS Live Ride Beacon")
+            putExtra(android.content.Intent.EXTRA_TEXT, msg)
+        }
+        val chooser = android.content.Intent.createChooser(shareIntent, "Share Live Ride Beacon").apply {
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching {
+            context.startActivity(chooser)
+            showAlert("RIDE BEACON", "Share live GPS pin & ETA", AlertSeverity.SUCCESS)
+        }.onFailure {
+            showAlert("BEACON ERROR", "No app available to share location", AlertSeverity.WARNING)
+        }
+    }
+    fun handleVoiceCommand(rawText: String, context: Context) {
+        when (val action = VoiceCommandParser.parse(rawText)) {
+            VoiceAction.NextTrack -> { mediaBridge.skipNext(); showAlert("VOICE • NEXT", "Skipping track", AlertSeverity.INFO) }
+            VoiceAction.PrevTrack -> { mediaBridge.skipPrev(); showAlert("VOICE • PREV", "Previous track", AlertSeverity.INFO) }
+            VoiceAction.PlayMedia -> { mediaBridge.playPause(); showAlert("VOICE • PLAY", "Playback toggled", AlertSeverity.INFO) }
+            VoiceAction.PauseMedia -> { mediaBridge.playPause(); showAlert("VOICE • PAUSE", "Playback toggled", AlertSeverity.INFO) }
+            VoiceAction.FindFuel -> findNearbyFuelStops()
+            VoiceAction.MuteNav -> viewModelScope.launch {
+                prefsRepo.setNavMuted(true)
+                showAlert("VOICE • MUTE", "Nav voice alerts muted", AlertSeverity.INFO)
+            }
+            VoiceAction.UnmuteNav -> viewModelScope.launch {
+                prefsRepo.setNavMuted(false)
+                ttsEngine.playNavPreviewChime()
+                showAlert("VOICE • UNMUTE", "Nav voice alerts enabled", AlertSeverity.SUCCESS)
+            }
+            VoiceAction.MarkHazard -> dropHazardPin()
+            VoiceAction.EnableDaylight -> viewModelScope.launch {
+                prefsRepo.setAutoDaylight(false)
+                prefsRepo.setDaylight(true)
+                syncMapStyleWithTheme(true)
+                showAlert("VOICE • DAYLIGHT", "Switched to Liquid Glass Daylight", AlertSeverity.INFO)
+            }
+            VoiceAction.EnableDarkMode -> viewModelScope.launch {
+                prefsRepo.setAutoDaylight(false)
+                prefsRepo.setDaylight(false)
+                syncMapStyleWithTheme(false)
+                showAlert("VOICE • DARK", "Switched to Liquid Glass Dark", AlertSeverity.INFO)
+            }
+            VoiceAction.ShareBeacon -> shareRideBeacon(context)
+            VoiceAction.ReadEta -> {
+                val t = _telemetry.value
+                val text = if (t.isRouteActive) "ETA ${t.etaText}, ${String.format(Locale.US, "%.1f", t.distLeftKm)} km remaining."
+                else "No active route. Current speed ${t.speedKmh.toInt()} km/h."
+                ttsEngine.speakTurn(text, muted = false, urgent = false)
+                showAlert("VOICE • ETA", text, AlertSeverity.INFO)
+            }
+            VoiceAction.EndRide -> endRoute()
+            VoiceAction.OpenOled -> openOledHud()
+            is VoiceAction.NavigateTo -> {
+                _searchQuery.value = action.query
+                openRouteLauncher()
+                onSearchQueryChange(action.query)
+                showAlert("VOICE • ROUTE", "Searching ${action.query}...", AlertSeverity.INFO)
+            }
+            is VoiceAction.Unknown -> showAlert("VOICE COMMAND", "Didn't recognize: \"${action.raw}\"", AlertSeverity.WARNING)
+        }
+    }
+    private fun resetAutoPauseState() {
+        stoppedSinceMs = 0L
+        rideAutoPaused = false
+        pauseStartedAtMs = 0L
+        totalPausedMs = 0L
+    }
+    private fun maybeSyncAutoDaylight(state: CockpitTelemetryState, p: UserPrefs) {
+        if (!p.autoDaylightEnabled || !state.gpsLocked) return
+        val now = System.currentTimeMillis()
+        if (now - lastAutoThemeCheckMs < 60_000L) return
+        lastAutoThemeCheckMs = now
+        val shouldBeDaylight = SunCycleHelper.isDaytimeNow(state.latitude, state.longitude, now)
+        if (shouldBeDaylight != p.isDaylight) {
+            viewModelScope.launch {
+                prefsRepo.setDaylight(shouldBeDaylight)
+                syncMapStyleWithTheme(shouldBeDaylight)
+            }
+        }
+    }
+    /** Automatically switches Stealth ↔ Daylight map style with the app theme (preserves Satellite/Terrain). */
+    private suspend fun syncMapStyleWithTheme(isDaylight: Boolean) {
+        val currentStyle = prefs.value.mapStyle
+        if (isDaylight && currentStyle == MapStyleOption.STEALTH) {
+            prefsRepo.setMapStyle(MapStyleOption.DAYLIGHT)
+        } else if (!isDaylight && currentStyle == MapStyleOption.DAYLIGHT) {
+            prefsRepo.setMapStyle(MapStyleOption.STEALTH)
+        }
+    }
+    fun setAccent(accent: BrandAccent) = viewModelScope.launch { prefsRepo.setAccent(accent) }
     fun setMapStyle(style: MapStyleOption) = viewModelScope.launch {
         prefsRepo.setMapStyle(style)
         _showStylePicker.value = false
@@ -1716,6 +2193,21 @@ class CockpitViewModel @Inject constructor(
             _roadAlertNodes.value = roadAlertRepo.loadCachedNodes()
         }
         showAlert("ROAD ALERTS", if (next) "Cameras & Tolls ON" else "Cameras & Tolls OFF", AlertSeverity.INFO)
+    }
+    fun toggleAutoSpeedLimit() = viewModelScope.launch {
+        val next = !prefs.value.autoSpeedLimitEnabled
+        prefsRepo.setAutoSpeedLimit(next)
+        if (next) {
+            lastSpeedLimitCheckMs = 0L
+            lastSpeedLimitPoint = null
+        } else {
+            _cityZonePrompt.value = null
+        }
+        showAlert(
+            "AUTO SPEED LIMITS",
+            if (next) "Live OSM & city-zone updates ON" else "Manual speed limit mode",
+            AlertSeverity.INFO
+        )
     }
     fun toggleLyricsWipeFill() = viewModelScope.launch {
         prefsRepo.setLyricsWipeFill(!prefs.value.lyricsWipeFill)

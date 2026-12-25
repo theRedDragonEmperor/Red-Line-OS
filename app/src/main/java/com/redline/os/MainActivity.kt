@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
@@ -34,10 +35,12 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.redline.os.core.model.AlertSeverity
+import com.redline.os.core.model.TaskbarShortcut
 import com.redline.os.core.ui.theme.RedLineTheme
 import com.redline.os.feature.cockpit.CockpitScreen
 import com.redline.os.feature.cockpit.CockpitViewModel
 import com.redline.os.feature.cockpit.MotoGpBootOverlay
+import com.redline.os.feature.update.WhatsNewOverlay
 import com.redline.os.feature.cockpit.PermissionWizardScreen
 import com.redline.os.service.CockpitForegroundService
 import dagger.hilt.android.AndroidEntryPoint
@@ -99,6 +102,8 @@ class MainActivity : ComponentActivity() {
                 )
             }
             var showBootOverlay by remember { mutableStateOf(true) }
+            // Defer heavy MapLibre / Room / Service startup until after frame 0 so boot animation stays silky.
+            var cockpitReady by remember { mutableStateOf(false) }
 
             val permLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestMultiplePermissions(),
@@ -107,8 +112,35 @@ class MainActivity : ComponentActivity() {
                 hasSmsPermission = checkSmsGranted()
             }
 
-            LaunchedEffect(hasLocation) {
-                if (hasLocation) startAndBindCockpitService()
+            val voiceLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.StartActivityForResult(),
+            ) { res ->
+                val spoken = res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+                if (!spoken.isNullOrBlank()) {
+                    viewModel.handleVoiceCommand(spoken, this@MainActivity)
+                }
+            }
+
+            val launchVoiceCommand: () -> Unit = remember {
+                {
+                    val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Say: Next song, Find fuel, Mark hazard, Share location...")
+                    }
+                    runCatching { voiceLauncher.launch(intent) }.onFailure {
+                        viewModel.showAlert("VOICE", "Speech recognizer not available on device", AlertSeverity.WARNING)
+                    }
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                withFrameNanos { }
+                withFrameNanos { }
+                cockpitReady = true
+            }
+
+            LaunchedEffect(cockpitReady, hasLocation) {
+                if (cockpitReady && hasLocation) startAndBindCockpitService()
             }
 
             // Apply tactical brightness slider directly to window (zero WRITE_SETTINGS permission needed)
@@ -123,24 +155,39 @@ class MainActivity : ComponentActivity() {
             RedLineTheme(
                 isDaylight = prefs.isDaylight,
                 brandAccent = prefs.brandAccent,
-                uiStyle = prefs.uiStyle,
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    if (!wizardDismissed) {
-                        PermissionWizardScreen(
-                            hasLocation = hasLocation,
-                            hasSmsPermission = hasSmsPermission,
-                            hasNotificationAccess = viewModel.mediaBridge.hasNotificationAccess(),
-                            iceCard = iceCard,
-                            onRequestPermissions = { permLauncher.launch(requiredRuntimePermissions()) },
-                            onSaveIceCard = viewModel::saveIceCard,
-                            onContinueToCockpit = {
-                                setupPrefs.edit { putBoolean("first_setup_done", true) }
-                                wizardDismissed = true
-                            },
-                        )
-                    } else {
-                        CockpitScreenHost(viewModel = viewModel, activity = this@MainActivity)
+                    if (cockpitReady) {
+                        if (!wizardDismissed) {
+                            PermissionWizardScreen(
+                                hasLocation = hasLocation,
+                                hasSmsPermission = hasSmsPermission,
+                                hasNotificationAccess = viewModel.mediaBridge.hasNotificationAccess(),
+                                iceCard = iceCard,
+                                onRequestPermissions = { permLauncher.launch(requiredRuntimePermissions()) },
+                                onSaveIceCard = viewModel::saveIceCard,
+                                onContinueToCockpit = {
+                                    setupPrefs.edit { putBoolean("first_setup_done", true) }
+                                    wizardDismissed = true
+                                },
+                            )
+                        } else {
+                            CockpitScreenHost(
+                                viewModel = viewModel,
+                                activity = this@MainActivity,
+                                onTriggerVoiceCommand = launchVoiceCommand,
+                            )
+                        }
+                    }
+
+                    val whatsNewInfo by viewModel.whatsNewInfo.collectAsState()
+                    if (!showBootOverlay && cockpitReady && wizardDismissed && whatsNewInfo != null) {
+                        whatsNewInfo?.let { info ->
+                            WhatsNewOverlay(
+                                info = info,
+                                onDismiss = viewModel::dismissWhatsNew,
+                            )
+                        }
                     }
 
                     if (showBootOverlay) {
@@ -286,6 +333,17 @@ private class CockpitCallbacks(
     val onSelectHistory: (com.redline.os.core.database.RouteHistoryEntity) -> Unit = { viewModel.startRouteFromHistory(it) }
     val onDeleteHistory: (String) -> Unit = { viewModel.deleteRouteHistoryItem(it) }
     val onClearHistory: () -> Unit = { viewModel.clearAllRouteHistory() }
+    val onSelectSavedPlace: (com.redline.os.feature.navigation.SavedPlace) -> Unit = { viewModel.navigateToSavedPlace(it) }
+    val onSavePlaceSlot: (com.redline.os.feature.navigation.SavedPlaceSlot) -> Unit = { viewModel.savePlaceToSlot(it) }
+    val onQuickFindNearby: (String) -> Unit = { viewModel.quickSearchNearby(it) }
+    val onGenerateScenicLoop: (Int) -> Unit = { viewModel.generateScenicLoop(it) }
+    val onReverseActiveRoute: () -> Unit = { viewModel.reverseActiveRoute() }
+    val onToggleAvoidTolls: () -> Unit = { viewModel.toggleAvoidTolls() }
+    val onToggleAvoidHighways: () -> Unit = { viewModel.toggleAvoidHighways() }
+    val onToggleAvoidUnpaved: () -> Unit = { viewModel.toggleAvoidUnpaved() }
+    val onCompareRoutes: () -> Unit = { viewModel.compareRoutes() }
+    val onSelectComparedRoute: (com.redline.os.feature.navigation.RouteResult) -> Unit = { viewModel.selectComparedRoute(it) }
+    val onClearRouteCandidates: () -> Unit = { viewModel.clearRouteCandidates() }
     val onStartRoute: () -> Unit = { viewModel.startRoute() }
     val onImportGpx: (com.redline.os.feature.navigation.RouteResult) -> Unit = { viewModel.loadGpxRoute(it) }
     val onGpxError: (String) -> Unit = { viewModel.reportRouteError(it) }
@@ -299,6 +357,7 @@ private class CockpitCallbacks(
     val onClearAllPins: () -> Unit = { viewModel.clearAllPins() }
     val onToggleTrafficOverlay: () -> Unit = { viewModel.toggleTrafficOverlay() }
     val onToggleRoadAlerts: () -> Unit = { viewModel.toggleRoadAlerts() }
+    val onToggleAutoSpeedLimit: () -> Unit = { viewModel.toggleAutoSpeedLimit() }
     val onFindFuelStops: () -> Unit = { viewModel.findNearbyFuelStops() }
     val onDismissRouteWeather: () -> Unit = { viewModel.dismissRouteWeatherAlert() }
     val onDismissHydration: () -> Unit = { viewModel.dismissHydrationReminder() }
@@ -310,14 +369,19 @@ private class CockpitCallbacks(
     val onToggleOrientation: () -> Unit = { viewModel.toggleOrientation() }
     val onToggleFlip: () -> Unit = { viewModel.toggleFlip() }
     val onToggleDaylight: () -> Unit = { viewModel.toggleDaylight() }
+    val onToggleAutoDaylight: () -> Unit = { viewModel.toggleAutoDaylight() }
+    val onToggleAutoPauseRide: () -> Unit = { viewModel.toggleAutoPauseRide() }
+    val onToggleTaskbarShortcut: (TaskbarShortcut) -> Unit = { viewModel.toggleTaskbarShortcut(it) }
+    val onShareRideBeacon: () -> Unit = { viewModel.shareRideBeacon(activity) }
     val onSelectAccent: (com.redline.os.core.model.BrandAccent) -> Unit = { viewModel.setAccent(it) }
-    val onSelectUiStyle: (com.redline.os.core.model.AppUiStyle) -> Unit = { viewModel.setUiStyle(it) }
     val onSelectSpeedLimit: (Int) -> Unit = { viewModel.setOverspeedLimit(it) }
     val onCycleSpeedLimit: () -> Unit = { viewModel.cycleOverspeedLimit() }
     val onApplyCityZoneLimit: (Int) -> Unit = { viewModel.applyCityZoneSpeedLimit(it) }
     val onDismissCityZone: () -> Unit = { viewModel.dismissCityZonePrompt() }
     val onShareCompletedRide: () -> Unit = { viewModel.shareCompletedRideCard(activity) }
     val onShareCompletedRideGpx: () -> Unit = { viewModel.shareCompletedRideGpx(activity) }
+    val onSaveArrivalParkingPin: () -> Unit = { viewModel.saveArrivalParkingPin() }
+    val onRenameCompletedRide: (String) -> Unit = { viewModel.renameCompletedRide(it) }
     val onDismissCompletedRide: () -> Unit = { viewModel.dismissCompletedRideBanner() }
     val onSelectHydrationMins: (Int) -> Unit = { viewModel.setHydrationMins(it) }
     val onToggleNavMute: () -> Unit = { viewModel.toggleNavMute() }
@@ -410,6 +474,7 @@ private class CockpitCallbacks(
 private fun CockpitScreenHost(
     viewModel: CockpitViewModel,
     activity: MainActivity,
+    onTriggerVoiceCommand: () -> Unit,
 ) {
     val cb = remember(viewModel, activity) { CockpitCallbacks(viewModel, activity) }
     val prefs by viewModel.prefs.collectAsState()
@@ -428,6 +493,7 @@ private fun CockpitScreenHost(
     val routeProgressIndex by viewModel.routeProgressIndex.collectAsState()
     val isRouting by viewModel.isRouting.collectAsState()
     val routeError by viewModel.routeError.collectAsState()
+    val routeCandidates by viewModel.routeCandidates.collectAsState()
     val activeAlert by viewModel.activeAlert.collectAsState()
     val activeSosImpactG by viewModel.activeSosImpactG.collectAsState()
     val sosDispatchStatus by viewModel.sosDispatchStatus.collectAsState()
@@ -479,6 +545,7 @@ private fun CockpitScreenHost(
         routeProgressIndex = routeProgressIndex,
         isRouting = isRouting,
         routeError = routeError,
+        routeCandidates = routeCandidates,
         activeAlert = activeAlert,
         activeSosImpactG = activeSosImpactG,
         sosDispatchStatus = sosDispatchStatus,
@@ -526,6 +593,17 @@ private fun CockpitScreenHost(
         onSelectHistory = cb.onSelectHistory,
         onDeleteHistory = cb.onDeleteHistory,
         onClearHistory = cb.onClearHistory,
+        onSelectSavedPlace = cb.onSelectSavedPlace,
+        onSavePlaceSlot = cb.onSavePlaceSlot,
+        onQuickFindNearby = cb.onQuickFindNearby,
+        onGenerateScenicLoop = cb.onGenerateScenicLoop,
+        onReverseActiveRoute = cb.onReverseActiveRoute,
+        onToggleAvoidTolls = cb.onToggleAvoidTolls,
+        onToggleAvoidHighways = cb.onToggleAvoidHighways,
+        onToggleAvoidUnpaved = cb.onToggleAvoidUnpaved,
+        onCompareRoutes = cb.onCompareRoutes,
+        onSelectComparedRoute = cb.onSelectComparedRoute,
+        onClearRouteCandidates = cb.onClearRouteCandidates,
         onStartRoute = cb.onStartRoute,
         onImportGpx = cb.onImportGpx,
         onGpxError = cb.onGpxError,
@@ -539,6 +617,7 @@ private fun CockpitScreenHost(
         onClearAllPins = cb.onClearAllPins,
         onToggleTrafficOverlay = cb.onToggleTrafficOverlay,
         onToggleRoadAlerts = cb.onToggleRoadAlerts,
+        onToggleAutoSpeedLimit = cb.onToggleAutoSpeedLimit,
         onFindFuelStops = cb.onFindFuelStops,
         onDismissRouteWeather = cb.onDismissRouteWeather,
         onDismissHydration = cb.onDismissHydration,
@@ -550,14 +629,20 @@ private fun CockpitScreenHost(
         onToggleOrientation = cb.onToggleOrientation,
         onToggleFlip = cb.onToggleFlip,
         onToggleDaylight = cb.onToggleDaylight,
+        onToggleAutoDaylight = cb.onToggleAutoDaylight,
+        onToggleAutoPauseRide = cb.onToggleAutoPauseRide,
+        onToggleTaskbarShortcut = cb.onToggleTaskbarShortcut,
+        onTriggerVoiceCommand = onTriggerVoiceCommand,
+        onShareRideBeacon = cb.onShareRideBeacon,
         onSelectAccent = cb.onSelectAccent,
-        onSelectUiStyle = cb.onSelectUiStyle,
         onSelectSpeedLimit = cb.onSelectSpeedLimit,
         onCycleSpeedLimit = cb.onCycleSpeedLimit,
         onApplyCityZoneLimit = cb.onApplyCityZoneLimit,
         onDismissCityZone = cb.onDismissCityZone,
         onShareCompletedRide = cb.onShareCompletedRide,
         onShareCompletedRideGpx = cb.onShareCompletedRideGpx,
+        onSaveArrivalParkingPin = cb.onSaveArrivalParkingPin,
+        onRenameCompletedRide = cb.onRenameCompletedRide,
         onDismissCompletedRide = cb.onDismissCompletedRide,
         onSelectHydrationMins = cb.onSelectHydrationMins,
         onToggleNavMute = cb.onToggleNavMute,

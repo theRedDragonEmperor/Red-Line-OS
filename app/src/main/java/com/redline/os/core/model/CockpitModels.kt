@@ -9,12 +9,6 @@ enum class BrandAccent(val hex: Long, val label: String) {
     YAMAHA(0xFF2563EB, "Yamaha Blue")
 }
 
-enum class AppUiStyle(val label: String, val subtitle: String) {
-    LIQUID_GLASS("Liquid Glass", "Frosted glass & soft glow"),
-    TACTICAL_CARBON("Tactical Carbon", "Matte steel & sharp lines"),
-    RETRO_CYBER("Neon Cyber", "Indigo void & cyan/magenta")
-}
-
 enum class MapStyleOption(val label: String) {
     STEALTH("Stealth"),
     TERRAIN("Terrain"),
@@ -27,7 +21,9 @@ enum class RiderMarkerStyle(val label: String) {
     DELTA("Delta"),
     SPORTBIKE("Sportbike"),
     NAKED("Naked"),
-    HELMET("Helmet")
+    HELMET("Helmet"),
+    ADV("ADV"),
+    CAFE_RACER("Cafe Racer")
 }
 
 enum class ThermalChimeMode(val label: String) {
@@ -95,7 +91,12 @@ data class CompletedRideBanner(
     val bikeLabel: String? = null,
     val completedAtMs: Long = System.currentTimeMillis(),
     val speedSamples: List<Float> = emptyList(),
-    val leanSamples: List<Float> = emptyList()
+    val leanSamples: List<Float> = emptyList(),
+    val routePoints: List<Pair<Double, Double>> = emptyList(),
+    val elevationGainM: Float = 0f,
+    val arrivalLat: Double? = null,
+    val arrivalLng: Double? = null,
+    val parkingSaved: Boolean = false
 )
 
 data class CockpitTelemetryState(
@@ -119,6 +120,7 @@ data class CockpitTelemetryState(
     val nextTurnText: String = "Free Ride",
     val nextTurnStreet: String = "Tap Route / GPX to navigate",
     val etaText: String = "--:--",
+    val trafficDelayMin: Int = 0,
     val weatherText: String = "--°C",
     val latitude: Double = 18.5204,
     val longitude: Double = 73.8567
@@ -143,15 +145,39 @@ enum class LyricsFontSize(
     XL("XL", 22.5f, 17.5f, 14.5f)
 }
 
+enum class TaskbarShortcut(val label: String) {
+    CAMERA("Camera"),
+    DIALER("Phone"),
+    TORCH("Torch"),
+    DAYLIGHT("Day/Night"),
+    OLED("OLED"),
+    VOICE("Voice"),
+    BEACON("Beacon"),
+    HAZARD("Hazard"),
+    FUEL("Fuel");
+
+    companion object {
+        val DEFAULT_LIST: List<TaskbarShortcut> = listOf(DAYLIGHT, VOICE, BEACON, CAMERA, DIALER, TORCH)
+        const val MAX_VISIBLE = 5
+    }
+}
+
 data class UserPrefs(
     val isMapRightFlipped: Boolean = false,
     val isDaylight: Boolean = false,
+    val autoDaylightEnabled: Boolean = false,
+    val autoPauseRideEnabled: Boolean = true,
+    val avoidTolls: Boolean = false,
+    val avoidHighways: Boolean = false,
+    val avoidUnpaved: Boolean = false,
+    val savedPlacesCsv: String = "",
+    val taskbarShortcuts: List<TaskbarShortcut> = TaskbarShortcut.DEFAULT_LIST.take(4),
     val brandAccent: BrandAccent = BrandAccent.REDLINE,
-    val uiStyle: AppUiStyle = AppUiStyle.LIQUID_GLASS,
     val mapStyle: MapStyleOption = MapStyleOption.STEALTH,
     val mapOrientation: MapOrientationMode = MapOrientationMode.AUTO,
     val riderMarker: RiderMarkerStyle = RiderMarkerStyle.DELTA,
     val overspeedLimitKmh: Int = 80,
+    val autoSpeedLimitEnabled: Boolean = true,
     val watchOverspeedVibe: Boolean = true,
     val watchBleAdvertise: Boolean = false,
     val watchShowSpeed: Boolean = true,
@@ -189,7 +215,8 @@ data class LiveRideStats(
     val elapsedSec: Long = 0L,
     val maxSpeedKmh: Float = 0f,
     val avgSpeedKmh: Float = 0f,
-    val maxLeanDeg: Float = 0f
+    val maxLeanDeg: Float = 0f,
+    val isAutoPaused: Boolean = false
 )
 
 enum class AlertSeverity { INFO, SUCCESS, WARNING, DANGER }

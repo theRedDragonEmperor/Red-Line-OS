@@ -10,34 +10,49 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Shared zero-allocation surface modifiers reading cached [LocalRedLineBrushes].
- * Keeps every screen, panel, HUD pill & overlay 100% cohesive across
- * Liquid Glass, Tactical Carbon, and Retro Cyber styles.
+ * Shared zero-allocation Liquid Glass surface modifiers reading cached [LocalRedLineBrushes].
+ * Ensures every screen, card, pill, chip, button, and overlay shares unified frosted depth
+ * and crisp specular rims across both Dark and Daylight modes.
  */
 @Composable
-fun Modifier.redLineGlassCard(): Modifier {
+fun Modifier.redLineGlassCard(
+    cornerOverride: Dp? = null,
+    accentRim: Color? = null,
+): Modifier {
     val ui = LocalRedLineUiTokens.current
     val brushes = LocalRedLineBrushes.current
-    val shape = RoundedCornerShape(ui.cardCorner)
-    return this
+    val shape = RoundedCornerShape(cornerOverride ?: ui.cardCorner)
+    val base = this
         .clip(shape)
         .background(brushes.cardFill)
-        .border(ui.borderWidth, brushes.cardBorder, shape)
+    return if (accentRim != null) {
+        base.border(1.4.dp, accentRim.copy(alpha = 0.78f), shape)
+    } else {
+        base.border(ui.borderWidth, brushes.cardBorder, shape)
+    }
 }
 
 @Composable
-fun Modifier.redLineInsetCard(cornerOverride: Dp? = null): Modifier {
+fun Modifier.redLineInsetCard(
+    cornerOverride: Dp? = null,
+    accentRim: Color? = null,
+): Modifier {
     val ui = LocalRedLineUiTokens.current
     val brushes = LocalRedLineBrushes.current
     val shape = RoundedCornerShape(cornerOverride ?: ui.controlCorner)
-    return this
+    val base = this
         .clip(shape)
         .background(brushes.insetCardFill)
-        .border(ui.borderWidth, brushes.insetCardBorder, shape)
+    return if (accentRim != null) {
+        base.border(ui.borderWidth, accentRim.copy(alpha = 0.58f), shape)
+    } else {
+        base.border(ui.borderWidth, brushes.insetCardBorder, shape)
+    }
 }
 
 @Composable
@@ -48,39 +63,64 @@ fun Modifier.redLineHudPill(
     val ui = LocalRedLineUiTokens.current
     val brushes = LocalRedLineBrushes.current
     val shape = RoundedCornerShape(cornerOverride ?: ui.controlCorner)
-    val base = this.clip(shape).background(brushes.hudPillFill)
+    val base = this
+        .clip(shape)
+        .background(brushes.hudPillFill)
     return if (borderAccent != null) {
-        base.border(if (ui.isGlass) 1.5.dp else ui.borderWidth, borderAccent, shape)
+        base.border(1.4.dp, borderAccent.copy(alpha = 0.85f), shape)
     } else {
         base.border(ui.borderWidth, brushes.hudPillBorder, shape)
     }
 }
 
 @Composable
-fun Modifier.redLineGlassControl(highlighted: Boolean = false): Modifier {
-    val c = LocalRedLineColors.current
+fun Modifier.redLineGlassControl(
+    active: Boolean = false,
+    accentColor: Color? = null,
+    cornerOverride: Dp? = null,
+    shapeOverride: Shape? = null,
+): Modifier {
     val ui = LocalRedLineUiTokens.current
     val brushes = LocalRedLineBrushes.current
-    val shape = RoundedCornerShape(ui.controlCorner)
-    val rimColor = if (highlighted) c.accent.copy(alpha = 0.78f) else brushes.controlRim
-    return this
-        .clip(shape)
-        .background(if (highlighted) brushes.controlFillActive else brushes.controlFill)
-        .border(ui.borderWidth, rimColor, shape)
+    val shape = shapeOverride ?: RoundedCornerShape(cornerOverride ?: ui.controlCorner)
+    val bg = when {
+        active && accentColor != null -> accentColor.copy(alpha = 0.88f)
+        active -> null
+        else -> null
+    }
+    val base = this.clip(shape).let {
+        when {
+            bg != null -> it.background(bg)
+            active -> it.background(brushes.controlFillActive)
+            else -> it.background(brushes.controlFill)
+        }
+    }
+    return when {
+        active && accentColor != null -> base.border(1.3.dp, Color.White.copy(alpha = 0.55f), shape)
+        active -> base.border(1.3.dp, Color.White.copy(alpha = 0.50f), shape)
+        accentColor != null -> base.border(ui.borderWidth, accentColor.copy(alpha = 0.58f), shape)
+        else -> base.border(ui.borderWidth, brushes.controlBorder, shape)
+    }
 }
+
+@Composable
+fun Modifier.redLineGlassChip(
+    active: Boolean = false,
+    accentColor: Color? = null,
+): Modifier = this.redLineGlassControl(
+    active = active,
+    accentColor = accentColor,
+    shapeOverride = RoundedCornerShape(999.dp),
+)
 
 @Composable
 fun Modifier.redLineOverlayBackdrop(): Modifier {
     val c = LocalRedLineColors.current
-    val ui = LocalRedLineUiTokens.current
     val brushes = LocalRedLineBrushes.current
-    return if (ui.isGlass || ui.isCyber) {
-        this
-            .background(c.bgCockpit.copy(alpha = if (ui.isGlass) 0.56f else 0.78f))
-            .background(brushes.ambientBackdrop)
-    } else {
-        this.background(c.bgCockpit.copy(alpha = ui.overlayAlpha))
-    }
+    val backdropAlpha = 0.91f + (0.04f * brushes.daylightProgress)
+    return this
+        .background(c.bgCockpit.copy(alpha = backdropAlpha))
+        .background(brushes.ambientBackdrop)
 }
 
 @Composable

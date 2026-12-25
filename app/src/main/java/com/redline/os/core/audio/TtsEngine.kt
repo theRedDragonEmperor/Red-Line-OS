@@ -61,9 +61,11 @@ class TtsEngine @Inject constructor(
         tts = TextToSpeech(context) { status ->
             ready = status == TextToSpeech.SUCCESS
             if (ready) {
-                tts?.language = Locale("en", "IN")
-                tts?.setSpeechRate(speechRate)
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                val engine = tts ?: return@TextToSpeech
+                engine.language = Locale("en", "IN")
+                selectBestFemaleVoice(engine)
+                engine.setSpeechRate(speechRate)
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) = Unit
                     override fun onDone(utteranceId: String?) = finishUtterance(utteranceId)
                     @Deprecated("Deprecated in Java")
@@ -73,6 +75,26 @@ class TtsEngine @Inject constructor(
             } else {
                 Log.w(TAG, "TextToSpeech init failed with status=$status")
             }
+        }
+    }
+
+    private fun selectBestFemaleVoice(engine: TextToSpeech) {
+        runCatching {
+            val allVoices = engine.voices.orEmpty().filter { !it.isNetworkConnectionRequired }
+            val chosenName = pickFemaleVoiceName(allVoices.map { it.name })
+            val chosen = if (chosenName != null) allVoices.firstOrNull { it.name == chosenName } else null
+            if (chosen != null) {
+                engine.voice = chosen
+                engine.setPitch(1.04f)
+                Log.i(TAG, "Selected female TTS voice: ${chosen.name} (${chosen.locale})")
+            } else {
+                // Graceful fallback on single-voice devices: gently lift pitch for a warmer female tone
+                engine.setPitch(1.16f)
+                Log.i(TAG, "No explicit female voice found among ${allVoices.size}; applied pitch=1.16f")
+            }
+        }.onFailure { err ->
+            Log.w(TAG, "Could not select female TTS voice: ${err.message}")
+            runCatching { engine.setPitch(1.12f) }
         }
     }
 
@@ -463,5 +485,49 @@ class TtsEngine @Inject constructor(
     companion object {
         private const val TAG = "RedLineAudio"
         private const val SAMPLE_RATE = 44100 // Upgraded from 22.05 kHz -> crisp full-bandwidth 44.1 kHz
+
+        // Known Google / Android TTS female voice codes across en-IN, en-GB & en-US
+        private val FEMALE_HINTS = listOf(
+            "female", "woman", "girl", "samantha", "karen", "moira", "veena", "rishi_f",
+            "en-in-x-ena", "en-in-x-enc", "en-in-x-ene", "en-in-x-ahp", "en-in-x-cxx",
+            "en-gb-x-gba", "en-gb-x-gbg", "en-gb-x-fis",
+            "en-us-x-sfg", "en-us-x-tpf", "en-us-x-iob", "en-us-x-iog",
+            "-f0", "-f1", "-f2", "_f0", "_f1",
+        )
+        private val MALE_HINTS = listOf(
+            "en-in-x-end", "en-in-x-inm",
+            "en-gb-x-gbb", "en-gb-x-gbc", "en-gb-x-rjs",
+            "en-us-x-tpd", "en-us-x-iom", "en-us-x-iol", "en-us-x-sfg_m",
+        )
+        private val MALE_WORD_REGEX = Regex("""(^|[-_\s])(male|man)([-_\s]|$)""")
+
+        /** Selects the best available English female voice name (preferring en-IN > en-GB > en-US). */
+        fun pickFemaleVoiceName(voiceNames: List<String>): String? {
+            if (voiceNames.isEmpty()) return null
+            val scored = voiceNames.mapNotNull { name ->
+                val low = name.lowercase(Locale.US)
+                val isEnglish = low.startsWith("en-") || low.startsWith("en_") || low.contains("english")
+                if (!isEnglish) return@mapNotNull null
+                val isMale = MALE_HINTS.any { it in low } ||
+                    (MALE_WORD_REGEX.containsMatchIn(low) && "female" !in low)
+                if (isMale) return@mapNotNull null
+
+                var score = 0
+                if (low.startsWith("en-in") || low.startsWith("en_in")) score += 40
+                else if (low.startsWith("en-gb") || low.startsWith("en_gb")) score += 25
+                else if (low.startsWith("en-us") || low.startsWith("en_us")) score += 20
+                else score += 10
+
+                if (FEMALE_HINTS.any { it in low }) score += 100
+                if ("local" in low) score += 12
+                if ("network" in low) score -= 25
+                score to name
+            }
+            return scored
+                .filter { it.first >= 100 }
+                .maxByOrNull { it.first }
+                ?.second
+                ?: scored.maxByOrNull { it.first }?.second
+        }
     }
 }

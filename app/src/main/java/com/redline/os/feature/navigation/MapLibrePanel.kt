@@ -108,7 +108,14 @@ fun MapLibreMapView(
 
     // Camera follow state: starts ON so the map tracks live location by default
     var followUser by remember { mutableStateOf(true) }
+    var panTimeoutNonce by remember { mutableStateOf(0) }
     var hasInitialGpsCenter by remember { mutableStateOf(false) }
+    // Automatically re-lock onto the rider 8s after manual pan/zoom gesture
+    LaunchedEffect(panTimeoutNonce) {
+        if (panTimeoutNonce == 0) return@LaunchedEffect
+        delay(8_000L)
+        followUser = true
+    }
 
     // Interpolated marker state (prevents snapping jumps every 1s GPS tick)
     var renderedLat by remember { mutableDoubleStateOf(riderLocation.lat) }
@@ -526,6 +533,7 @@ fun MapLibreMapView(
                     map.addOnCameraMoveStartedListener { reason ->
                         if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                             followUser = false
+                            panTimeoutNonce += 1
                         }
                     }
                     map.cameraPosition = CameraPosition.Builder()
@@ -546,22 +554,33 @@ private fun shortestAngleDelta(fromDeg: Float, toDeg: Float): Float {
     return diff
 }
 
-/** Smooth speed-dependent zoom: tight z=16.2 city/slow -> wide z=13.2 highway, plus turn-approach boost. */
+/**
+ * Smooth speed-dependent Auto-Zoom with sharp turn/junction focus:
+ * - Wide highway preview at high speed (z=13.0)
+ * - Tight city cruising (z=16.2)
+ * - Progressive +1.9 zoom boost approaching turns (<350m), capped at z=17.8 for crystal-clear exits
+ */
 private fun computeSpeedZoom(speedKmh: Float, nextTurnDistMeters: Int?): Double {
     val s = speedKmh.coerceIn(0f, 140f)
     val baseZoom = when {
         s <= 10f -> 16.2
-        s <= 40f -> 16.2 - ((s - 10f) / 30f) * 1.0 // 16.2 -> 15.2
-        s <= 80f -> 15.2 - ((s - 40f) / 40f) * 1.0 // 15.2 -> 14.2
-        else -> 14.2 - ((s - 80f) / 60f) * 1.0     // 14.2 -> 13.2
+        s <= 40f -> 16.2 - ((s - 10f) / 30f) * 1.0
+        s <= 80f -> 15.2 - ((s - 40f) / 40f) * 1.1
+        else -> 14.1 - ((s - 80f) / 60f) * 1.1
     }
-    val turnBoost = if (nextTurnDistMeters != null && nextTurnDistMeters in 1..300) {
-        (1.0 - nextTurnDistMeters / 300.0) * 1.15
-    } else 0.0
-    return (baseZoom + turnBoost).coerceIn(13.2, 17.2)
+    val turnBoost = when {
+        nextTurnDistMeters == null || nextTurnDistMeters <= 0 -> 0.0
+        nextTurnDistMeters <= 90 -> 1.9
+        nextTurnDistMeters <= 350 -> ((350 - nextTurnDistMeters) / 260.0) * 1.9
+        else -> 0.0
+    }
+    return (baseZoom + turnBoost).coerceIn(13.0, 17.8)
 }
 
-/** Dynamic 3D chase-cam pitch: flat stopped -> capped maxTiltDeg at high speed (lower on budget GPUs). */
+/**
+ * Dynamic 3D chase-cam pitch: flat stopped -> capped maxTiltDeg on highways.
+ * Smoothly flattens toward top-down approaching junctions (<250m) so cross-streets read clearly.
+ */
 private fun computeSpeedTilt(speedKmh: Float, nextTurnDistMeters: Int?, maxTiltDeg: Double): Double {
     val s = speedKmh.coerceIn(0f, 130f)
     val baseTilt = when {
@@ -571,7 +590,8 @@ private fun computeSpeedTilt(speedKmh: Float, nextTurnDistMeters: Int?, maxTiltD
         else -> 38.0 + ((s - 70f) / 60f) * 12.0
     }.coerceAtMost(maxTiltDeg)
     return if (nextTurnDistMeters != null && nextTurnDistMeters in 1..250) {
-        (baseTilt - 8.0).coerceAtLeast(18.0)
+        val flattenFrac = (1.0 - nextTurnDistMeters / 250.0).coerceIn(0.0, 1.0)
+        (baseTilt - (flattenFrac * 18.0)).coerceAtLeast(12.0)
     } else baseTilt
 }
 
@@ -982,6 +1002,7 @@ private fun ensureRiderMarkerLayers(
         style.addLayer(
             SymbolLayer(RIDER_LAYER, RIDER_SRC).withProperties(
                 PropertyFactory.iconImage(RIDER_ICON_ID),
+                PropertyFactory.iconSize(0.68f),
                 PropertyFactory.iconRotate(bearingDeg),
                 PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
                 PropertyFactory.iconAllowOverlap(true),
@@ -1007,106 +1028,247 @@ private fun updateRiderMarkerPosition(
     style.getLayer(RIDER_LAYER)?.setProperties(PropertyFactory.iconRotate(bearingDeg))
 }
 
-private fun createRiderMarkerBitmap(style: RiderMarkerStyle, accentColor: Int): Bitmap {
-    val size = 84
+internal fun createRiderMarkerBitmap(style: RiderMarkerStyle, accentColor: Int): Bitmap {
+    val size = 128
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
     val cx = size / 2f
     val cy = size / 2f
 
-    // Crisp outer halo ring
-    val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.argb(65, AndroidColor.red(accentColor), AndroidColor.green(accentColor), AndroidColor.blue(accentColor))
-    }
-    canvas.drawCircle(cx, cy, 30f, halo)
+    val r = AndroidColor.red(accentColor)
+    val g = AndroidColor.green(accentColor)
+    val b = AndroidColor.blue(accentColor)
+    val darker = AndroidColor.rgb((r * 0.58f).toInt(), (g * 0.58f).toInt(), (b * 0.58f).toInt())
+    val brighter = AndroidColor.rgb(
+        (r + (255 - r) * 0.36f).toInt().coerceAtMost(255),
+        (g + (255 - g) * 0.36f).toInt().coerceAtMost(255),
+        (b + (255 - b) * 0.36f).toInt().coerceAtMost(255),
+    )
 
-    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.WHITE
-        this.style = Paint.Style.STROKE
-        strokeWidth = 4f
+    // Soft outer glow halo + subtle grounded drop shadow for crisp Daylight & Satellite contrast
+    val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.argb(68, r, g, b)
     }
+    canvas.drawCircle(cx, cy + 2f, 47f, halo)
+    val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.argb(120, 6, 10, 18)
+    }
+    canvas.drawCircle(cx, cy + 4f, 36f, shadow)
+
+    val bodyShader = android.graphics.LinearGradient(
+        cx, 16f, cx, size - 16f,
+        intArrayOf(brighter, accentColor, darker),
+        floatArrayOf(0f, 0.55f, 1f),
+        android.graphics.Shader.TileMode.CLAMP,
+    )
     val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = accentColor
+        shader = bodyShader
         this.style = Paint.Style.FILL
     }
+    val outerRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.parseColor("#0B0F17")
+        this.style = Paint.Style.STROKE
+        strokeWidth = 7f
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+    }
+    val whiteStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.WHITE
+        this.style = Paint.Style.STROKE
+        strokeWidth = 3.4f
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+    }
+    val tire = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.parseColor("#111318") }
+    val darkTrim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.parseColor("#1E293B") }
+    val headlampGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.argb(130, 255, 250, 220) }
+    val headlamp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.WHITE }
+    val tailGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.parseColor("#FF3B30") }
+    val glass = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.argb(185, 186, 230, 253) }
 
     when (style) {
         RiderMarkerStyle.DELTA -> {
             val path = Path().apply {
-                moveTo(cx, 12f)
-                lineTo(cx + 22f, size - 18f)
-                lineTo(cx, size - 30f)
-                lineTo(cx - 22f, size - 18f)
-                close()
-            }
-            canvas.drawPath(path, fill)
-            canvas.drawPath(path, stroke)
-        }
-        RiderMarkerStyle.SPORTBIKE -> {
-            // Top-down faired Sportbike silhouette
-            val tire = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.parseColor("#18181B") }
-            canvas.drawRoundRect(cx - 6f, 12f, cx + 6f, 28f, 4f, 4f, tire)
-            canvas.drawRoundRect(cx - 7f, 54f, cx + 7f, 72f, 4f, 4f, tire)
-            val fairing = Path().apply {
                 moveTo(cx, 16f)
-                lineTo(cx + 15f, 34f)
-                lineTo(cx + 11f, 58f)
-                lineTo(cx, 66f)
-                lineTo(cx - 11f, 58f)
-                lineTo(cx - 15f, 34f)
+                lineTo(cx + 35f, size - 24f)
+                lineTo(cx, size - 44f)
+                lineTo(cx - 35f, size - 24f)
                 close()
             }
-            canvas.drawPath(fairing, fill)
-            canvas.drawPath(fairing, stroke)
-            canvas.drawLine(cx - 19f, 32f, cx + 19f, 32f, stroke)
-        }
-        RiderMarkerStyle.NAKED -> {
-            // Agile Naked Streetfighter with wide flat handlebars & compact tail
-            val tire = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.parseColor("#18181B") }
-            canvas.drawRoundRect(cx - 6f, 14f, cx + 6f, 30f, 4f, 4f, tire)
-            canvas.drawRoundRect(cx - 7f, 54f, cx + 7f, 70f, 4f, 4f, tire)
-            val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = AndroidColor.WHITE
-                this.style = Paint.Style.STROKE
-                strokeWidth = 5f
+            canvas.drawPath(path, outerRim)
+            canvas.drawPath(path, fill)
+            canvas.drawPath(path, whiteStroke)
+            val spine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = AndroidColor.argb(165, 255, 255, 255)
+                strokeWidth = 2.8f
                 strokeCap = Paint.Cap.ROUND
             }
-            canvas.drawLine(cx - 25f, 28f, cx + 25f, 28f, barPaint)
-            val body = Path().apply {
-                moveTo(cx, 26f)
-                lineTo(cx + 12f, 38f)
-                lineTo(cx + 7f, 60f)
-                lineTo(cx, 64f)
-                lineTo(cx - 7f, 60f)
-                lineTo(cx - 12f, 38f)
+            canvas.drawLine(cx, 22f, cx, size - 47f, spine)
+            canvas.drawCircle(cx, size - 40f, 3.8f, tailGlow)
+        }
+        RiderMarkerStyle.SPORTBIKE -> {
+            canvas.drawCircle(cx, 22f, 11f, headlampGlow)
+            canvas.drawRoundRect(cx - 9f, 16f, cx + 9f, 40f, 6f, 6f, tire)
+            canvas.drawRoundRect(cx - 11f, 82f, cx + 11f, 110f, 6f, 6f, tire)
+            // Twin rear exhaust tips
+            canvas.drawRoundRect(cx - 15f, 84f, cx - 10f, 102f, 3f, 3f, darkTrim)
+            canvas.drawRoundRect(cx + 10f, 84f, cx + 15f, 102f, 3f, 3f, darkTrim)
+            val fairing = Path().apply {
+                moveTo(cx, 22f)
+                lineTo(cx + 24f, 46f)
+                lineTo(cx + 18f, 84f)
+                lineTo(cx, 100f)
+                lineTo(cx - 18f, 84f)
+                lineTo(cx - 24f, 46f)
                 close()
             }
-            canvas.drawPath(body, fill)
-            canvas.drawPath(body, stroke)
+            canvas.drawPath(fairing, outerRim)
+            canvas.drawPath(fairing, fill)
+            canvas.drawPath(fairing, whiteStroke)
+            // Aero windscreen & clip-on bars
+            val screen = Path().apply {
+                moveTo(cx, 28f)
+                quadTo(cx + 11f, 38f, cx + 9f, 46f)
+                quadTo(cx, 42f, cx - 9f, 46f)
+                quadTo(cx - 11f, 38f, cx, 28f)
+                close()
+            }
+            canvas.drawPath(screen, glass)
+            canvas.drawLine(cx - 28f, 46f, cx + 28f, 46f, outerRim)
+            canvas.drawLine(cx - 28f, 46f, cx + 28f, 46f, whiteStroke)
+            canvas.drawRoundRect(cx - 8f, 64f, cx + 8f, 86f, 5f, 5f, darkTrim) // seat
+            canvas.drawCircle(cx, 23f, 3.6f, headlamp)
+            canvas.drawRect(cx - 6f, 97f, cx + 6f, 101f, tailGlow)
+        }
+        RiderMarkerStyle.NAKED -> {
+            canvas.drawCircle(cx, 26f, 11f, headlampGlow)
+            canvas.drawRoundRect(cx - 9f, 20f, cx + 9f, 44f, 6f, 6f, tire)
+            canvas.drawRoundRect(cx - 11f, 82f, cx + 11f, 108f, 6f, 6f, tire)
+            // Wide streetfighter handlebars & bar-end mirrors
+            canvas.drawLine(cx - 38f, 42f, cx + 38f, 42f, outerRim)
+            canvas.drawLine(cx - 38f, 42f, cx + 38f, 42f, whiteStroke)
+            canvas.drawCircle(cx - 39f, 42f, 3.5f, darkTrim)
+            canvas.drawCircle(cx + 39f, 42f, 3.5f, darkTrim)
+            val tank = Path().apply {
+                moveTo(cx, 38f)
+                lineTo(cx + 21f, 54f)
+                lineTo(cx + 12f, 84f)
+                lineTo(cx, 96f)
+                lineTo(cx - 12f, 84f)
+                lineTo(cx - 21f, 54f)
+                close()
+            }
+            canvas.drawPath(tank, outerRim)
+            canvas.drawPath(tank, fill)
+            canvas.drawPath(tank, whiteStroke)
+            canvas.drawRoundRect(cx - 7f, 66f, cx + 7f, 84f, 4f, 4f, darkTrim)
+            canvas.drawCircle(cx, 33f, 4.5f, headlamp)
+            canvas.drawRect(cx - 5f, 94f, cx + 5f, 98f, tailGlow)
         }
         RiderMarkerStyle.HELMET -> {
-            // Top-down MotoGP aero racing helmet with dark visor & spine fin
             val shell = Path().apply {
-                moveTo(cx, 13f)
-                quadTo(cx + 22f, 20f, cx + 20f, 44f)
-                quadTo(cx + 18f, 66f, cx, 71f)
-                quadTo(cx - 18f, 66f, cx - 20f, 44f)
-                quadTo(cx - 22f, 20f, cx, 13f)
+                moveTo(cx, 18f)
+                quadTo(cx + 35f, 28f, cx + 32f, 66f)
+                quadTo(cx + 28f, 102f, cx, 110f)
+                quadTo(cx - 28f, 102f, cx - 32f, 66f)
+                quadTo(cx - 35f, 28f, cx, 18f)
                 close()
             }
+            canvas.drawPath(shell, outerRim)
             canvas.drawPath(shell, fill)
-            canvas.drawPath(shell, stroke)
+            canvas.drawPath(shell, whiteStroke)
+            // Dark curved racing visor + specular reflection glint
             val visor = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.parseColor("#0B0F17") }
             val visorPath = Path().apply {
-                moveTo(cx - 15f, 26f)
-                quadTo(cx, 18f, cx + 15f, 26f)
-                quadTo(cx + 11f, 35f, cx, 32f)
-                quadTo(cx - 11f, 35f, cx - 15f, 26f)
+                moveTo(cx - 24f, 40f)
+                quadTo(cx, 25f, cx + 24f, 40f)
+                quadTo(cx + 18f, 54f, cx, 49f)
+                quadTo(cx - 18f, 54f, cx - 24f, 40f)
                 close()
             }
             canvas.drawPath(visorPath, visor)
-            // Aero rear spoiler stripe
-            canvas.drawLine(cx, 44f, cx, 66f, stroke)
+            val glint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = AndroidColor.argb(135, 255, 255, 255)
+                this.style = Paint.Style.STROKE
+                strokeWidth = 3f
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawLine(cx - 16f, 38f, cx - 4f, 33f, glint)
+            // Aero center spine & rear spoiler
+            canvas.drawLine(cx, 58f, cx, 100f, whiteStroke)
+            canvas.drawRoundRect(cx - 14f, 94f, cx + 14f, 102f, 4f, 4f, darkTrim)
+        }
+        RiderMarkerStyle.ADV -> {
+            // Adventure Tourer with wide aluminum side panniers, tall rally screen, beak & aux fog lamps
+            canvas.drawCircle(cx, 22f, 11f, headlampGlow)
+            canvas.drawCircle(cx - 18f, 38f, 6f, headlampGlow)
+            canvas.drawCircle(cx + 18f, 38f, 6f, headlampGlow)
+            canvas.drawRoundRect(cx - 9f, 14f, cx + 9f, 40f, 6f, 6f, tire)
+            canvas.drawRoundRect(cx - 11f, 84f, cx + 11f, 112f, 6f, 6f, tire)
+            // Wide aluminum panniers (left & right boxes)
+            val pannierPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.parseColor("#CBD5E1") }
+            canvas.drawRoundRect(cx - 33f, 68f, cx - 15f, 102f, 4f, 4f, outerRim)
+            canvas.drawRoundRect(cx - 33f, 68f, cx - 15f, 102f, 4f, 4f, pannierPaint)
+            canvas.drawRoundRect(cx + 15f, 68f, cx + 33f, 102f, 4f, 4f, outerRim)
+            canvas.drawRoundRect(cx + 15f, 68f, cx + 33f, 102f, 4f, 4f, pannierPaint)
+            // Wide upright ADV handlebars & handguards
+            canvas.drawLine(cx - 36f, 40f, cx + 36f, 40f, outerRim)
+            canvas.drawLine(cx - 36f, 40f, cx + 36f, 40f, whiteStroke)
+            val body = Path().apply {
+                moveTo(cx, 18f)
+                lineTo(cx + 18f, 42f)
+                lineTo(cx + 15f, 88f)
+                lineTo(cx, 98f)
+                lineTo(cx - 15f, 88f)
+                lineTo(cx - 18f, 42f)
+                close()
+            }
+            canvas.drawPath(body, outerRim)
+            canvas.drawPath(body, fill)
+            canvas.drawPath(body, whiteStroke)
+            // Tall rally windscreen
+            canvas.drawRoundRect(cx - 10f, 28f, cx + 10f, 45f, 6f, 6f, glass)
+            canvas.drawRoundRect(cx - 8f, 60f, cx + 8f, 88f, 4f, 4f, darkTrim)
+            // Aux fog lamps + main headlight + tail
+            canvas.drawCircle(cx - 18f, 38f, 3f, headlamp)
+            canvas.drawCircle(cx + 18f, 38f, 3f, headlamp)
+            canvas.drawCircle(cx, 22f, 3.6f, headlamp)
+            canvas.drawRect(cx - 6f, 95f, cx + 6f, 99f, tailGlow)
+        }
+        RiderMarkerStyle.CAFE_RACER -> {
+            // Classic Cafe Racer: round glowing headlamp, swept clip-ons, knee-indent tank, hump tail cowl
+            val warmGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.argb(140, 251, 191, 36) }
+            canvas.drawCircle(cx, 24f, 13f, warmGlow)
+            canvas.drawRoundRect(cx - 8f, 18f, cx + 8f, 42f, 6f, 6f, tire)
+            canvas.drawRoundRect(cx - 10f, 82f, cx + 10f, 110f, 6f, 6f, tire)
+            // Twin swept stubby exhaust pipes
+            canvas.drawRoundRect(cx - 16f, 70f, cx - 11f, 98f, 3f, 3f, darkTrim)
+            canvas.drawRoundRect(cx + 11f, 70f, cx + 16f, 98f, 3f, 3f, darkTrim)
+            // Swept-back clip-ons
+            canvas.drawLine(cx - 26f, 46f, cx - 8f, 36f, outerRim)
+            canvas.drawLine(cx + 26f, 46f, cx + 8f, 36f, outerRim)
+            canvas.drawLine(cx - 26f, 46f, cx - 8f, 36f, whiteStroke)
+            canvas.drawLine(cx + 26f, 46f, cx + 8f, 36f, whiteStroke)
+            // Classic sculpted tank + rounded hump tail cowl
+            val tankAndCowl = Path().apply {
+                moveTo(cx, 32f)
+                quadTo(cx + 20f, 40f, cx + 14f, 62f)
+                quadTo(cx + 12f, 76f, cx + 11f, 88f)
+                quadTo(cx, 100f, cx - 11f, 88f)
+                quadTo(cx - 12f, 76f, cx - 14f, 62f)
+                quadTo(cx - 20f, 40f, cx, 32f)
+                close()
+            }
+            canvas.drawPath(tankAndCowl, outerRim)
+            canvas.drawPath(tankAndCowl, fill)
+            canvas.drawPath(tankAndCowl, whiteStroke)
+            // Vintage leather seat pad + white racing stripe
+            canvas.drawRoundRect(cx - 8f, 64f, cx + 8f, 80f, 5f, 5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.parseColor("#78350F") })
+            canvas.drawLine(cx, 36f, cx, 60f, whiteStroke)
+            // Classic round headlamp
+            canvas.drawCircle(cx, 25f, 6.5f, outerRim)
+            canvas.drawCircle(cx, 25f, 6f, headlamp)
+            canvas.drawCircle(cx, 96f, 3f, tailGlow)
         }
     }
     return bmp

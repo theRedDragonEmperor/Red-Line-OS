@@ -10,13 +10,13 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.redline.os.core.model.AppUiStyle
 import com.redline.os.core.model.BrandAccent
 import com.redline.os.core.model.DuckingMode
 import com.redline.os.core.model.LyricsFontSize
 import com.redline.os.core.model.MapOrientationMode
 import com.redline.os.core.model.MapStyleOption
 import com.redline.os.core.model.RiderMarkerStyle
+import com.redline.os.core.model.TaskbarShortcut
 import com.redline.os.core.model.ThermalChimeMode
 import com.redline.os.core.model.UserPrefs
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -34,12 +34,19 @@ class UserPreferencesRepository @Inject constructor(
     private object Keys {
         val FLIPPED = booleanPreferencesKey("is_map_right_flipped")
         val DAYLIGHT = booleanPreferencesKey("is_daylight")
+        val AUTO_DAYLIGHT = booleanPreferencesKey("auto_daylight_enabled")
+        val AUTO_PAUSE_RIDE = booleanPreferencesKey("auto_pause_ride_enabled")
+        val AVOID_TOLLS = booleanPreferencesKey("route_avoid_tolls")
+        val AVOID_HIGHWAYS = booleanPreferencesKey("route_avoid_highways")
+        val AVOID_UNPAVED = booleanPreferencesKey("route_avoid_unpaved")
+        val SAVED_PLACES = stringPreferencesKey("route_saved_places_json")
+        val TASKBAR_SHORTCUTS = stringPreferencesKey("taskbar_shortcuts_csv")
         val ACCENT = stringPreferencesKey("brand_accent")
-        val UI_STYLE = stringPreferencesKey("app_ui_style")
         val MAP_STYLE = stringPreferencesKey("preferred_map_style")
         val MAP_ORIENTATION = stringPreferencesKey("map_orientation_mode")
         val RIDER_MARKER = stringPreferencesKey("rider_marker_style")
         val OVERSPEED_LIMIT = intPreferencesKey("overspeed_limit_kmh")
+        val AUTO_SPEED_LIMIT = booleanPreferencesKey("auto_speed_limit_enabled")
         val WATCH_VIBE = booleanPreferencesKey("watch_overspeed_vibe")
         val WATCH_BLE_ADV = booleanPreferencesKey("watch_ble_advertise")
         val WATCH_SHOW_SPEED = booleanPreferencesKey("watch_show_speed")
@@ -77,12 +84,25 @@ class UserPreferencesRepository @Inject constructor(
         UserPrefs(
             isMapRightFlipped = p[Keys.FLIPPED] ?: false,
             isDaylight = p[Keys.DAYLIGHT] ?: false,
+            autoDaylightEnabled = p[Keys.AUTO_DAYLIGHT] ?: false,
+            autoPauseRideEnabled = p[Keys.AUTO_PAUSE_RIDE] ?: true,
+            avoidTolls = p[Keys.AVOID_TOLLS] ?: false,
+            avoidHighways = p[Keys.AVOID_HIGHWAYS] ?: false,
+            avoidUnpaved = p[Keys.AVOID_UNPAVED] ?: false,
+            savedPlacesCsv = p[Keys.SAVED_PLACES] ?: "",
+            taskbarShortcuts = p[Keys.TASKBAR_SHORTCUTS]
+                ?.split(",")
+                ?.mapNotNull { name -> runCatching { TaskbarShortcut.valueOf(name.trim()) }.getOrNull() }
+                ?.distinct()
+                ?.take(TaskbarShortcut.MAX_VISIBLE)
+                ?.takeIf { it.isNotEmpty() }
+                ?: listOf(TaskbarShortcut.DAYLIGHT, TaskbarShortcut.VOICE, TaskbarShortcut.BEACON, TaskbarShortcut.TORCH),
             brandAccent = runCatching { BrandAccent.valueOf(p[Keys.ACCENT] ?: "") }.getOrDefault(BrandAccent.REDLINE),
-            uiStyle = runCatching { AppUiStyle.valueOf(p[Keys.UI_STYLE] ?: "") }.getOrDefault(AppUiStyle.LIQUID_GLASS),
             mapStyle = runCatching { MapStyleOption.valueOf(p[Keys.MAP_STYLE] ?: "") }.getOrDefault(MapStyleOption.STEALTH),
             mapOrientation = runCatching { MapOrientationMode.valueOf(p[Keys.MAP_ORIENTATION] ?: "") }.getOrDefault(MapOrientationMode.AUTO),
             riderMarker = runCatching { RiderMarkerStyle.valueOf(p[Keys.RIDER_MARKER] ?: "") }.getOrDefault(RiderMarkerStyle.DELTA),
             overspeedLimitKmh = p[Keys.OVERSPEED_LIMIT] ?: 80,
+            autoSpeedLimitEnabled = p[Keys.AUTO_SPEED_LIMIT] ?: true,
             watchOverspeedVibe = p[Keys.WATCH_VIBE] ?: true,
             watchBleAdvertise = p[Keys.WATCH_BLE_ADV] ?: false,
             watchShowSpeed = p[Keys.WATCH_SHOW_SPEED] ?: true,
@@ -119,12 +139,22 @@ class UserPreferencesRepository @Inject constructor(
 
     suspend fun setFlipped(value: Boolean) = context.redLineDataStore.edit { it[Keys.FLIPPED] = value }
     suspend fun setDaylight(value: Boolean) = context.redLineDataStore.edit { it[Keys.DAYLIGHT] = value }
+    suspend fun setAutoDaylight(value: Boolean) = context.redLineDataStore.edit { it[Keys.AUTO_DAYLIGHT] = value }
+    suspend fun setAutoPauseRide(value: Boolean) = context.redLineDataStore.edit { it[Keys.AUTO_PAUSE_RIDE] = value }
+    suspend fun setAvoidTolls(value: Boolean) = context.redLineDataStore.edit { it[Keys.AVOID_TOLLS] = value }
+    suspend fun setAvoidHighways(value: Boolean) = context.redLineDataStore.edit { it[Keys.AVOID_HIGHWAYS] = value }
+    suspend fun setAvoidUnpaved(value: Boolean) = context.redLineDataStore.edit { it[Keys.AVOID_UNPAVED] = value }
+    suspend fun setSavedPlacesCsv(value: String) = context.redLineDataStore.edit { it[Keys.SAVED_PLACES] = value }
+    suspend fun setTaskbarShortcuts(list: List<TaskbarShortcut>) = context.redLineDataStore.edit {
+        val clean = list.distinct().take(TaskbarShortcut.MAX_VISIBLE)
+        it[Keys.TASKBAR_SHORTCUTS] = clean.joinToString(",") { s -> s.name }
+    }
     suspend fun setAccent(value: BrandAccent) = context.redLineDataStore.edit { it[Keys.ACCENT] = value.name }
-    suspend fun setUiStyle(value: AppUiStyle) = context.redLineDataStore.edit { it[Keys.UI_STYLE] = value.name }
     suspend fun setMapStyle(value: MapStyleOption) = context.redLineDataStore.edit { it[Keys.MAP_STYLE] = value.name }
     suspend fun setMapOrientation(value: MapOrientationMode) = context.redLineDataStore.edit { it[Keys.MAP_ORIENTATION] = value.name }
     suspend fun setRiderMarker(value: RiderMarkerStyle) = context.redLineDataStore.edit { it[Keys.RIDER_MARKER] = value.name }
     suspend fun setOverspeedLimit(value: Int) = context.redLineDataStore.edit { it[Keys.OVERSPEED_LIMIT] = value }
+    suspend fun setAutoSpeedLimit(value: Boolean) = context.redLineDataStore.edit { it[Keys.AUTO_SPEED_LIMIT] = value }
     suspend fun setWatchOverspeedVibe(value: Boolean) = context.redLineDataStore.edit { it[Keys.WATCH_VIBE] = value }
     suspend fun setWatchBleAdvertise(value: Boolean) = context.redLineDataStore.edit { it[Keys.WATCH_BLE_ADV] = value }
     suspend fun setWatchShowSpeed(value: Boolean) = context.redLineDataStore.edit { it[Keys.WATCH_SHOW_SPEED] = value }

@@ -48,6 +48,7 @@ import com.redline.os.core.database.IceCardEntity
 import com.redline.os.core.ui.theme.LocalRedLineColors
 import com.redline.os.core.ui.theme.LocalRedLineUiTokens
 import com.redline.os.core.ui.theme.redLineInsetCard
+import com.redline.os.core.ui.theme.redLineOverlayBackdrop
 import com.redline.os.feature.safety.SosEmergencyDispatcher
 
 private val BLOOD_GROUPS = listOf("O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-")
@@ -89,7 +90,7 @@ fun PermissionWizardScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(c.bgCockpit)
+            .redLineOverlayBackdrop()
             .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 16.dp),
@@ -278,7 +279,7 @@ fun PermissionWizardScreen(
                     onContinueToCockpit()
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = c.accent),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(999.dp),
                 modifier = Modifier.height(48.dp),
             ) {
                 Text("Save SOS Contact & Enter Cockpit →", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
@@ -297,6 +298,7 @@ private fun WizardField(
     onValueChange: (String) -> Unit,
 ) {
     val c = LocalRedLineColors.current
+    val ui = LocalRedLineUiTokens.current
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -307,11 +309,11 @@ private fun WizardField(
             focusedTextColor = c.textPrimary,
             unfocusedTextColor = c.textPrimary,
             focusedBorderColor = c.accent,
-            unfocusedBorderColor = c.borderHairline,
-            focusedContainerColor = c.bgPanel,
-            unfocusedContainerColor = c.bgPanel,
+            unfocusedBorderColor = c.borderHairline.copy(alpha = 0.55f),
+            focusedContainerColor = c.bgPanel.copy(alpha = 0.65f),
+            unfocusedContainerColor = c.bgPanel.copy(alpha = 0.45f),
         ),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(ui.controlCorner),
         modifier = modifier,
     )
 }
@@ -329,8 +331,7 @@ private fun WizardCard(
     val ui = LocalRedLineUiTokens.current
     Column(
         modifier = modifier
-            .redLineInsetCard(ui.cardCorner)
-            .border(ui.borderWidth, if (ok) c.success else c.borderHairline, RoundedCornerShape(ui.cardCorner))
+            .redLineInsetCard(cornerOverride = ui.cardCorner, accentRim = if (ok) c.success else null)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -349,7 +350,7 @@ private fun WizardCard(
         }
         OutlinedButton(
             onClick = onClick,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(999.dp),
             modifier = Modifier.fillMaxWidth().height(42.dp),
         ) {
             Text(actionLabel, color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)

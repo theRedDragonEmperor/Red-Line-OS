@@ -1,21 +1,17 @@
 package com.redline.os.feature.cockpit
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -29,9 +25,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.redline.os.core.ui.theme.LocalRedLineBrushes
 import com.redline.os.core.ui.theme.LocalRedLineColors
-import com.redline.os.core.ui.theme.LocalRedLineUiTokens
+import com.redline.os.core.ui.theme.redLineInsetCard
 import java.util.Locale
 import kotlin.math.abs
 
@@ -58,8 +53,6 @@ fun RideTelemetryGraph(
     height: Dp = 76.dp,
 ) {
     val c = LocalRedLineColors.current
-    val ui = LocalRedLineUiTokens.current
-    val brushes = LocalRedLineBrushes.current
 
     val stats = remember(speedSamples, leanSamples) {
         var rawMax = 0f
@@ -97,10 +90,8 @@ fun RideTelemetryGraph(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(ui.controlCorner))
-            .background(brushes.controlFill)
-            .border(ui.borderWidth, brushes.controlRim, RoundedCornerShape(ui.controlCorner))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .redLineInsetCard()
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Row(
@@ -124,7 +115,7 @@ fun RideTelemetryGraph(
                     style = TextStyle(fontFeatureSettings = "tnum"),
                 )
                 Text(
-                    text = String.format(Locale.US, "L %.0f° / R %.0f°", stats.peakLeft, stats.peakRight),
+                    text = String.format(Locale.US, "PEAK %.0f°", maxOf(stats.peakLeft, stats.peakRight)),
                     color = c.secondaryGlow,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Black,
