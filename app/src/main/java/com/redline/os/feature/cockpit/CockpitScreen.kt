@@ -1831,17 +1831,15 @@ private fun MediaDeckPanel(
         Brush.verticalGradient(
             colors = if (showArt) {
                 listOf(
-                    Color.White.copy(alpha = 0.24f),
-                    smoothGlow.copy(alpha = 0.30f),
-                    c.bgPanel,
-                    c.surfaceCard.copy(alpha = 0.22f)
+                    smoothGlow.copy(alpha = 0.22f),
+                    c.bgPanel.copy(alpha = 0.88f),
+                    c.surfaceCard.copy(alpha = 0.62f),
                 )
             } else {
                 listOf(
-                    Color.White.copy(alpha = 0.22f),
-                    c.secondaryGlow.copy(alpha = 0.16f),
-                    c.bgPanel,
-                    Color.White.copy(alpha = 0.05f)
+                    Color.White.copy(alpha = 0.11f),
+                    c.bgPanel.copy(alpha = 0.86f),
+                    c.secondaryGlow.copy(alpha = 0.10f),
                 )
             }
         )
@@ -1860,10 +1858,18 @@ private fun MediaDeckPanel(
         gestureNonce++
     }
 
+    val shellShape = RoundedCornerShape(ui.cardCorner)
     Box(
         modifier = modifier
+            .padding(
+                start = if (prefs.isMapRightFlipped) 10.dp else 6.dp,
+                end = if (prefs.isMapRightFlipped) 6.dp else 10.dp,
+                top = 8.dp,
+                bottom = 8.dp,
+            )
+            .clip(shellShape)
             .background(deckBackdrop)
-            .border(ui.borderWidth, ui.cardBorderBrush(c), RoundedCornerShape(0.dp))
+            .border(ui.borderWidth, LocalRedLineBrushes.current.cardBorder, shellShape)
             .pointerInput(media.isPlaying) {
                 var accumY = 0f
                 detectDragGestures(
@@ -1887,33 +1893,35 @@ private fun MediaDeckPanel(
                 )
             }
     ) {
-        // Subtle cyber telemetry corner accents
+        // Soft ambient radial glow matching album art or accent (idle = subtle static tint)
         Canvas(modifier = Modifier.matchParentSize()) {
-            val l = 18.dp.toPx()
-            val sw = 2.dp.toPx()
-            val col = smoothGlow.copy(alpha = 0.72f)
-            // Top-left bracket
-            drawLine(col, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(l, 0f), sw)
-            drawLine(col, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(0f, l), sw)
-            // Top-right bracket
-            drawLine(col, androidx.compose.ui.geometry.Offset(size.width, 0f), androidx.compose.ui.geometry.Offset(size.width - l, 0f), sw)
-            drawLine(col, androidx.compose.ui.geometry.Offset(size.width, 0f), androidx.compose.ui.geometry.Offset(size.width, l), sw)
-            // Bottom-left bracket
-            drawLine(col, androidx.compose.ui.geometry.Offset(0f, size.height), androidx.compose.ui.geometry.Offset(l, size.height), sw)
-            drawLine(col, androidx.compose.ui.geometry.Offset(0f, size.height), androidx.compose.ui.geometry.Offset(0f, size.height - l), sw)
-            // Bottom-right bracket
-            drawLine(col, androidx.compose.ui.geometry.Offset(size.width, size.height), androidx.compose.ui.geometry.Offset(size.width - l, size.height), sw)
-            drawLine(col, androidx.compose.ui.geometry.Offset(size.width, size.height), androidx.compose.ui.geometry.Offset(size.width, size.height - l), sw)
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        smoothGlow.copy(alpha = if (showArt || media.isPlaying) 0.24f else 0.10f),
+                        Color.Transparent,
+                    ),
+                    center = androidx.compose.ui.geometry.Offset(size.width * 0.30f, size.height * 0.42f),
+                    radius = size.maxDimension * 0.78f,
+                )
+            )
+        }
+
+        // Top specular glass reflection pinned cleanly inside the rounded shell
+        Box(
+            modifier = Modifier.matchParentSize(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            GlassTopReflection()
         }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Liquid Glass Top Telemetry Bar: Source | EQ Badge | Mode Icons
-            GlassTopReflection()
+            // Liquid Glass Top Bar: Source Pill | Mode Icons
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1922,7 +1930,7 @@ private fun MediaDeckPanel(
                 Row(
                     modifier = Modifier
                         .height(26.dp)
-                        .redLineHudPill(cornerOverride = 999.dp, borderAccent = smoothGlow.copy(alpha = 0.65f))
+                        .redLineHudPill(cornerOverride = 999.dp)
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -2069,16 +2077,22 @@ private fun MediaDeckPanel(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Liquid Glass Hero Album Art with full Gesture Controls
+                            // Soft Frosted Album Art Container with Gesture Controls (no heavy red box!)
                             Box(
                                 modifier = Modifier
-                                    .fillMaxHeight()
+                                    .then(
+                                        if (showArt) Modifier.fillMaxHeight(0.94f)
+                                        else Modifier.fillMaxHeight(0.76f)
+                                    )
                                     .aspectRatio(1f, matchHeightConstraintsFirst = true)
                                     .clip(RoundedCornerShape(20.dp))
-                                    .background(c.bgPanel)
+                                    .background(
+                                        if (showArt) c.bgPanel
+                                        else Color.White.copy(alpha = 0.06f)
+                                    )
                                     .border(
-                                        width = 1.5.dp,
-                                        brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.72f), smoothGlow, Color.White.copy(alpha = 0.34f))),
+                                        width = 1.dp,
+                                        color = Color.White.copy(alpha = if (showArt) 0.24f else 0.14f),
                                         shape = RoundedCornerShape(20.dp)
                                     )
                                     .pointerInput(Unit) {
@@ -2144,16 +2158,45 @@ private fun MediaDeckPanel(
                                             )
                                         }
                                         else -> {
-                                            Icon(Icons.Rounded.LibraryMusic, contentDescription = null, tint = smoothGlow, modifier = Modifier.size(44.dp))
+                                            // Sleek idle vinyl disc emblem instead of harsh flat red icon
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(74.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        Brush.radialGradient(
+                                                            listOf(
+                                                                smoothGlow.copy(alpha = 0.26f),
+                                                                Color.White.copy(alpha = 0.06f),
+                                                            )
+                                                        )
+                                                    )
+                                                    .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(50.dp)
+                                                        .border(0.8.dp, smoothGlow.copy(alpha = 0.32f), CircleShape),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.LibraryMusic,
+                                                        contentDescription = null,
+                                                        tint = smoothGlow.copy(alpha = 0.90f),
+                                                        modifier = Modifier.size(26.dp),
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
 
-                            // Right Telemetry Column: Live VU Equalizer + Track Title + Artist + Vol Control
+                            // Right Column: Status + EQ + Scrolling Title/Artist + Minimalist Volume Slider
                             Column(
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
-                                verticalArrangement = Arrangement.SpaceBetween
+                                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -2161,11 +2204,11 @@ private fun MediaDeckPanel(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        if (media.isPlaying) "LIVE TELEMETRY" else "PAUSED",
+                                        if (media.isPlaying) "NOW PLAYING" else "IDLE • PAUSED",
                                         color = if (media.isPlaying) smoothGlow else c.textSecondary,
-                                        fontSize = 8.5.sp,
+                                        fontSize = 9.sp,
                                         fontWeight = FontWeight.Black,
-                                        letterSpacing = 1.4.sp
+                                        letterSpacing = 1.3.sp
                                     )
                                     CyberEqualizerBars(isPlaying = media.isPlaying, accent = smoothGlow)
                                 }
@@ -2174,11 +2217,15 @@ private fun MediaDeckPanel(
                                     Text(
                                         media.title,
                                         color = c.textPrimary,
-                                        fontSize = 15.5.sp,
+                                        fontSize = 16.sp,
                                         fontWeight = FontWeight.Black,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        lineHeight = 19.sp
+                                        maxLines = 1,
+                                        modifier = Modifier.basicMarquee(
+                                            iterations = Int.MAX_VALUE,
+                                            repeatDelayMillis = 1200,
+                                            initialDelayMillis = 900,
+                                            velocity = 34.dp,
+                                        ),
                                     )
                                     Text(
                                         media.artist,
@@ -2186,65 +2233,54 @@ private fun MediaDeckPanel(
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        modifier = Modifier.basicMarquee(
+                                            iterations = Int.MAX_VALUE,
+                                            repeatDelayMillis = 1400,
+                                            initialDelayMillis = 1100,
+                                            velocity = 30.dp,
+                                        ),
                                     )
                                 }
 
-                                // Liquid Glass Volume Capsule Bar
+                                // Minimalist Thin Glass Volume Slider (no bulky - / + pill)
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(32.dp)
-                                        .redLineHudPill(cornerOverride = 999.dp)
-                                        .padding(horizontal = 4.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Box(
+                                    Icon(
+                                        imageVector = if (volumePercent == 0) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                                        contentDescription = "Volume",
+                                        tint = if (volumePercent == 0) c.textSecondary else smoothGlow.copy(alpha = 0.90f),
                                         modifier = Modifier
-                                            .size(24.dp)
-                                            .redLineGlassControl(shapeOverride = CircleShape)
+                                            .size(16.dp)
                                             .clickable {
-                                                audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0)
+                                                val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                                val target = if (volumePercent > 0) 0 else (max * 0.6f).toInt().coerceAtLeast(1)
+                                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
                                                 volumePercent = readVolumePercent()
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text("−", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Black)
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(6.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.16f))
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxHeight()
-                                                .fillMaxWidth(smoothVolFrac.coerceIn(0f, 1f))
-                                                .clip(CircleShape)
-                                                .background(smoothGlow)
-                                        )
-                                    }
+                                            }
+                                    )
+                                    TacticalSlider(
+                                        value = smoothVolFrac.coerceIn(0f, 1f),
+                                        accentColor = smoothGlow,
+                                        trackColor = Color.White.copy(alpha = 0.16f),
+                                        onValueChange = { frac ->
+                                            val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                            val target = (frac * max).toInt().coerceIn(0, max)
+                                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                                            volumePercent = ((target * 100f) / max).toInt().coerceIn(0, 100)
+                                        },
+                                        onValueChangeFinished = {},
+                                        modifier = Modifier.weight(1f),
+                                    )
                                     Text(
                                         "$volumePercent%",
-                                        color = c.textPrimary,
+                                        color = c.textSecondary,
                                         fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.Black
+                                        fontWeight = FontWeight.Black,
+                                        style = TextStyle(fontFeatureSettings = "tnum"),
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(24.dp)
-                                            .redLineGlassControl(accentColor = smoothGlow, shapeOverride = CircleShape)
-                                            .clickable {
-                                                audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0)
-                                                volumePercent = readVolumePercent()
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text("+", color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                                    }
                                 }
                             }
                         }
@@ -2289,37 +2325,41 @@ private fun MediaDeckPanel(
             }
         }
 
-        // Liquid Glass Transport Capsule Dock
+        // Seamless Frosted Glass Transport Dock (no harsh red outer box!)
+        val playTint = if (showArt) smoothGlow else c.accent
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .redLineHudPill(cornerOverride = 20.dp, borderAccent = smoothGlow.copy(alpha = 0.45f))
+                .redLineHudPill(cornerOverride = 22.dp)
                 .padding(5.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TransportButton(
                 modifier = Modifier.weight(1f).height(46.dp),
                 icon = Icons.Rounded.SkipPrevious,
                 label = if (media.isPodcast) "-15s" else null,
-                bg = c.surfaceElevated.copy(alpha = 0.62f),
+                bg = Color.White.copy(alpha = 0.08f),
                 tint = c.textPrimary,
+                isPrimary = false,
                 onClick = { if (media.isPodcast) onSeekBy(-15_000L) else onPrev() }
             )
             TransportButton(
-                modifier = Modifier.weight(1.35f).height(50.dp),
+                modifier = Modifier.weight(1.35f).height(48.dp),
                 icon = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 label = null,
-                bg = if (showArt) smoothGlow else c.accent,
+                bg = playTint.copy(alpha = 0.80f),
                 tint = Color.White,
+                isPrimary = true,
                 onClick = onPlayPause
             )
             TransportButton(
                 modifier = Modifier.weight(1f).height(46.dp),
                 icon = Icons.Rounded.SkipNext,
                 label = if (media.isPodcast) "+15s" else null,
-                bg = c.surfaceElevated.copy(alpha = 0.62f),
+                bg = Color.White.copy(alpha = 0.08f),
                 tint = c.textPrimary,
+                isPrimary = false,
                 onClick = { if (media.isPodcast) onSeekBy(15_000L) else onNext() }
             )
         }
@@ -2787,6 +2827,7 @@ private fun TransportButton(
     label: String?,
     bg: Color,
     tint: Color,
+    isPrimary: Boolean = false,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -2796,6 +2837,7 @@ private fun TransportButton(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
         label = "transportPress"
     )
+    val btnShape = RoundedCornerShape(18.dp)
     Box(
         modifier = modifier
             .graphicsLayer {
@@ -2803,9 +2845,34 @@ private fun TransportButton(
                 scaleX = s
                 scaleY = s
             }
-            .clip(RoundedCornerShape(16.dp))
-            .background(bg)
-            .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(16.dp))
+            .clip(btnShape)
+            .background(
+                if (isPrimary) {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.24f),
+                            bg,
+                        )
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.14f),
+                            bg,
+                        )
+                    )
+                }
+            )
+            .border(
+                width = if (isPrimary) 1.2.dp else 0.9.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (isPrimary) 0.56f else 0.24f),
+                        Color.White.copy(alpha = if (isPrimary) 0.18f else 0.08f),
+                    )
+                ),
+                shape = btnShape,
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

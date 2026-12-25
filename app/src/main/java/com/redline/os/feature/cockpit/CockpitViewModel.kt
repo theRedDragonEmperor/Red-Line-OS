@@ -415,8 +415,12 @@ class CockpitViewModel @Inject constructor(
             }
         }
         refreshWeather()
-        // Silently check GitHub Releases for a newer APK shortly after boot settles
+        // Silently check GitHub Releases + enrich pending multi-update What's New rollup
         viewModelScope.launch {
+            _whatsNewInfo.value?.let { pending ->
+                val enriched = updateManager.loadCombinedWhatsNew(pending)
+                if (_whatsNewInfo.value != null) _whatsNewInfo.value = enriched
+            }
             delay(3200L)
             updateManager.checkForUpdates(silent = true)
         }

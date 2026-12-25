@@ -2,11 +2,21 @@ package com.redline.os.feature.update
 
 import com.redline.os.BuildConfig
 
+data class WhatsNewEntry(
+    val tagLabel: String,
+    val title: String,
+    val highlights: List<String> = emptyList(),
+)
+
 data class WhatsNewInfo(
     val versionLabel: String,
     val title: String,
     val highlights: List<String>,
-)
+    val entries: List<WhatsNewEntry> = emptyList(),
+) {
+    /** True ONLY when 2 or more distinct updates were installed since the last launch. */
+    val isMultiUpdate: Boolean get() = entries.size >= 2
+}
 
 /**
  * Single source of truth for the one-time "What's New" popup shown after installing an update.
@@ -16,11 +26,11 @@ object ReleaseNotes {
     const val CURRENT_TITLE = "What's New in RedLine OS"
 
     val CURRENT_HIGHLIGHTS: List<String> = listOf(
-        "Auto speed limits from live OSM roads & city zones with voice alerts.",
+        "Redesigned Media Deck into seamless Liquid Glass with vinyl idle state & slider.",
+        "Combined multi-update popup when 2+ updates are installed together.",
+        "Auto speed limits from live OSM roads & city zones with female voice alerts.",
         "Floating top-center glass alerts & scrolling turn-pill marquee text.",
-        "Sharper India location search + 15-min live OSM cache.",
         "Refined boot screen, deeper frosted Library & Garage windows.",
-        "Natural female voice for helmet announcements.",
     )
 
     /** Unique key per installed build so the popup appears exactly once after every update. */
@@ -30,7 +40,7 @@ object ReleaseNotes {
         return "${BuildConfig.VERSION_NAME}+$suffix"
     }
 
-    /** Formats a short display version label (e.g. "v0.1.0-alpha • 3b0626c"). */
+    /** Formats a short display version label (e.g. "v0.1.0-alpha • 04c472c"). */
     fun currentVersionLabel(): String {
         val sha = BuildConfig.BUILD_GIT_SHA.trim().take(7)
         return if (sha.isNotEmpty()) "v${BuildConfig.VERSION_NAME} • $sha"
@@ -51,6 +61,70 @@ object ReleaseNotes {
                     !line.contains("sha256", ignoreCase = true)
             }
             .take(maxItems)
+            .toList()
+    }
+
+    /**
+     * Converts raw `(sha, title, notes)` update records into grouped entries (newest first).
+     * Filters out `[skip ci]` / `feedback(` noise and deduplicates by 7-char tag.
+     * Returns an EMPTY list when fewer than 2 distinct real updates exist so single-update
+     * popups stay ultra-compact.
+     */
+    fun buildMultiUpdateEntries(
+        rawUpdates: List<WhatsNewEntry>,
+        maxEntries: Int = 5,
+    ): List<WhatsNewEntry> {
+        val seenTags = HashSet<String>()
+        val filtered = ArrayList<WhatsNewEntry>()
+        for (u in rawUpdates) {
+            val cleanTitle = u.title.lineSequence().firstOrNull().orEmpty()
+                .replace("[skip ci]", "", ignoreCase = true)
+                .trim()
+            if (cleanTitle.isEmpty()) continue
+            val lower = cleanTitle.lowercase()
+            if (u.title.contains("[skip ci]", ignoreCase = true)) continue
+            if (lower.startsWith("feedback(") || lower.startsWith("merge ")) continue
+            val tagKey = u.tagLabel.trim().lowercase().take(7).ifBlank { cleanTitle.take(24).lowercase() }
+            if (!seenTags.add(tagKey)) continue
+            filtered.add(
+                WhatsNewEntry(
+                    tagLabel = u.tagLabel.trim().take(12).ifBlank { "update" },
+                    title = cleanTitle.take(90),
+                    highlights = u.highlights.take(3),
+                )
+            )
+            if (filtered.size >= maxEntries) break
+        }
+        return if (filtered.size >= 2) filtered else emptyList()
+    }
+
+    /** Pure-Kotlin codec for pending downloaded update history (no `org.json` dependency). */
+    fun encodePendingHistory(entries: List<WhatsNewEntry>): String =
+        entries.take(6).joinToString("\n") { e ->
+            val safeTag = e.tagLabel.replace('\t', ' ').replace('\n', ' ')
+            val safeTitle = e.title.replace('\t', ' ').replace('\n', ' ')
+            val safeBullets = e.highlights.take(3).joinToString("||") {
+                it.replace('\t', ' ').replace('\n', ' ').replace("||", " ")
+            }
+            "$safeTag\t$safeTitle\t$safeBullets"
+        }
+
+    fun decodePendingHistory(raw: String): List<WhatsNewEntry> {
+        if (raw.isBlank()) return emptyList()
+        return raw.lineSequence()
+            .map { it.split('\t') }
+            .filter { it.size >= 2 && it[1].isNotBlank() }
+            .map { cols ->
+                val bullets = cols.getOrNull(2).orEmpty()
+                    .split("||")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                WhatsNewEntry(
+                    tagLabel = cols[0].trim(),
+                    title = cols[1].trim(),
+                    highlights = bullets,
+                )
+            }
             .toList()
     }
 }

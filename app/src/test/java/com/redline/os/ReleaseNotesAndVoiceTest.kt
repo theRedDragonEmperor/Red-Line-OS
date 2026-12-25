@@ -2,8 +2,10 @@ package com.redline.os
 
 import com.redline.os.core.audio.TtsEngine
 import com.redline.os.feature.update.ReleaseNotes
+import com.redline.os.feature.update.WhatsNewEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReleaseNotesAndVoiceTest {
@@ -25,6 +27,38 @@ class ReleaseNotesAndVoiceTest {
         assertEquals(4, bullets.size)
         assertEquals("Auto speed limits from live OSM roads", bullets[0])
         assertEquals("Female voice for helmet announcements", bullets[3])
+    }
+
+    @Test
+    fun buildMultiUpdateEntries_requiresAtLeastTwoDistinctRealUpdates() {
+        val singleOnly = listOf(
+            WhatsNewEntry("aaa1111", "feat: auto speed limits"),
+            WhatsNewEntry("bbb2222", "feedback(bug): demo [skip ci]"),
+            WhatsNewEntry("ccc3333", "feedback(ui): test note"),
+        )
+        assertTrue(ReleaseNotes.buildMultiUpdateEntries(singleOnly).isEmpty())
+
+        val twoUpdates = listOf(
+            WhatsNewEntry("ddd4444", "feat: redesigned liquid glass media deck"),
+            WhatsNewEntry("ddd4444", "feat: duplicate sha ignored"),
+            WhatsNewEntry("eee5555", "ci: skip rebuild [skip ci]"),
+            WhatsNewEntry("aaa1111", "feat: auto speed limits & female TTS"),
+        )
+        val combined = ReleaseNotes.buildMultiUpdateEntries(twoUpdates)
+        assertEquals(2, combined.size)
+        assertEquals("ddd4444", combined[0].tagLabel)
+        assertEquals("aaa1111", combined[1].tagLabel)
+    }
+
+    @Test
+    fun pendingHistoryCodec_roundTripsCleanly() {
+        val original = listOf(
+            WhatsNewEntry("111aaaa", "feat: first update", listOf("Bullet A", "Bullet B")),
+            WhatsNewEntry("222bbbb", "feat: second update", listOf("Bullet C")),
+        )
+        val encoded = ReleaseNotes.encodePendingHistory(original)
+        val decoded = ReleaseNotes.decodePendingHistory(encoded)
+        assertEquals(original, decoded)
     }
 
     @Test

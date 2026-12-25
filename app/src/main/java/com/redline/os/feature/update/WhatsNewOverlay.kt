@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Button
@@ -32,9 +35,12 @@ import com.redline.os.core.ui.theme.LocalRedLineColors
 import com.redline.os.core.ui.theme.redLineGlassCard
 import com.redline.os.core.ui.theme.redLineGlassChip
 import com.redline.os.core.ui.theme.redLineGlassControl
+import com.redline.os.core.ui.theme.redLineInsetCard
 
 /**
- * Compact one-time Liquid Glass overview popup shown once after installing a new update.
+ * Compact one-time Liquid Glass overview popup shown once after installing an update.
+ * - Single update: crisp 3–5 bullet list.
+ * - 2+ distinct updates installed together: clean grouped update cards inside the same popup.
  */
 @Composable
 fun WhatsNewOverlay(
@@ -52,10 +58,10 @@ fun WhatsNewOverlay(
     ) {
         Box(
             modifier = Modifier
-                .widthIn(max = 470.dp)
+                .widthIn(max = if (info.isMultiUpdate) 540.dp else 470.dp)
                 .fillMaxWidth()
                 .redLineGlassCard(cornerOverride = 24.dp, accentRim = c.accent)
-                .clickable(enabled = false) {}
+                .clickable(enabled = false) {},
         ) {
             Box(
                 modifier = Modifier.matchParentSize(),
@@ -98,7 +104,11 @@ fun WhatsNewOverlay(
                                 fontWeight = FontWeight.Black,
                             )
                             Text(
-                                text = "Update installed • Quick overview",
+                                text = if (info.isMultiUpdate) {
+                                    "Combined summary of all updates since last launch"
+                                } else {
+                                    "Update installed • Quick overview"
+                                },
                                 color = c.textSecondary,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -111,7 +121,7 @@ fun WhatsNewOverlay(
                             .padding(horizontal = 9.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            text = info.versionLabel,
+                            text = if (info.isMultiUpdate) "${info.entries.size} UPDATES" else info.versionLabel,
                             color = c.accent,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Black,
@@ -119,26 +129,94 @@ fun WhatsNewOverlay(
                     }
                 }
 
-                // Short bullet list
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    info.highlights.forEach { bullet ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Box(
+                // Body: grouped update cards ONLY when 2+ updates were installed; otherwise simple bullets
+                if (info.isMultiUpdate) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        info.entries.forEachIndexed { idx, entry ->
+                            Column(
                                 modifier = Modifier
-                                    .padding(top = 5.dp)
-                                    .size(7.dp)
-                                    .background(c.accent, CircleShape)
-                            )
-                            Text(
-                                text = bullet,
-                                color = c.textPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                lineHeight = 16.sp,
-                            )
+                                    .fillMaxWidth()
+                                    .redLineInsetCard(
+                                        cornerOverride = 14.dp,
+                                        accentRim = if (idx == 0) c.accent.copy(alpha = 0.55f) else null,
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .redLineGlassChip(active = idx == 0, accentColor = c.accent)
+                                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                                    ) {
+                                        Text(
+                                            text = entry.tagLabel,
+                                            color = if (idx == 0) Color.White else c.textPrimary,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Black,
+                                        )
+                                    }
+                                    Text(
+                                        text = entry.title,
+                                        color = c.textPrimary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                entry.highlights.forEach { bullet ->
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 5.dp)
+                                                .size(5.dp)
+                                                .background(c.accent, CircleShape)
+                                        )
+                                        Text(
+                                            text = bullet,
+                                            color = c.textSecondary,
+                                            fontSize = 10.5.sp,
+                                            lineHeight = 14.sp,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        info.highlights.forEach { bullet ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 5.dp)
+                                        .size(7.dp)
+                                        .background(c.accent, CircleShape)
+                                )
+                                Text(
+                                    text = bullet,
+                                    color = c.textPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    lineHeight = 16.sp,
+                                )
+                            }
                         }
                     }
                 }

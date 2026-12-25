@@ -245,11 +245,25 @@ class AppUpdateManager @Inject constructor(
                 ApkCheck.Compatible -> Unit
             }
 
-            // Record pending install only; it is promoted to installed after PackageInfo.lastUpdateTime advances
+            // Record pending install + append to history so back-to-back updates merge cleanly
+            val entryTag = extractCommitSha(info.title, info.notes).take(7).ifBlank { info.tagName }
+            val existingHistory = ReleaseNotes.decodePendingHistory(
+                prefs.getString(KEY_PENDING_UPDATE_HISTORY, "").orEmpty()
+            )
+            val newEntry = WhatsNewEntry(
+                tagLabel = entryTag,
+                title = info.title,
+                highlights = ReleaseNotes.extractShortBullets(info.notes, maxItems = 3),
+            )
+            val mergedHistory = (listOf(newEntry) + existingHistory)
+                .distinctBy { "${it.tagLabel.lowercase(Locale.US)}|${it.title.lowercase(Locale.US)}" }
+                .take(6)
+
             prefs.edit()
                 .putString(KEY_PENDING_FP, info.fingerprint)
                 .putString(KEY_PENDING_TITLE, info.title)
                 .putString(KEY_PENDING_NOTES, info.notes)
+                .putString(KEY_PENDING_UPDATE_HISTORY, ReleaseNotes.encodePendingHistory(mergedHistory))
                 .putLong(KEY_PENDING_UPDATE_TIME, currentInstalledLastUpdateTime())
                 .apply()
 
@@ -412,19 +426,91 @@ class AppUpdateManager @Inject constructor(
 
         val savedNotes = prefs.getString(KEY_PENDING_NOTES, "").orEmpty()
         val remoteBullets = ReleaseNotes.extractShortBullets(savedNotes)
-        val highlights = if (remoteBullets.isNotEmpty()) remoteBullets else ReleaseNotes.CURRENT_HIGHLIGHTS
+        val highlights = remoteBullets.ifEmpty { ReleaseNotes.CURRENT_HIGHLIGHTS }
+        val localHistory = ReleaseNotes.decodePendingHistory(
+            prefs.getString(KEY_PENDING_UPDATE_HISTORY, "").orEmpty()
+        )
+        val multiEntries = ReleaseNotes.buildMultiUpdateEntries(localHistory)
+        val title = if (multiEntries.size >= 2) {
+            "${multiEntries.size} Updates Installed"
+        } else {
+            ReleaseNotes.CURRENT_TITLE
+        }
         return WhatsNewInfo(
             versionLabel = ReleaseNotes.currentVersionLabel(),
-            title = ReleaseNotes.CURRENT_TITLE,
+            title = title,
             highlights = highlights,
+            entries = multiEntries,
         )
+    }
+
+    /**
+     * Checks GitHub Compare API between the previously seen installed SHA and current build SHA.
+     * ONLY upgrades the popup to grouped multi-update mode when 2+ distinct app updates occurred.
+     */
+    suspend fun loadCombinedWhatsNew(base: WhatsNewInfo): WhatsNewInfo = withContext(Dispatchers.IO) {
+        val prevSha = prefs.getString(KEY_LAST_SEEN_SHA, "").orEmpty().trim()
+        val currSha = BuildConfig.BUILD_GIT_SHA.trim()
+        if (prevSha.length < 7 || currSha.length < 7 ||
+            prevSha.startsWith(currSha, ignoreCase = true) ||
+            currSha.startsWith(prevSha, ignoreCase = true)
+        ) {
+            return@withContext base
+        }
+
+        val remoteEntries = runCatching { fetchCompareCommits(prevSha, currSha) }.getOrDefault(emptyList())
+        val localEntries = ReleaseNotes.decodePendingHistory(
+            prefs.getString(KEY_PENDING_UPDATE_HISTORY, "").orEmpty()
+        )
+        val combined = ReleaseNotes.buildMultiUpdateEntries(remoteEntries + localEntries)
+        if (combined.size >= 2) {
+            base.copy(
+                title = "${combined.size} Updates Installed",
+                entries = combined,
+            )
+        } else {
+            base
+        }
+    }
+
+    private fun fetchCompareCommits(prevSha: String, currSha: String): List<WhatsNewEntry> {
+        val urlStr = "$COMPARE_API_PREFIX$prevSha...$currSha"
+        requireTrustedHttpsUrl(urlStr, "GitHub compare API")
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 5500
+            readTimeout = 7000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "RedLineOS-Android")
+        }
+        return try {
+            if (conn.responseCode !in 200..299) return emptyList()
+            requireTrustedHttpsUrl(conn.url.toString(), "redirected GitHub compare API")
+            verifyPinnedCertificate(conn, "GitHub compare API")
+            val arr = JSONObject(readBoundedText(conn)).optJSONArray("commits") ?: return emptyList()
+            buildList {
+                // Reverse so newest update appears at the top
+                for (i in arr.length() - 1 downTo 0) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val sha = obj.optString("sha").take(7)
+                    val msg = obj.optJSONObject("commit")?.optString("message").orEmpty()
+                    val firstLine = msg.lineSequence().firstOrNull().orEmpty().trim()
+                    if (firstLine.isBlank()) continue
+                    val bullets = ReleaseNotes.extractShortBullets(msg, maxItems = 2)
+                    add(WhatsNewEntry(tagLabel = sha, title = firstLine, highlights = bullets))
+                }
+            }
+        } finally {
+            conn.disconnect()
+        }
     }
 
     fun markWhatsNewSeen() {
         prefs.edit()
             .putString(KEY_LAST_SEEN_RELEASE_KEY, ReleaseNotes.currentReleaseKey())
+            .putString(KEY_LAST_SEEN_SHA, BuildConfig.BUILD_GIT_SHA.trim())
             .remove(KEY_PENDING_TITLE)
             .remove(KEY_PENDING_NOTES)
+            .remove(KEY_PENDING_UPDATE_HISTORY)
             .apply()
     }
 
@@ -517,12 +603,16 @@ class AppUpdateManager @Inject constructor(
             "https://api.github.com/repos/theRedDragonEmperor/Red-Line-OS/releases/tags/latest"
         private const val RELEASES_LIST_API =
             "https://api.github.com/repos/theRedDragonEmperor/Red-Line-OS/releases?per_page=1"
+        private const val COMPARE_API_PREFIX =
+            "https://api.github.com/repos/theRedDragonEmperor/Red-Line-OS/compare/"
         private const val KEY_LAST_INSTALLED_FP = "last_installed_fingerprint"
         private const val KEY_PENDING_FP = "pending_install_fingerprint"
         private const val KEY_PENDING_TITLE = "pending_install_title"
         private const val KEY_PENDING_NOTES = "pending_install_notes"
+        private const val KEY_PENDING_UPDATE_HISTORY = "pending_install_update_history"
         private const val KEY_PENDING_UPDATE_TIME = "pending_install_update_time"
         private const val KEY_LAST_SEEN_RELEASE_KEY = "last_seen_release_key"
+        private const val KEY_LAST_SEEN_SHA = "last_seen_git_sha"
         private const val MAX_APK_BYTES = 200L * 1024L * 1024L // 200 MB hard cap
         private const val MAX_JSON_BYTES = 2 * 1024 * 1024 // 2 MB metadata cap
         private val TRUSTED_UPDATE_HOSTS = setOf(
