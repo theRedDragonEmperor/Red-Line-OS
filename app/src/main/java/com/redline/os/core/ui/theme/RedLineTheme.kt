@@ -95,20 +95,20 @@ private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
     return t * t * (3f - 2f * t)
 }
 
-private fun buildCardBorderBrush(c: RedLineColors, daylightT: Float): Brush = Brush.linearGradient(
+private fun buildCardBorderBrush(c: RedLineColors, daylightT: Float, glareScale: Float = 1f): Brush = Brush.linearGradient(
     colors = listOf(
-        lerp(Color.White.copy(alpha = 0.72f), Color.White.copy(alpha = 0.96f), daylightT),
-        lerp(c.borderHairline.copy(alpha = 0.22f), Color(0xFF94A3B8).copy(alpha = 0.34f), daylightT),
-        lerp(c.secondaryGlow.copy(alpha = 0.42f), c.secondaryGlow.copy(alpha = 0.32f), daylightT),
-        lerp(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.80f), daylightT),
+        lerp(Color.White.copy(alpha = 0.72f * glareScale), Color.White.copy(alpha = 0.96f), daylightT),
+        lerp(c.borderHairline.copy(alpha = 0.22f * glareScale), Color(0xFF94A3B8).copy(alpha = 0.34f), daylightT),
+        lerp(c.secondaryGlow.copy(alpha = 0.42f * glareScale), c.secondaryGlow.copy(alpha = 0.32f), daylightT),
+        lerp(Color.White.copy(alpha = 0.26f * glareScale), Color.White.copy(alpha = 0.80f), daylightT),
     ),
 )
 
-private fun buildInsetBorderBrush(c: RedLineColors, daylightT: Float): Brush = Brush.linearGradient(
+private fun buildInsetBorderBrush(c: RedLineColors, daylightT: Float, glareScale: Float = 1f): Brush = Brush.linearGradient(
     colors = listOf(
-        lerp(Color.White.copy(alpha = 0.46f), Color.White.copy(alpha = 0.86f), daylightT),
-        lerp(c.borderHairline.copy(alpha = 0.14f), Color(0xFF94A3B8).copy(alpha = 0.26f), daylightT),
-        lerp(c.secondaryGlow.copy(alpha = 0.24f), c.secondaryGlow.copy(alpha = 0.22f), daylightT),
+        lerp(Color.White.copy(alpha = 0.46f * glareScale), Color.White.copy(alpha = 0.86f), daylightT),
+        lerp(c.borderHairline.copy(alpha = 0.14f * glareScale), Color(0xFF94A3B8).copy(alpha = 0.26f), daylightT),
+        lerp(c.secondaryGlow.copy(alpha = 0.24f * glareScale), c.secondaryGlow.copy(alpha = 0.22f), daylightT),
     ),
 )
 
@@ -153,12 +153,12 @@ private fun buildHudPillFillBrush(c: RedLineColors, daylightT: Float): Brush = B
     ),
 )
 
-private fun buildTopRimBrush(daylightT: Float): Brush = Brush.horizontalGradient(
+private fun buildTopRimBrush(daylightT: Float, glareScale: Float = 1f): Brush = Brush.horizontalGradient(
     colors = listOf(
         Color.Transparent,
-        lerp(Color.White.copy(alpha = 0.72f), Color.White.copy(alpha = 0.96f), daylightT),
-        lerp(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.65f), daylightT),
-        lerp(Color.White.copy(alpha = 0.56f), Color.White.copy(alpha = 0.90f), daylightT),
+        lerp(Color.White.copy(alpha = 0.72f * glareScale), Color.White.copy(alpha = 0.96f), daylightT),
+        lerp(Color.White.copy(alpha = 0.30f * glareScale), Color.White.copy(alpha = 0.65f), daylightT),
+        lerp(Color.White.copy(alpha = 0.56f * glareScale), Color.White.copy(alpha = 0.90f), daylightT),
         Color.Transparent,
     ),
 )
@@ -172,26 +172,28 @@ private fun buildAmbientBackdropBrush(c: RedLineColors, daylightT: Float): Brush
     ),
 )
 
-private fun buildBrushes(c: RedLineColors, daylightT: Float): RedLineBrushes {
-    val border = buildCardBorderBrush(c, daylightT)
-    val insetBorder = buildInsetBorderBrush(c, daylightT)
+private fun buildBrushes(c: RedLineColors, daylightT: Float, lowGlareNight: Boolean = false): RedLineBrushes {
+    // Softer rim alphas after sunset prevent peripheral glare on unlit highways
+    val glareScale = if (lowGlareNight) 0.58f else 1f
+    val border = buildCardBorderBrush(c, daylightT, glareScale)
+    val insetBorder = buildInsetBorderBrush(c, daylightT, glareScale)
     return RedLineBrushes(
         cardBorder = border,
         cardFill = buildCardFillBrush(c, daylightT),
         controlFill = buildControlFillBrush(c, highlighted = false, daylightT = daylightT),
         controlFillActive = buildControlFillBrush(c, highlighted = true, daylightT = daylightT),
-        controlRim = lerp(Color.White.copy(alpha = 0.34f), Color(0x9994A3B8), daylightT),
+        controlRim = lerp(Color.White.copy(alpha = 0.34f * glareScale), Color(0x9994A3B8), daylightT),
         controlBorder = insetBorder,
         insetCardFill = buildInsetCardFillBrush(c, daylightT),
         insetCardBorder = insetBorder,
         hudPillFill = buildHudPillFillBrush(c, daylightT),
         hudPillBorder = Brush.linearGradient(
             listOf(
-                lerp(Color.White.copy(alpha = 0.56f), Color.White.copy(alpha = 0.92f), daylightT),
-                lerp(c.secondaryGlow.copy(alpha = 0.32f), Color(0xFF94A3B8).copy(alpha = 0.36f), daylightT),
+                lerp(Color.White.copy(alpha = 0.56f * glareScale), Color.White.copy(alpha = 0.92f), daylightT),
+                lerp(c.secondaryGlow.copy(alpha = 0.32f * glareScale), Color(0xFF94A3B8).copy(alpha = 0.36f), daylightT),
             ),
         ),
-        topRim = buildTopRimBrush(daylightT),
+        topRim = buildTopRimBrush(daylightT, glareScale),
         ambientBackdrop = buildAmbientBackdropBrush(c, daylightT),
         daylightProgress = daylightT,
     )
@@ -334,7 +336,12 @@ fun RedLineTheme(
             accent = accent,
         )
     }
-    val brushes = remember(palette, lightT) { buildBrushes(palette, daylightT = lightT) }
+    val lowGlareNight = remember(isDaylight) {
+        !isDaylight && java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) !in 6..17
+    }
+    val brushes = remember(palette, lightT, lowGlareNight) {
+        buildBrushes(palette, daylightT = lightT, lowGlareNight = lowGlareNight)
+    }
     val scheme = remember(palette, lightT) { buildInterpolatedColorScheme(palette, daylightT = lightT) }
 
     CompositionLocalProvider(

@@ -26,8 +26,15 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.tanh
 
+enum class VoicePriority(val level: Int) {
+    LOW(1),       // Milestones, routine ETA, ambient weather
+    NORMAL(2),    // Speed limit, city border, 350m turn
+    HIGH(3),      // Sharp curve, speed breaker, approaching camera
+    CRITICAL(4),  // Hairpin, urgent camera <100m, turn <100m, SOS
+}
+
 /**
- * Helmet Voice TTS with AudioFocus ducking + synthesized motorsport SFX:
+ * Helmet Voice TTS with AudioFocus ducking + priority anti-spam arbiter + motorsport SFX:
  * - Climbing harmonic MotoGP gantry start beeps (1..5)
  * - Punchy F1/MotoGP lights-out sub-bass drop
  * - Warm harmonic pit-radio double chime (nav turn) + urgent MotoGP triple chirp
@@ -47,6 +54,8 @@ class TtsEngine @Inject constructor(
     private var tts: TextToSpeech? = null
     private var ready = false
     private var lastOverspeedChimeMs = 0L
+    private var lastSpokenAtMs = 0L
+    private var lastSpokenPriority = VoicePriority.LOW
     private var voiceVolume: Float = 1.0f
     private var speechRate: Float = 1.0f
 
@@ -132,11 +141,22 @@ class TtsEngine @Inject constructor(
         return true
     }
 
-    fun speakTurn(text: String, muted: Boolean, urgent: Boolean = false) {
+    fun speakTurn(
+        text: String,
+        muted: Boolean,
+        urgent: Boolean = false,
+        priority: VoicePriority = if (urgent) VoicePriority.HIGH else VoicePriority.NORMAL,
+    ) {
         if (muted || text.isBlank()) return
+        val nowMs = System.currentTimeMillis()
+        if (!shouldAllowAnnouncement(nowMs, lastSpokenAtMs, lastSpokenPriority, priority)) {
+            return
+        }
+        lastSpokenAtMs = nowMs
+        lastSpokenPriority = priority
         scope.launch {
             val focused = audioFocusManager.requestDuckFocus()
-            if (urgent) playMotoGpTripleChirp() else playPitRadioDoubleBeep()
+            if (urgent || priority == VoicePriority.CRITICAL) playMotoGpTripleChirp() else playPitRadioDoubleBeep()
             if (ready) {
                 val id = "rl_turn_${System.nanoTime()}"
                 speakWithParams(text, id, hasDuckToken = focused)
@@ -500,6 +520,25 @@ class TtsEngine @Inject constructor(
             "en-us-x-tpd", "en-us-x-iom", "en-us-x-iol", "en-us-x-sfg_m",
         )
         private val MALE_WORD_REGEX = Regex("""(^|[-_\s])(male|man)([-_\s]|$)""")
+
+        /** Priority anti-spam arbiter: prevents casual updates from interrupting urgent alerts. */
+        fun shouldAllowAnnouncement(
+            nowMs: Long,
+            lastSpokenMs: Long,
+            lastPriority: VoicePriority,
+            newPriority: VoicePriority,
+        ): Boolean {
+            if (lastSpokenMs == 0L) return true
+            if (newPriority == VoicePriority.CRITICAL) return true
+            val elapsedMs = (nowMs - lastSpokenMs).coerceAtLeast(0L)
+            if (newPriority.level > lastPriority.level) return true
+            val minGapMs = when (newPriority) {
+                VoicePriority.HIGH -> 1_600L
+                VoicePriority.NORMAL -> 4_500L
+                else -> 8_000L
+            }
+            return elapsedMs >= minGapMs
+        }
 
         /** Selects the best available English female voice name (preferring en-IN > en-GB > en-US). */
         fun pickFemaleVoiceName(voiceNames: List<String>): String? {

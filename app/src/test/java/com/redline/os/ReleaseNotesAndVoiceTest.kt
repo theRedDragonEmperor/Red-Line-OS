@@ -83,4 +83,36 @@ class ReleaseNotesAndVoiceTest {
         )
         assertEquals("en-gb-x-gba-local", TtsEngine.pickFemaleVoiceName(voices))
     }
+
+    @Test
+    fun voiceArbiter_prioritizesUrgentAndPreventsCasualOverlap() {
+        val now = 20_000L
+        // Casual LOW update 2s after a HIGH curve alert must be suppressed
+        org.junit.Assert.assertFalse(
+            TtsEngine.shouldAllowAnnouncement(
+                nowMs = now,
+                lastSpokenMs = now - 2_000L,
+                lastPriority = com.redline.os.core.audio.VoicePriority.HIGH,
+                newPriority = com.redline.os.core.audio.VoicePriority.LOW,
+            )
+        )
+        // CRITICAL hairpin always breaks through even 500ms after another alert
+        assertTrue(
+            TtsEngine.shouldAllowAnnouncement(
+                nowMs = now,
+                lastSpokenMs = now - 500L,
+                lastPriority = com.redline.os.core.audio.VoicePriority.HIGH,
+                newPriority = com.redline.os.core.audio.VoicePriority.CRITICAL,
+            )
+        )
+        // NORMAL allowed after 4.5s cooldown
+        assertTrue(
+            TtsEngine.shouldAllowAnnouncement(
+                nowMs = now,
+                lastSpokenMs = now - 5_000L,
+                lastPriority = com.redline.os.core.audio.VoicePriority.NORMAL,
+                newPriority = com.redline.os.core.audio.VoicePriority.NORMAL,
+            )
+        )
+    }
 }

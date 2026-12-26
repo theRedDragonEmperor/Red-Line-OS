@@ -7,7 +7,7 @@ import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
-import android.net.Uri
+import androidx.core.net.toUri
 import android.provider.MediaStore
 import android.text.format.DateFormat
 import androidx.core.content.ContextCompat
@@ -129,7 +129,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -566,7 +565,7 @@ fun CockpitScreen(
                                 runCatching { context.startActivity(Intent(MediaStore.ACTION_IMAGE_CAPTURE)) }
                             },
                             onOpenDialer = {
-                                runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:"))) }
+                                runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, "tel:".toUri())) }
                             },
                             onToggleTorch = {
                                 torchOn = toggleTorch(context, !torchOn)
@@ -2796,13 +2795,24 @@ private fun SyncedLyricsStage(
                 else -> {
                     Column(
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
+                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(0.9.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Subtitles, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(18.dp))
+                        }
                         Text(
                             lyrics.error ?: "No synced lyrics available",
                             color = c.textSecondary,
                             fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(8.dp))
@@ -2819,6 +2829,31 @@ private fun SyncedLyricsStage(
                         )
                     }
                 }
+            }
+            // Lightweight top & bottom edge-fade masks (zero offscreen GPU compositing!)
+            if (lyrics.hasSynced || lyrics.hasPlain) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(20.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.44f), Color.Transparent)
+                            )
+                        )
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(24.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.48f))
+                            )
+                        )
+                )
             }
         }
 
@@ -3912,7 +3947,7 @@ private fun AppUpdatePopupOverlay(
                             onClick = {
                                 val del = Intent(
                                     Intent.ACTION_DELETE,
-                                    Uri.parse("package:${ctx.packageName}")
+                                    "package:${ctx.packageName}".toUri()
                                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 runCatching { ctx.startActivity(del) }
                             },

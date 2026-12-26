@@ -91,7 +91,7 @@ internal fun DockTab(label: String, icon: ImageVector, active: Boolean, onClick:
     )
     Row(
         modifier = Modifier
-            .height(34.dp)
+            .height(38.dp)
             .graphicsLayer {
                 val s = scaleState.value
                 scaleX = s
@@ -105,12 +105,12 @@ internal fun DockTab(label: String, icon: ImageVector, active: Boolean, onClick:
                 pillShape,
             )
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(icon, contentDescription = label, tint = fgColor, modifier = Modifier.size(14.dp))
-        Text(label, color = fgColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Icon(icon, contentDescription = label, tint = fgColor, modifier = Modifier.size(16.dp))
+        Text(label, color = fgColor, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -121,9 +121,9 @@ internal fun MiniPillButton(label: String, onClick: () -> Unit) {
         modifier = Modifier
             .redLineGlassChip()
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
     ) {
-        Text(label, color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = c.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -139,7 +139,7 @@ internal fun MiniIconButton(icon: ImageVector, onClick: () -> Unit) {
     )
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(38.dp)
             .graphicsLayer {
                 val s = scaleState.value
                 scaleX = s
@@ -149,7 +149,7 @@ internal fun MiniIconButton(icon: ImageVector, onClick: () -> Unit) {
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(15.dp))
+        Icon(icon, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(17.dp))
     }
 }
 

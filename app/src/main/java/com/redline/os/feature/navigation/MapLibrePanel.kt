@@ -12,6 +12,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -108,7 +109,7 @@ fun MapLibreMapView(
 
     // Camera follow state: starts ON so the map tracks live location by default
     var followUser by remember { mutableStateOf(true) }
-    var panTimeoutNonce by remember { mutableStateOf(0) }
+    var panTimeoutNonce by remember { mutableIntStateOf(0) }
     var hasInitialGpsCenter by remember { mutableStateOf(false) }
     // Automatically re-lock onto the rider 8s after manual pan/zoom gesture
     LaunchedEffect(panTimeoutNonce) {
@@ -511,7 +512,7 @@ fun MapLibreMapView(
         val curTarget = map.cameraPosition.target
         val driftM = if (curTarget != null) {
             val dLat = (riderLocation.lat - curTarget.latitude) * 111_320.0
-            val dLng = (riderLocation.lng - curTarget.longitude) * 111_320.0 * kotlin.math.cos(Math.toRadians(riderLocation.lat))
+            val dLng = (riderLocation.lng - curTarget.longitude) * 111_320.0 * cos(Math.toRadians(riderLocation.lat))
             kotlin.math.sqrt(dLat * dLat + dLng * dLng)
         } else Double.MAX_VALUE
         if (riderSpeedKmh <= 2f && nextTurnDistMeters == null && driftM < 25.0) return@LaunchedEffect

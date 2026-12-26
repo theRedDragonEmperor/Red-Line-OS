@@ -130,7 +130,7 @@ class CockpitViewModel @Inject constructor(
     val incomingCall: StateFlow<IncomingCallState?> = callBridge.incomingCall
     val activeNotification: StateFlow<PhoneNotificationToast?> = notifTicker.activeNotification
     val updateState: StateFlow<UpdateUiState> = updateManager.state
-    private val _whatsNewInfo = MutableStateFlow<com.redline.os.feature.update.WhatsNewInfo?>(
+    private val _whatsNewInfo = MutableStateFlow(
         updateManager.getPendingWhatsNewOrNull()
     )
     val whatsNewInfo: StateFlow<com.redline.os.feature.update.WhatsNewInfo?> = _whatsNewInfo.asStateFlow()
@@ -836,7 +836,7 @@ class CockpitViewModel @Inject constructor(
                 else -> 0L
             }
             val avgSpeedKmh = when {
-                points.isNotEmpty() -> points.map { it.speedKmh }.average().toFloat()
+                points.isNotEmpty() -> (points.sumOf { it.speedKmh.toDouble() } / points.size).toFloat()
                 elapsedSec > 0L -> ((ride.distanceMeters / 1000.0) / (elapsedSec / 3600.0)).toFloat()
                 else -> 0f
             }
@@ -994,7 +994,12 @@ class CockpitViewModel @Inject constructor(
                     )
                 }
                 showAlert(title, "${hit.node.name} in ~${distRounded}m", severity)
-                ttsEngine.speakTurn(spoken, p.navVoiceMuted, urgent = hit.isUrgent)
+                ttsEngine.speakTurn(
+                    spoken,
+                    p.navVoiceMuted,
+                    urgent = hit.isUrgent,
+                    priority = if (hit.isUrgent) com.redline.os.core.audio.VoicePriority.CRITICAL else com.redline.os.core.audio.VoicePriority.HIGH,
+                )
             }
         }
 
@@ -1018,7 +1023,12 @@ class CockpitViewModel @Inject constructor(
                         "In ~${distRounded}m • Slow down (${curve.deflectionDeg.toInt()}°)",
                         if (isHairpin) AlertSeverity.DANGER else AlertSeverity.WARNING,
                     )
-                    ttsEngine.speakTurn(curve.spokenMessage(), p.navVoiceMuted, urgent = isHairpin)
+                    ttsEngine.speakTurn(
+                        curve.spokenMessage(),
+                        p.navVoiceMuted,
+                        urgent = isHairpin,
+                        priority = if (isHairpin) com.redline.os.core.audio.VoicePriority.CRITICAL else com.redline.os.core.audio.VoicePriority.HIGH,
+                    )
                 }
             }
         }
@@ -1034,7 +1044,12 @@ class CockpitViewModel @Inject constructor(
                     if (wxAlert != null && wxAlert.title != _routeWeatherAlert.value?.title) {
                         _routeWeatherAlert.value = wxAlert
                         showAlert(wxAlert.title, wxAlert.detail, AlertSeverity.WARNING)
-                        ttsEngine.speakTurn("Weather update: ${wxAlert.detail}", prefs.value.navVoiceMuted, urgent = false)
+                        ttsEngine.speakTurn(
+                            "Weather update: ${wxAlert.detail}",
+                            prefs.value.navVoiceMuted,
+                            urgent = false,
+                            priority = com.redline.os.core.audio.VoicePriority.LOW,
+                        )
                     }
                 }
             }
@@ -1223,10 +1238,10 @@ class CockpitViewModel @Inject constructor(
                 turnStreetText = step.instruction
                 if (displayDistM in 280.0..380.0 && spoke350mForStep != stepIdx) {
                     spoke350mForStep = stepIdx
-                    ttsEngine.speakTurn("In 350 meters, ${step.instruction}", p.navVoiceMuted, urgent = false)
+                    ttsEngine.speakTurn("In 350 meters, ${step.instruction}", p.navVoiceMuted, urgent = false, priority = com.redline.os.core.audio.VoicePriority.NORMAL)
                 } else if (displayDistM in 40.0..120.0 && spoke100mForStep != stepIdx) {
                     spoke100mForStep = stepIdx
-                    ttsEngine.speakTurn("In 100 meters, ${step.instruction}", p.navVoiceMuted, urgent = true)
+                    ttsEngine.speakTurn("In 100 meters, ${step.instruction}", p.navVoiceMuted, urgent = true, priority = com.redline.os.core.audio.VoicePriority.CRITICAL)
                 }
             }
         }
