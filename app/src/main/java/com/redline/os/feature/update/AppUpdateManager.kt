@@ -621,13 +621,16 @@ class AppUpdateManager @Inject constructor(
             "objects.githubusercontent.com",
             "release-assets.githubusercontent.com"
         )
-        // Verified live CA DER SHA-256 pins (Sectigo E36/E46 + Let's Encrypt YR2 / Root YR / ISRG Root X1)
+        // Verified live CA DER SHA-256 pins (Sectigo E36/E46 + Let's Encrypt RSA YR2/YR/X1 + ECDSA YE2/YE/X2)
         private val PINNED_GITHUB_CA_SHA256 = setOf(
             "hz8LqA46wiJlbf0EFYzBXCkn1C1dBfAd7kpH60OpFt8=", // Sectigo Public Server Auth CA DV E36 (exp 2036)
             "yQ8m8PsbQBiyIidRm1yitT4spbO+XPGO/hvvRzgMU4M=", // Sectigo Public Server Auth Root E46 (exp 2046)
-            "I4uFoAmcZblwR31XJPGh1HXOUFjP/k76hzOJm9uGPEc=", // Let's Encrypt YR2 (exp 2028)
-            "ByY50LFA1b/64WrZw/bMYIYEBiH1HuYabUaokVwHz3Y=", // ISRG Root YR (exp 2032)
-            "lrzsBiZJdvN0YHeazyjFp8/oo8Cq4RqP/O4FwL3fCMY="  // ISRG Root X1 (exp 2035)
+            "I4uFoAmcZblwR31XJPGh1HXOUFjP/k76hzOJm9uGPEc=", // Let's Encrypt YR2 (RSA, exp 2028)
+            "ByY50LFA1b/64WrZw/bMYIYEBiH1HuYabUaokVwHz3Y=", // ISRG Root YR (RSA, exp 2032)
+            "lrzsBiZJdvN0YHeazyjFp8/oo8Cq4RqP/O4FwL3fCMY=", // ISRG Root X1 (RSA, exp 2035)
+            "l2WN6MaN+pis4eUCimPVShqukRs+IUcQdsaFDNCMurQ=", // Let's Encrypt YE2 (ECDSA, exp 2028)
+            "D8CQHMorrp6f27AtUNAvEJT3s2ZyCGmRueiXYm3EhfA=", // ISRG Root YE (ECDSA, exp 2032)
+            "aXKbjhWobvwXelevtxcd/GSt0owvyozxUH40RTzLFHA="  // ISRG Root X2 (ECDSA, exp 2040)
         )
         private val FULL_SHA_REGEX = Regex("""\b([0-9a-fA-F]{40})\b""")
         private val PARENS_SHORT_SHA_REGEX = Regex("""\(([0-9a-fA-F]{7,39})\)""")

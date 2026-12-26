@@ -22,7 +22,8 @@ import kotlin.math.sqrt
 
 enum class RoadAlertKind(val label: String) {
     SPEED_CAMERA("Speed Camera"),
-    TOLL_PLAZA("Toll Plaza")
+    TOLL_PLAZA("Toll Plaza"),
+    SPEED_BREAKER("Speed Breaker"),
 }
 
 data class RoadAlertNode(
@@ -79,7 +80,11 @@ class RoadAlertRepository @Inject constructor(
         // Small padding (~2 km) so cameras right beside the route aren't clipped
         val pad = 0.02
         val bbox = String.format(Locale.US, "%.4f,%.4f,%.4f,%.4f", minLat - pad, minLng - pad, maxLat + pad, maxLng + pad)
-        val query = "[out:json][timeout:12];(node[\"highway\"=\"speed_camera\"]($bbox);node[\"barrier\"=\"toll_booth\"]($bbox););out body 120;"
+        val query = "[out:json][timeout:12];(" +
+            "node[\"highway\"=\"speed_camera\"]($bbox);" +
+            "node[\"barrier\"=\"toll_booth\"]($bbox);" +
+            "node[\"traffic_calming\"~\"bump|hump|table|rumble_strip\"]($bbox);" +
+            ");out body 180;"
         val url = "https://overpass-api.de/api/interpreter?data=" + URLEncoder.encode(query, "UTF-8")
 
         val body = runCatching { httpGet(url) }.getOrNull()
@@ -97,9 +102,10 @@ class RoadAlertRepository @Inject constructor(
                     val kind = when {
                         tags?.optString("highway") == "speed_camera" -> RoadAlertKind.SPEED_CAMERA
                         tags?.optString("barrier") == "toll_booth" -> RoadAlertKind.TOLL_PLAZA
+                        tags?.optString("traffic_calming")?.isNotBlank() == true -> RoadAlertKind.SPEED_BREAKER
                         else -> continue
                     }
-                    val name = tags?.optString("name", "")?.takeIf { it.isNotBlank() } ?: kind.label
+                    val name = tags.optString("name", "").takeIf { it.isNotBlank() } ?: kind.label
                     cachedNodes[id] = RoadAlertNode(id = id, kind = kind, lat = lat, lng = lng, name = name)
                     changed = true
                 }
@@ -122,8 +128,10 @@ class RoadAlertRepository @Inject constructor(
 
         for (node in nodes) {
             val dMeters = haversineMeters(lat, lng, node.lat, node.lng)
-            if (dMeters > 500.0) continue
-            val urgent = dMeters <= 180.0
+            val maxDist = if (node.kind == RoadAlertKind.SPEED_BREAKER) 260.0 else 500.0
+            val urgentDist = if (node.kind == RoadAlertKind.SPEED_BREAKER) 95.0 else 180.0
+            if (dMeters > maxDist) continue
+            val urgent = dMeters <= urgentDist
             val cooldownMs = if (urgent) 45_000L else 90_000L
             val prev = lastAlertedMs[node.id] ?: 0L
             if (now - prev < cooldownMs) continue

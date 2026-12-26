@@ -31,6 +31,7 @@ import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -124,6 +125,10 @@ class CockpitForegroundService : Service() {
         override fun onLocationResult(result: LocationResult) {
             val loc = result.lastLocation ?: return
             val prev = lastLocation
+            // Ignore out-of-order stale cached callbacks so rider never jumps backwards
+            if (prev != null && loc.time > 0L && prev.time > 0L && loc.time + 1500L < prev.time) {
+                return
+            }
             // Reject wildly inaccurate cell-tower / multipath jumps once we already have a crisp fix
             if (prev != null && prev.accuracy in 1f..35f && loc.hasAccuracy() && loc.accuracy > 95f) {
                 return
@@ -430,22 +435,8 @@ class CockpitForegroundService : Service() {
                     }
                 }
             }
-            // Immediately request one fresh high-accuracy fix for pinpoint startup calibration
-            fusedClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
-                .addOnSuccessListener { loc ->
-                    if (loc != null) {
-                        lastLocation = loc
-                        _telemetry.update {
-                            it.copy(
-                                gpsLocked = true,
-                                latitude = loc.latitude,
-                                longitude = loc.longitude,
-                                altitudeM = if (loc.hasAltitude()) loc.altitude.toInt() else it.altitudeM,
-                                bearingDeg = if (loc.hasBearing() && loc.bearing > 0f) loc.bearing else it.bearingDeg
-                            )
-                        }
-                    }
-                }
+            // Force one brand-new live high-accuracy fix (zero stale cache) for pinpoint calibration
+            requestFreshLocationFix()
         }
         // High-frequency, zero-batching GPS request for crisp, low-latency motorcycle speedometer response
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 500L)
@@ -456,6 +447,37 @@ class CockpitForegroundService : Service() {
             .build()
         runCatching {
             fusedClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
+        }
+    }
+
+    /** Forces an immediate fresh high-accuracy fused GPS fix (bypasses stale OS location cache). */
+    @SuppressLint("MissingPermission")
+    fun requestFreshLocationFix() {
+        if (!::fusedClient.isInitialized) return
+        val freshReq = CurrentLocationRequest.Builder()
+            .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
+            .setMaxUpdateAgeMillis(0L)
+            .build()
+        runCatching {
+            fusedClient.getCurrentLocation(freshReq, null)
+                .addOnSuccessListener { loc ->
+                    if (loc == null) return@addOnSuccessListener
+                    val prev = lastLocation
+                    if (prev != null && loc.time > 0L && prev.time > 0L && loc.time + 1500L < prev.time) {
+                        return@addOnSuccessListener
+                    }
+                    lastLocation = loc
+                    val accurate = !loc.hasAccuracy() || loc.accuracy <= 100f
+                    _telemetry.update {
+                        it.copy(
+                            gpsLocked = accurate,
+                            latitude = loc.latitude,
+                            longitude = loc.longitude,
+                            altitudeM = if (loc.hasAltitude()) loc.altitude.toInt() else it.altitudeM,
+                            bearingDeg = if (loc.hasBearing() && loc.bearing > 0f) loc.bearing else it.bearingDeg
+                        )
+                    }
+                }
         }
     }
 

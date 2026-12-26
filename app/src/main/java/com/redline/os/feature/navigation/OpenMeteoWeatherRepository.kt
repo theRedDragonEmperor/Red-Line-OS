@@ -107,12 +107,13 @@ class OpenMeteoWeatherRepository @Inject constructor() {
      */
     suspend fun fetchRouteWeatherAlert(coords: List<GeoPoint>): RouteWeatherAlert? = withContext(Dispatchers.IO) {
         if (coords.size < 2) return@withContext null
-        val samples = sampleCheckpoints(coords, maxCount = 4)
+        val samples = sampleCheckpoints(coords, maxCount = 5)
         val lats = samples.joinToString(",") { String.format(Locale.US, "%.4f", it.second.lat) }
         val lngs = samples.joinToString(",") { String.format(Locale.US, "%.4f", it.second.lng) }
         val url = "https://api.open-meteo.com/v1/forecast" +
             "?latitude=$lats&longitude=$lngs" +
-            "&current=temperature_2m,weather_code,precipitation,wind_speed_10m,visibility"
+            "&current=temperature_2m,weather_code,precipitation,wind_speed_10m,visibility" +
+            "&hourly=precipitation_probability&forecast_hours=2"
 
         val body = runCatching { httpGet(url) }.getOrNull() ?: return@withContext null
         val entries: List<JSONObject> = runCatching {
@@ -133,6 +134,9 @@ class OpenMeteoWeatherRepository @Inject constructor() {
             val precip = cur.optDouble("precipitation", 0.0)
             val wind = cur.optDouble("wind_speed_10m", 0.0).roundToInt()
             val visibilityM = cur.optDouble("visibility", 10_000.0)
+            val rainProbArr = obj.optJSONObject("hourly")?.optJSONArray("precipitation_probability")
+            val maxRainProb = (0 until (rainProbArr?.length() ?: 0))
+                .maxOfOrNull { rainProbArr?.optInt(it, 0) ?: 0 } ?: 0
 
             val candidate: Pair<Int, RouteWeatherAlert>? = when {
                 code >= 95 -> 4 to RouteWeatherAlert(
@@ -146,6 +150,13 @@ class OpenMeteoWeatherRepository @Inject constructor() {
                     kind = WeatherHazardKind.RAIN,
                     title = "RAIN ON ROUTE",
                     detail = String.format(Locale.US, "Wet roads near %s (%.1f mm)", label, precip),
+                    checkpointLabel = label,
+                    windKmh = wind
+                )
+                maxRainProb >= 60 -> 2 to RouteWeatherAlert(
+                    kind = WeatherHazardKind.RAIN,
+                    title = "RAIN LIKELY AHEAD",
+                    detail = "$maxRainProb% rain chance near $label (next 2h)",
                     checkpointLabel = label,
                     windKmh = wind
                 )
@@ -177,7 +188,7 @@ class OpenMeteoWeatherRepository @Inject constructor() {
         if (coords.size <= 2) {
             return listOf("Start" to coords.first(), "Dest" to coords.last())
         }
-        val labels = listOf("Start", "33% mark", "66% mark", "Dest")
+        val labels = listOf("Start", "25% mark", "Midway", "75% mark", "Dest")
         val indices = (0 until maxCount).map { i ->
             ((i.toDouble() / (maxCount - 1)) * coords.lastIndex).roundToInt().coerceIn(0, coords.lastIndex)
         }.distinct()

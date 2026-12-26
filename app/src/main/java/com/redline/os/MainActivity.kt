@@ -258,6 +258,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    internal fun requestFreshLocationFix() {
+        boundService?.requestFreshLocationFix()
+    }
+
     override fun onResume() {
         super.onResume()
         viewModel.mediaBridge.startObserving()
@@ -327,7 +331,10 @@ private class CockpitCallbacks(
     val onCloseRouteLauncher: () -> Unit = { viewModel.closeRouteLauncher() }
     val onSearchQueryChange: (String) -> Unit = { viewModel.onSearchQueryChange(it) }
     val onClearSearchQuery: () -> Unit = { viewModel.clearSearchQuery() }
-    val onFetchGps: () -> Unit = { viewModel.refreshOriginAndWeather() }
+    val onFetchGps: () -> Unit = {
+        activity.requestFreshLocationFix()
+        viewModel.refreshOriginAndWeather()
+    }
     val onSelectRouteProfile: (com.redline.os.feature.navigation.RouteProfile) -> Unit = { viewModel.selectRouteProfile(it) }
     val onSelectSuggestion: (com.redline.os.feature.navigation.PlaceSuggestion) -> Unit = { viewModel.selectSuggestion(it) }
     val onSelectHistory: (com.redline.os.core.database.RouteHistoryEntity) -> Unit = { viewModel.startRouteFromHistory(it) }
@@ -348,7 +355,10 @@ private class CockpitCallbacks(
     val onImportGpx: (com.redline.os.feature.navigation.RouteResult) -> Unit = { viewModel.loadGpxRoute(it) }
     val onGpxError: (String) -> Unit = { viewModel.reportRouteError(it) }
     val onEndRoute: () -> Unit = { viewModel.endRoute() }
-    val onRecenter: () -> Unit = { viewModel.triggerRecenter() }
+    val onRecenter: () -> Unit = {
+        activity.requestFreshLocationFix()
+        viewModel.triggerRecenter()
+    }
     val onDropHazardPin: () -> Unit = { viewModel.dropHazardPin() }
     val onDropVoiceMemoPin: () -> Unit = { viewModel.dropVoiceMemoPin() }
     val onDeleteHazardPin: (Long) -> Unit = { viewModel.deleteHazardPin(it) }

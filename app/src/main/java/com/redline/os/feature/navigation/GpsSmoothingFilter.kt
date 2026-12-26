@@ -22,6 +22,7 @@ class GpsSmoothingFilter {
     )
 
     private var hasFix = false
+    private var forceSnap = false
     private var lastLat = 0.0
     private var lastLng = 0.0
     private var lastSpeedKmh = 0f
@@ -30,7 +31,13 @@ class GpsSmoothingFilter {
 
     fun reset() {
         hasFix = false
+        forceSnap = false
         lastFixTimeMs = 0L
+    }
+
+    /** Forces the next locked GPS fix to snap immediately with zero smoothing lag. */
+    fun forceSnapNext() {
+        forceSnap = true
     }
 
     fun update(
@@ -42,8 +49,10 @@ class GpsSmoothingFilter {
         nowMs: Long = System.currentTimeMillis(),
     ): FilteredFix {
         if (gpsLocked) {
-            if (!hasFix) {
+            val jumpMeters = if (hasFix) approxDistMeters(lastLat, lastLng, lat, lng) else Double.MAX_VALUE
+            if (!hasFix || forceSnap || jumpMeters >= SNAP_JUMP_METERS) {
                 hasFix = true
+                forceSnap = false
                 lastLat = lat
                 lastLng = lng
                 lastSpeedKmh = speedKmh.coerceAtLeast(0f)
@@ -51,7 +60,7 @@ class GpsSmoothingFilter {
                 lastFixTimeMs = nowMs
                 return FilteredFix(lastLat, lastLng, lastSpeedKmh, lastBearingDeg, isDeadReckoned = false)
             }
-            val posAlpha = if (speedKmh > 25f) 0.58 else 0.42
+            val posAlpha = if (speedKmh > 25f) 0.62 else 0.48
             val spdAlpha = 0.45f
             val brgAlpha = if (speedKmh > 8f) 0.42f else 0.18f
 
@@ -106,7 +115,14 @@ class GpsSmoothingFilter {
         return Math.toDegrees(lat2) to Math.toDegrees(lon2)
     }
 
+    private fun approxDistMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val dLat = (lat2 - lat1) * 111_320.0
+        val dLng = (lng2 - lng1) * 111_320.0 * cos(Math.toRadians(lat2))
+        return kotlin.math.sqrt(dLat * dLat + dLng * dLng)
+    }
+
     companion object {
         const val MAX_DEAD_RECKON_MS = 15_000L
+        const val SNAP_JUMP_METERS = 35.0
     }
 }

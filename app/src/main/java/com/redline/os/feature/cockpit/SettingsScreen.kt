@@ -54,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,7 +62,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -102,7 +102,7 @@ enum class SettingsTab(
     val count: Int
 ) {
     DISPLAY("Display", "Daylight, Sun-Sync, shortcuts & accents", Icons.Rounded.BrightnessMedium, 5),
-    MAP_NAV("Map & Nav", "Auto limits, marker, auto-pause & traffic", Icons.Rounded.Navigation, 6),
+    MAP_NAV("Map & Nav", "Auto limits, marker, offline cache & traffic", Icons.Rounded.Navigation, 7),
     AUDIO_LYRICS("Audio & Lyrics", "Helmet voice ducking, lyrics FX & font", Icons.Rounded.Subtitles, 11),
     ALERTS("Alerts", "Chimes, hydration, OBD-II & safety", Icons.Rounded.NotificationsActive, 5),
     WATCH("Watch", "WearOS & Apple Watch sync, preview & pairing", Icons.Rounded.Watch, 7),
@@ -387,6 +387,7 @@ fun SettingsOverlay(
                             addIf("traffic tomtom live layer", "TomTom Live Traffic Layer", "Show real-time traffic congestion overlay on map", SettingsTab.MAP_NAV, prefs.trafficOverlayEnabled, onToggleTraffic)
                             addIf("speed camera toll road alerts", "Speed Camera & Toll Alerts", "Offline OSM warnings + voice chime", SettingsTab.MAP_NAV, prefs.roadAlertsEnabled, onToggleRoadAlerts)
                             addIf("auto speed limit osm highway city zone voice", "Auto Speed Limits", "Update limit live from OSM roads & city zones with voice announcement", SettingsTab.MAP_NAV, prefs.autoSpeedLimitEnabled, onToggleAutoSpeedLimit)
+                            addIf("offline map cache tiles storage clear delete corridors", "Offline Map Cache", "Inspect cached corridor sizes & clear old tiles", SettingsTab.MAP_NAV, null) { searchQuery = ""; activeTab = SettingsTab.MAP_NAV }
                             addIf("rider marker delta sportbike helmet naked", "Rider Marker Style", "Jump to map marker picker", SettingsTab.MAP_NAV, null) { searchQuery = ""; activeTab = SettingsTab.MAP_NAV }
                             addIf("overspeed limit kmh", "Speed Limit Threshold", "Current limit: ${prefs.overspeedLimitKmh} km/h", SettingsTab.MAP_NAV, null) { searchQuery = ""; activeTab = SettingsTab.MAP_NAV }
                             addIf("lyrics karaoke wipe fill", "Karaoke Wipe Fill", "Smooth horizontal progress fill on active lyric", SettingsTab.AUDIO_LYRICS, prefs.lyricsWipeFill, onToggleLyricsWipeFill)
@@ -665,6 +666,8 @@ fun SettingsOverlay(
                                             }
                                         }
                                     }
+
+                                    OfflineMapCacheCard()
                                 }
 
                                 SettingsTab.AUDIO_LYRICS -> {
@@ -1126,3 +1129,157 @@ private fun SettingsSlider(
         }
     )
 }
+
+@Composable
+private fun OfflineMapCacheCard() {
+    val c = LocalRedLineColors.current
+    val ctx = LocalContext.current
+    var summary by remember { mutableStateOf(com.redline.os.feature.navigation.OfflineCacheSummary()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var confirmClearAll by remember { mutableStateOf(false) }
+    var refreshNonce by remember { mutableStateOf(0) }
+    var statusMsg by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(refreshNonce) {
+        isLoading = true
+        com.redline.os.feature.navigation.OfflineRouteTileCache.listCachedRegions(ctx) { res ->
+            summary = res
+            isLoading = false
+        }
+    }
+
+    SettingsBadgedCard(
+        title = "OFFLINE MAP CACHE",
+        icon = Icons.Rounded.Navigation,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = if (isLoading) "Calculating storage..."
+                    else "${com.redline.os.feature.navigation.OfflineRouteTileCache.formatBytes(summary.totalSizeBytes)} • ${summary.regions.size} corridor(s)",
+                    color = c.textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Black,
+                )
+                Text(
+                    text = "${summary.totalTiles} cached tiles • auto-keeps up to 3 routes",
+                    color = c.textSecondary,
+                    fontSize = 9.5.sp,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .redLineGlassChip()
+                        .clickable {
+                            confirmClearAll = false
+                            statusMsg = null
+                            refreshNonce++
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text("Refresh", color = c.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                if (confirmClearAll) {
+                    Box(
+                        modifier = Modifier
+                            .redLineGlassChip(active = true, accentColor = c.danger)
+                            .clickable {
+                                confirmClearAll = false
+                                isLoading = true
+                                com.redline.os.feature.navigation.OfflineRouteTileCache.clearAllRegions(ctx) { count ->
+                                    statusMsg = if (count > 0) "Cleared $count route corridor(s) & cache" else "Cleared ambient tile cache"
+                                    refreshNonce++
+                                }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    ) {
+                        Text("Confirm Clear", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .redLineGlassChip()
+                            .clickable { confirmClearAll = false }
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                    ) {
+                        Text("Cancel", color = c.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .redLineGlassChip(accentColor = c.danger)
+                            .clickable { confirmClearAll = true }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    ) {
+                        Text("Clear All", color = c.danger, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+            }
+        }
+
+        statusMsg?.let { msg ->
+            Text(msg, color = c.success, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        }
+
+        if (!isLoading && summary.regions.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .redLineInsetCard()
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+            ) {
+                Text(
+                    "No offline route corridors cached yet. Start any route to auto-cache map tiles.",
+                    color = c.textSecondary,
+                    fontSize = 10.5.sp,
+                )
+            }
+        } else {
+            summary.regions.forEach { reg ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .redLineInsetCard()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            reg.label,
+                            color = c.textPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "${com.redline.os.feature.navigation.OfflineRouteTileCache.formatBytes(reg.sizeBytes)} • ${reg.tileCount} tiles • ${if (reg.isComplete) "READY" else "SYNCING"}",
+                            color = if (reg.isComplete) c.success else c.warning,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .redLineGlassChip(accentColor = c.danger)
+                            .clickable {
+                                com.redline.os.feature.navigation.OfflineRouteTileCache.deleteRegion(ctx, reg.id) { ok ->
+                                    statusMsg = if (ok) "Deleted '${reg.label}'" else "Could not delete '${reg.label}'"
+                                    refreshNonce++
+                                }
+                            }
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                    ) {
+                        Text("Delete", color = c.danger, fontSize = 9.5.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+            }
+        }
+    }
+}
+

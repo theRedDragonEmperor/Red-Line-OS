@@ -153,11 +153,12 @@ enum class TaskbarShortcut(val label: String) {
     OLED("OLED"),
     VOICE("Voice"),
     BEACON("Beacon"),
+    RAIN_LOCK("Rain Lock"),
     HAZARD("Hazard"),
     FUEL("Fuel");
 
     companion object {
-        val DEFAULT_LIST: List<TaskbarShortcut> = listOf(DAYLIGHT, VOICE, BEACON, CAMERA, DIALER, TORCH)
+        val DEFAULT_LIST: List<TaskbarShortcut> = listOf(DAYLIGHT, RAIN_LOCK, VOICE, BEACON, CAMERA, DIALER, TORCH)
         const val MAX_VISIBLE = 5
     }
 }

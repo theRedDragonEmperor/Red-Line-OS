@@ -12,7 +12,22 @@ import org.maplibre.android.offline.OfflineRegion
 import org.maplibre.android.offline.OfflineRegionError
 import org.maplibre.android.offline.OfflineRegionStatus
 import org.maplibre.android.offline.OfflineTilePyramidRegionDefinition
+import java.util.Locale
 import kotlin.math.abs
+
+data class CachedMapRegion(
+    val id: Long,
+    val label: String,
+    val sizeBytes: Long,
+    val tileCount: Long,
+    val isComplete: Boolean,
+)
+
+data class OfflineCacheSummary(
+    val regions: List<CachedMapRegion> = emptyList(),
+    val totalSizeBytes: Long = 0L,
+    val totalTiles: Long = 0L,
+)
 
 /**
  * Lightweight background route-corridor map tile pre-cacher using MapLibre's built-in
@@ -109,6 +124,147 @@ object OfflineRouteTileCache {
             })
         }.onFailure {
             Log.w(TAG, "Offline cache skipped: ${it.message}")
+        }
+    }
+
+    /** Queries all stored MapLibre offline route corridors with live disk size & tile counts. */
+    fun listCachedRegions(context: Context, onResult: (OfflineCacheSummary) -> Unit) {
+        runCatching {
+            MapLibre.getInstance(context)
+            val mgr = OfflineManager.getInstance(context)
+            mgr.listOfflineRegions(object : OfflineManager.ListOfflineRegionsCallback {
+                override fun onList(offlineRegions: Array<OfflineRegion>?) {
+                    val regions = offlineRegions.orEmpty()
+                    if (regions.isEmpty()) {
+                        onResult(OfflineCacheSummary())
+                        return
+                    }
+                    val collected = mutableListOf<CachedMapRegion>()
+                    var remaining = regions.size
+                    regions.forEach { reg ->
+                        val label = runCatching { String(reg.metadata, Charsets.UTF_8) }
+                            .getOrDefault("Route").ifBlank { "Route" }
+                        reg.getStatus(object : OfflineRegion.OfflineRegionStatusCallback {
+                            override fun onStatus(status: OfflineRegionStatus?) {
+                                synchronized(collected) {
+                                    collected.add(
+                                        CachedMapRegion(
+                                            id = reg.id,
+                                            label = label,
+                                            sizeBytes = status?.completedResourceSize ?: 0L,
+                                            tileCount = status?.completedResourceCount ?: 0L,
+                                            isComplete = status?.isComplete ?: false,
+                                        )
+                                    )
+                                    remaining--
+                                    if (remaining == 0) {
+                                        onResult(
+                                            OfflineCacheSummary(
+                                                regions = collected.sortedBy { it.label },
+                                                totalSizeBytes = collected.sumOf { it.sizeBytes },
+                                                totalTiles = collected.sumOf { it.tileCount },
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                            override fun onError(error: String?) {
+                                synchronized(collected) {
+                                    remaining--
+                                    if (remaining == 0) {
+                                        onResult(
+                                            OfflineCacheSummary(
+                                                regions = collected.sortedBy { it.label },
+                                                totalSizeBytes = collected.sumOf { it.sizeBytes },
+                                                totalTiles = collected.sumOf { it.tileCount },
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        })
+                    }
+                }
+                override fun onError(error: String) {
+                    Log.w(TAG, "listCachedRegions failed: $error")
+                    onResult(OfflineCacheSummary())
+                }
+            })
+        }.onFailure {
+            Log.w(TAG, "listCachedRegions unavailable: ${it.message}")
+            onResult(OfflineCacheSummary())
+        }
+    }
+
+    /** Deletes a single cached offline route corridor by its MapLibre region ID. */
+    fun deleteRegion(context: Context, regionId: Long, onDone: (Boolean) -> Unit) {
+        runCatching {
+            MapLibre.getInstance(context)
+            val mgr = OfflineManager.getInstance(context)
+            mgr.listOfflineRegions(object : OfflineManager.ListOfflineRegionsCallback {
+                override fun onList(offlineRegions: Array<OfflineRegion>?) {
+                    val target = offlineRegions.orEmpty().firstOrNull { it.id == regionId }
+                    if (target == null) {
+                        onDone(false)
+                        return
+                    }
+                    target.delete(object : OfflineRegion.OfflineRegionDeleteCallback {
+                        override fun onDelete() = onDone(true)
+                        override fun onError(error: String) {
+                            Log.w(TAG, "deleteRegion failed: $error")
+                            onDone(false)
+                        }
+                    })
+                }
+                override fun onError(error: String) = onDone(false)
+            })
+        }.onFailure { onDone(false) }
+    }
+
+    /** Deletes all stored offline route corridors and clears MapLibre's ambient tile cache. */
+    fun clearAllRegions(context: Context, onDone: (Int) -> Unit) {
+        runCatching {
+            MapLibre.getInstance(context)
+            val mgr = OfflineManager.getInstance(context)
+            mgr.listOfflineRegions(object : OfflineManager.ListOfflineRegionsCallback {
+                override fun onList(offlineRegions: Array<OfflineRegion>?) {
+                    val regions = offlineRegions.orEmpty()
+                    val count = regions.size
+                    fun clearAmbient() {
+                        mgr.clearAmbientCache(object : OfflineManager.FileSourceCallback {
+                            override fun onSuccess() = onDone(count)
+                            override fun onError(message: String) = onDone(count)
+                        })
+                    }
+                    if (count == 0) {
+                        clearAmbient()
+                        return
+                    }
+                    var remaining = count
+                    regions.forEach { reg ->
+                        reg.delete(object : OfflineRegion.OfflineRegionDeleteCallback {
+                            override fun onDelete() {
+                                if (--remaining == 0) clearAmbient()
+                            }
+                            override fun onError(error: String) {
+                                if (--remaining == 0) clearAmbient()
+                            }
+                        })
+                    }
+                }
+                override fun onError(error: String) = onDone(0)
+            })
+        }.onFailure { onDone(0) }
+    }
+
+    /** Human-readable storage size formatter (pure Kotlin, JVM-testable). */
+    fun formatBytes(bytes: Long): String {
+        val safe = bytes.coerceAtLeast(0L)
+        return when {
+            safe < 1024L -> "$safe B"
+            safe < 1024L * 1024L -> String.format(Locale.US, "%.1f KB", safe / 1024.0)
+            safe < 1024L * 1024L * 1024L -> String.format(Locale.US, "%.1f MB", safe / (1024.0 * 1024.0))
+            else -> String.format(Locale.US, "%.2f GB", safe / (1024.0 * 1024.0 * 1024.0))
         }
     }
 }

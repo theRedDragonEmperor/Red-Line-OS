@@ -218,8 +218,8 @@ fun MapLibreMapView(
         if (distSq < 1e-12 && abs(brgDelta) < 0.2f) return@LaunchedEffect
 
         markerAnimator?.cancel()
-        if (!hasInitialGpsCenter || distSq > 0.01) {
-            // Instant snap on very first GPS lock / huge jump so marker doesn't fly across countries
+        if (!hasInitialGpsCenter || distSq > 0.000004) {
+            // Instant snap on first GPS lock or >220m relocation so marker never glides from a stale spot
             renderedLat = targetLat
             renderedLng = targetLng
             renderedBearing = riderBearingDeg
@@ -488,8 +488,12 @@ fun MapLibreMapView(
         if (recenterNonce == 0 && !hasInitialGpsCenter) return@LaunchedEffect
         followUser = true
         val targetZoom = computeSpeedZoom(riderSpeedKmh, nextTurnDistMeters)
-        val targetTilt = if (orientationMode == MapOrientationMode.AUTO) computeSpeedTilt(riderSpeedKmh, nextTurnDistMeters, perf.maxMapTiltDeg) else 0.0
-        val lookAheadM = if (orientationMode == MapOrientationMode.AUTO) computeLookAheadMeters(riderSpeedKmh, activeRoute != null) else 0.0
+        val targetTilt = if (orientationMode == MapOrientationMode.AUTO && riderSpeedKmh > 5f) {
+            computeSpeedTilt(riderSpeedKmh, nextTurnDistMeters, perf.maxMapTiltDeg)
+        } else 0.0
+        val lookAheadM = if (orientationMode == MapOrientationMode.AUTO && riderSpeedKmh > 5f) {
+            computeLookAheadMeters(riderSpeedKmh, activeRoute != null)
+        } else 0.0
         val targetPt = if (lookAheadM > 0.0) projectAhead(riderLocation.lat, riderLocation.lng, riderBearingDeg, lookAheadM) else riderLocation
         val cam = CameraPosition.Builder()
             .target(LatLng(targetPt.lat, targetPt.lng))
@@ -497,20 +501,26 @@ fun MapLibreMapView(
             .bearing(if (orientationMode == MapOrientationMode.NORTH) 0.0 else riderBearingDeg.toDouble())
             .tilt(targetTilt)
             .build()
-        map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 620)
+        map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 520)
     }
 
-    // Dynamic speed-dependent camera follow (Zoom + 3D Pitch + Forward Look-Ahead + Turn Approach Zoom)
+    // Dynamic speed-dependent camera follow (also relocates smoothly while stationary if drifted >=25m!)
     LaunchedEffect(mapInstance, riderLocation, riderBearingDeg, orientationMode, riderSpeedKmh, activeRoute, nextTurnDistMeters) {
         val map = mapInstance ?: return@LaunchedEffect
         if (!followUser || !gpsLocked || !hasInitialGpsCenter) return@LaunchedEffect
-        if (riderSpeedKmh <= 2f && nextTurnDistMeters == null) return@LaunchedEffect
+        val curTarget = map.cameraPosition.target
+        val driftM = if (curTarget != null) {
+            val dLat = (riderLocation.lat - curTarget.latitude) * 111_320.0
+            val dLng = (riderLocation.lng - curTarget.longitude) * 111_320.0 * kotlin.math.cos(Math.toRadians(riderLocation.lat))
+            kotlin.math.sqrt(dLat * dLat + dLng * dLng)
+        } else Double.MAX_VALUE
+        if (riderSpeedKmh <= 2f && nextTurnDistMeters == null && driftM < 25.0) return@LaunchedEffect
 
         val isAuto = orientationMode == MapOrientationMode.AUTO
         val targetBearing = if (isAuto) riderBearingDeg.toDouble() else 0.0
         val targetZoom = computeSpeedZoom(riderSpeedKmh, nextTurnDistMeters)
-        val targetTilt = if (isAuto) computeSpeedTilt(riderSpeedKmh, nextTurnDistMeters, perf.maxMapTiltDeg) else 0.0
-        val lookAheadM = if (isAuto) computeLookAheadMeters(riderSpeedKmh, activeRoute != null) else 0.0
+        val targetTilt = if (isAuto && riderSpeedKmh > 5f) computeSpeedTilt(riderSpeedKmh, nextTurnDistMeters, perf.maxMapTiltDeg) else 0.0
+        val lookAheadM = if (isAuto && riderSpeedKmh > 5f) computeLookAheadMeters(riderSpeedKmh, activeRoute != null) else 0.0
         val targetPt = if (lookAheadM > 0.0) projectAhead(riderLocation.lat, riderLocation.lng, riderBearingDeg, lookAheadM) else riderLocation
 
         val cam = CameraPosition.Builder()
@@ -519,7 +529,7 @@ fun MapLibreMapView(
             .bearing(targetBearing)
             .tilt(targetTilt)
             .build()
-        map.easeCamera(CameraUpdateFactory.newCameraPosition(cam), 850)
+        map.easeCamera(CameraUpdateFactory.newCameraPosition(cam), if (driftM > 120.0) 520 else 800)
     }
 
     AndroidView(

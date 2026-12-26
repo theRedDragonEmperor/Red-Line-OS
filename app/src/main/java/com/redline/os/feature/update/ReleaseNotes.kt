@@ -26,11 +26,11 @@ object ReleaseNotes {
     const val CURRENT_TITLE = "What's New in RedLine OS"
 
     val CURRENT_HIGHLIGHTS: List<String> = listOf(
-        "Redesigned Media Deck into seamless Liquid Glass with vinyl idle state & slider.",
-        "Combined multi-update popup when 2+ updates are installed together.",
-        "Auto speed limits from live OSM roads & city zones with female voice alerts.",
-        "Floating top-center glass alerts & scrolling turn-pill marquee text.",
-        "Refined boot screen, deeper frosted Library & Garage windows.",
+        "Sharp curve, hairpin & OSM speed-breaker warnings with female voice alerts.",
+        "1-tap Rain-Lock screen shield (hold 1.1s to unlock) & Monthly Ride Stats.",
+        "5-point route weather corridor + 2h rain chance & Offline Map Cache Manager.",
+        "Instant GPS relocation fix & fresh GitHub ECDSA TLS certificate pins.",
+        "Seamless Liquid Glass Media Deck & combined multi-update What's New popup.",
     )
 
     /** Unique key per installed build so the popup appears exactly once after every update. */

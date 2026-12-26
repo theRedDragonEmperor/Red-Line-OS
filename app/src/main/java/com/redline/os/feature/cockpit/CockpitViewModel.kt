@@ -267,6 +267,9 @@ class CockpitViewModel @Inject constructor(
     private var lastSpeedLimitPoint: GeoPoint? = null
     private var lastAutoThemeCheckMs = 0L
     private var lastEtaVoiceUpdateMs = 0L
+    private var lastCurveWarnedIndex = -1
+    private var lastCurveWarnedMs = 0L
+    private var lastRouteWeatherCheckMs = 0L
     private var lastMilestoneKmBucket = 0
     private var lastRideAltitudeM = Float.NaN
     private var rideElevationGainM = 0f
@@ -967,22 +970,76 @@ class CockpitViewModel @Inject constructor(
         // Speed-adaptive media volume (>80 boost, <5 traffic-stop -30% dip)
         audioFocusManager.applySpeedAdaptiveVolume(p.speedAdaptiveVolEnabled, state.speedKmh)
 
-        // Offline OSM Speed Camera & Toll Plaza proximity warnings
+        // Offline OSM Speed Camera, Toll Plaza & Speed Breaker proximity warnings
         if (p.roadAlertsEnabled && state.gpsLocked) {
             val nodes = _roadAlertNodes.value
             val hit = roadAlertRepo.checkProximity(state.latitude, state.longitude, nodes)
             if (hit != null) {
                 val distRounded = ((hit.distanceMeters / 10.0).toInt() * 10).coerceAtLeast(20)
-                val isCam = hit.node.kind == RoadAlertKind.SPEED_CAMERA
-                val title = if (isCam) "SPEED CAMERA" else "TOLL PLAZA"
-                val msg = "${hit.node.name} in ~${distRounded}m"
-                showAlert(title, msg, if (isCam) AlertSeverity.DANGER else AlertSeverity.WARNING)
-                ttsEngine.speakTurn(
-                    if (isCam) "Speed camera in $distRounded meters" else "Toll plaza ahead in $distRounded meters",
-                    p.navVoiceMuted,
-                    urgent = hit.isUrgent
-                )
+                val (title, severity, spoken) = when (hit.node.kind) {
+                    RoadAlertKind.SPEED_CAMERA -> Triple(
+                        "SPEED CAMERA",
+                        AlertSeverity.DANGER,
+                        "Speed camera in $distRounded meters",
+                    )
+                    RoadAlertKind.TOLL_PLAZA -> Triple(
+                        "TOLL PLAZA",
+                        AlertSeverity.WARNING,
+                        "Toll plaza ahead in $distRounded meters",
+                    )
+                    RoadAlertKind.SPEED_BREAKER -> Triple(
+                        "SPEED BREAKER",
+                        AlertSeverity.WARNING,
+                        "Speed breaker ahead in $distRounded meters",
+                    )
+                }
+                showAlert(title, "${hit.node.name} in ~${distRounded}m", severity)
+                ttsEngine.speakTurn(spoken, p.navVoiceMuted, urgent = hit.isUrgent)
             }
+        }
+
+        // Geometric Sharp Curve & Hairpin Alerts along active route polyline
+        val activeRte = _activeRoute.value
+        if (activeRte != null && state.gpsLocked && state.speedKmh >= 18f) {
+            val curve = com.redline.os.feature.navigation.CurveWarningHelper.detectAhead(
+                coords = activeRte.coordinates,
+                progressIndex = _routeProgressIndex.value,
+            )
+            if (curve != null) {
+                val nowCurveMs = System.currentTimeMillis()
+                val sameCurve = kotlin.math.abs(curve.routeIndex - lastCurveWarnedIndex) <= 3
+                if (!sameCurve || nowCurveMs - lastCurveWarnedMs >= 45_000L) {
+                    lastCurveWarnedIndex = curve.routeIndex
+                    lastCurveWarnedMs = nowCurveMs
+                    val isHairpin = curve.severity == com.redline.os.feature.navigation.CurveSeverity.HAIRPIN
+                    val distRounded = ((curve.distanceMeters / 10.0).toInt() * 10).coerceAtLeast(30)
+                    showAlert(
+                        curve.badgeTitle(),
+                        "In ~${distRounded}m • Slow down (${curve.deflectionDeg.toInt()}°)",
+                        if (isHairpin) AlertSeverity.DANGER else AlertSeverity.WARNING,
+                    )
+                    ttsEngine.speakTurn(curve.spokenMessage(), p.navVoiceMuted, urgent = isHairpin)
+                }
+            }
+        }
+
+        // Periodically refresh route weather corridor every 12 minutes on long active rides
+        if (activeRte != null && state.gpsLocked) {
+            val nowWxMs = System.currentTimeMillis()
+            if (lastRouteWeatherCheckMs == 0L) lastRouteWeatherCheckMs = nowWxMs
+            if (nowWxMs - lastRouteWeatherCheckMs >= 12 * 60_000L) {
+                lastRouteWeatherCheckMs = nowWxMs
+                viewModelScope.launch {
+                    val wxAlert = weatherRepo.fetchRouteWeatherAlert(activeRte.coordinates)
+                    if (wxAlert != null && wxAlert.title != _routeWeatherAlert.value?.title) {
+                        _routeWeatherAlert.value = wxAlert
+                        showAlert(wxAlert.title, wxAlert.detail, AlertSeverity.WARNING)
+                        ttsEngine.speakTurn("Weather update: ${wxAlert.detail}", prefs.value.navVoiceMuted, urgent = false)
+                    }
+                }
+            }
+        } else {
+            lastRouteWeatherCheckMs = 0L
         }
 
         // Smart Mood transition (>70 km/h Highway cue)
@@ -1294,6 +1351,7 @@ class CockpitViewModel @Inject constructor(
     }
 
     fun refreshOriginAndWeather() {
+        gpsFilter.forceSnapNext()
         val pt = GeoPoint(_telemetry.value.latitude, _telemetry.value.longitude)
         viewModelScope.launch {
             val city = geocodingRepo.reverseGeocodeCity(pt)
@@ -1822,9 +1880,10 @@ class CockpitViewModel @Inject constructor(
     }
 
     fun triggerRecenter() {
+        gpsFilter.forceSnapNext()
         _recenterNonce.value += 1
         refreshWeather()
-        showAlert("RECENTERED", "Locked to live GPS position", AlertSeverity.INFO)
+        showAlert("RECENTERED", "Locking onto live GPS position", AlertSeverity.INFO)
     }
 
     fun selectTab(tab: ActiveTab) { _activeTab.value = tab }

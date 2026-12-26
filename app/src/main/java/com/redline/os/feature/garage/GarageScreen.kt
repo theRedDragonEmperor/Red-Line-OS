@@ -241,6 +241,59 @@ fun GarageScreen(
                     }
                 }
 
+                // Monthly Ride Stats Dashboard (total km, rides, streak, top speed, fuel spend)
+                val monthly = remember(rides, fuelLogs) {
+                    MonthlyStatsHelper.compute(
+                        rides = rides.map { RideStatSample(it.startedAt, it.distanceMeters, it.maxSpeedKmh) },
+                        fuelLogs = fuelLogs.map { FuelSpendSample(it.loggedAt, it.totalCost) },
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .redLineInsetCard(ui.cardCorner)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("THIS MONTH", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                        Box(
+                            modifier = Modifier
+                                .redLineGlassChip(accentColor = if (monthly.streakDays > 0) c.success else null)
+                                .padding(horizontal = 9.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = if (monthly.streakDays > 0) "${monthly.streakDays}d STREAK" else "START STREAK",
+                                color = if (monthly.streakDays > 0) c.success else c.textSecondary,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Black,
+                            )
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            Text("DISTANCE", color = c.textSecondary, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                            Text(String.format(Locale.US, "%.1f km", monthly.totalKm), color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("RIDES", color = c.textSecondary, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                            Text("${monthly.rideCount}", color = Color(0xFF38BDF8), fontSize = 14.sp, fontWeight = FontWeight.Black)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("TOP SPD", color = c.textSecondary, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                            Text("${monthly.topSpeedKmh.toInt()} km/h", color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("FUEL SPEND", color = c.textSecondary, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                            Text(String.format(Locale.US, "₹%.0f", monthly.fuelSpendInr), color = c.warning, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                }
+
                 // Row 2: Service Tracker + IMU + Parking Pin
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(

@@ -1,6 +1,7 @@
 package com.redline.os
 
 import com.redline.os.feature.navigation.GpsSmoothingFilter
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,6 +20,22 @@ class GpsSmoothingFilterTest {
             "Heading wrapped wrong way: ${next.bearingDeg}",
             next.bearingDeg >= 355f || next.bearingDeg <= 5f,
         )
+    }
+
+    @Test
+    fun snapsImmediatelyOnLargeJumpOrForceSnap() {
+        val filter = GpsSmoothingFilter()
+        filter.update(18.5200, 73.8500, speedKmh = 0f, bearingDeg = 0f, gpsLocked = true, nowMs = 1_000L)
+        // ~500m jump from stale cached fix to real satellite lock must snap instantly
+        val jumped = filter.update(18.5245, 73.8500, speedKmh = 0f, bearingDeg = 0f, gpsLocked = true, nowMs = 2_000L)
+        assertEquals(18.5245, jumped.lat, 1e-6)
+        assertEquals(73.8500, jumped.lng, 1e-6)
+
+        // Small jitter after explicit Recenter should also snap cleanly on first fix
+        filter.forceSnapNext()
+        val snapped = filter.update(18.5246, 73.8501, speedKmh = 0f, bearingDeg = 0f, gpsLocked = true, nowMs = 3_000L)
+        assertEquals(18.5246, snapped.lat, 1e-6)
+        assertEquals(73.8501, snapped.lng, 1e-6)
     }
 
     @Test

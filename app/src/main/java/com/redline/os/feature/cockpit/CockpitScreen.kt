@@ -129,7 +129,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -142,6 +141,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -238,6 +238,7 @@ import java.io.File
 import com.redline.os.feature.safety.CrashSosOverlay
 import com.redline.os.feature.telemetry.ObdSnapshot
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -443,6 +444,7 @@ fun CockpitScreen(
     val showOverspeedFlash = (isOverspeed || testOverspeedActive) && activeSosImpactG == null
     val activeBike = bikes.firstOrNull { it.id == prefs.activeBikeId } ?: bikes.firstOrNull()
     var torchOn by remember { mutableStateOf(false) }
+    var rainLocked by remember { mutableStateOf(false) }
 
     val brushes = LocalRedLineBrushes.current
     Box(
@@ -570,6 +572,7 @@ fun CockpitScreen(
                                 torchOn = toggleTorch(context, !torchOn)
                             },
                             onToggleDaylight = onToggleDaylight,
+                            onToggleRainLock = { rainLocked = true },
                             onOpenOledHud = onOpenOledHud,
                             onTriggerVoice = onTriggerVoiceCommand,
                             onShareBeacon = onShareRideBeacon,
@@ -951,6 +954,15 @@ fun CockpitScreen(
                     onDismiss = onDismissCompletedRide
                 )
             }
+        }
+
+        // Rain-Lock touch shield (absorbs stray raindrop taps; hold 1.1s to unlock; SOS still breaks through)
+        AnimatedVisibility(
+            visible = rainLocked && activeSosImpactG == null,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(180)),
+        ) {
+            RainLockOverlay(onUnlock = { rainLocked = false })
         }
 
         AnimatedVisibility(
@@ -2923,6 +2935,7 @@ private fun OsTaskbar(
     onOpenDialer: () -> Unit,
     onToggleTorch: () -> Unit,
     onToggleDaylight: () -> Unit,
+    onToggleRainLock: () -> Unit,
     onOpenOledHud: () -> Unit,
     onTriggerVoice: () -> Unit,
     onShareBeacon: () -> Unit,
@@ -3177,6 +3190,7 @@ private fun OsTaskbar(
                         )
                         TaskbarShortcut.VOICE -> MiniIconButton(Icons.Rounded.Mic, onTriggerVoice)
                         TaskbarShortcut.BEACON -> MiniIconButton(Icons.Rounded.Share, onShareBeacon)
+                        TaskbarShortcut.RAIN_LOCK -> MiniIconButton(Icons.Rounded.WaterDrop, onToggleRainLock)
                         TaskbarShortcut.CAMERA -> MiniIconButton(Icons.Rounded.CameraAlt, onOpenCamera)
                         TaskbarShortcut.DIALER -> MiniIconButton(Icons.Rounded.Phone, onOpenDialer)
                         TaskbarShortcut.TORCH -> MiniIconButton(Icons.Rounded.FlashlightOn, onToggleTorch)
@@ -4065,6 +4079,78 @@ private fun OverspeedFlashOverlay(
                         letterSpacing = 1.6.sp
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Invisible rain-proof touch shield keeping speed, turn arrow & map fully readable
+ * while absorbing stray raindrop taps. Hold the frosted pill for 1.1s to unlock.
+ */
+@Composable
+private fun RainLockOverlay(onUnlock: () -> Unit) {
+    val c = LocalRedLineColors.current
+    val scope = rememberCoroutineScope()
+    val holdProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.06f))
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { /* absorb stray raindrop taps */ })
+            },
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(bottom = 104.dp)
+                .width(248.dp)
+                .height(48.dp)
+                .redLineHudPill(cornerOverride = 999.dp, borderAccent = Color(0xFF38BDF8))
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onPress = {
+                            val job = scope.launch {
+                                holdProgress.snapTo(0f)
+                                holdProgress.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = tween(durationMillis = 1100, easing = LinearEasing),
+                                )
+                                if (holdProgress.value >= 0.99f) onUnlock()
+                            }
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                job.cancel()
+                                scope.launch { holdProgress.animateTo(0f, tween(180)) }
+                            }
+                        }
+                    )
+                },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(holdProgress.value.coerceIn(0f, 1f))
+                    .clip(CircleShape)
+                    .background(Color(0xFF38BDF8).copy(alpha = 0.40f))
+            )
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                Icon(Icons.Rounded.WaterDrop, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
+                Text(
+                    text = if (holdProgress.value > 0.05f) "KEEP HOLDING..." else "RAIN LOCK • HOLD TO UNLOCK",
+                    color = c.textPrimary,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.8.sp,
+                )
             }
         }
     }
