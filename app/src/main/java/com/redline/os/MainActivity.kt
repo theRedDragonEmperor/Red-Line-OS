@@ -419,6 +419,7 @@ private class CockpitCallbacks(
     val onToggleLyricsBeatGlow: () -> Unit = { viewModel.toggleLyricsBeatGlow() }
     val onToggleLyricsTypewriter: () -> Unit = { viewModel.toggleLyricsTypewriter() }
     val onToggleLyricsTiltFlip: () -> Unit = { viewModel.toggleLyricsTiltFlip() }
+    val onSelectLyricsAnimationStyle: (com.redline.os.core.model.LyricsAnimationStyle) -> Unit = { viewModel.setLyricsAnimationStyle(it) }
     val onSelectLyricsFontSize: (com.redline.os.core.model.LyricsFontSize) -> Unit = { viewModel.setLyricsFontSize(it) }
     val onBrightnessChange: (Float) -> Unit = { viewModel.setScreenBrightness(it) }
     val onSelectThermalChime: (com.redline.os.core.model.ThermalChimeMode) -> Unit = { viewModel.setThermalChime(it) }
@@ -458,7 +459,10 @@ private class CockpitCallbacks(
     val onMediaNext: () -> Unit = { viewModel.mediaBridge.skipNext() }
     val onMediaPrev: () -> Unit = { viewModel.mediaBridge.skipPrev() }
     val onMediaSeekBy: (Long) -> Unit = { viewModel.mediaBridge.seekByMs(it) }
-    val onMediaSeekTo: (Long) -> Unit = { viewModel.mediaBridge.seekToMs(it) }
+    val onMediaSeekTo: (Long) -> Unit = { ms ->
+        if (viewModel.localPlayer.state.value.isPlaying) viewModel.localPlayer.seekToMs(ms)
+        else viewModel.mediaBridge.seekToMs(ms)
+    }
     val onMediaToggleShuffle: () -> Unit = { viewModel.mediaBridge.toggleShuffle() }
     val onMediaCycleRepeat: () -> Unit = { viewModel.mediaBridge.cycleRepeatMode() }
     val onMediaSkipQueueItem: (Long) -> Unit = { viewModel.mediaBridge.skipToQueueItem(it) }
@@ -471,6 +475,8 @@ private class CockpitCallbacks(
     val onLocalNext: () -> Unit = { viewModel.localPlayer.skipNext() }
     val onLocalPrev: () -> Unit = { viewModel.localPlayer.skipPrev() }
     val onLocalSeekBy: (Long) -> Unit = { viewModel.localPlayer.seekByMs(it) }
+    val onCycleLocalCrossfade: () -> Unit = { viewModel.localPlayer.cycleCrossfade() }
+    val onCycleLocalSleepTimer: () -> Unit = { viewModel.localPlayer.cycleSleepTimer() }
     val onNotify: (String, String) -> Unit = { title, msg ->
         viewModel.showAlert(title, msg, AlertSeverity.INFO)
     }
@@ -680,6 +686,7 @@ private fun CockpitScreenHost(
         onToggleLyricsBeatGlow = cb.onToggleLyricsBeatGlow,
         onToggleLyricsTypewriter = cb.onToggleLyricsTypewriter,
         onToggleLyricsTiltFlip = cb.onToggleLyricsTiltFlip,
+        onSelectLyricsAnimationStyle = cb.onSelectLyricsAnimationStyle,
         onSelectLyricsFontSize = cb.onSelectLyricsFontSize,
         onBrightnessChange = cb.onBrightnessChange,
         onSelectThermalChime = cb.onSelectThermalChime,
@@ -726,6 +733,8 @@ private fun CockpitScreenHost(
         onLocalNext = cb.onLocalNext,
         onLocalPrev = cb.onLocalPrev,
         onLocalSeekBy = cb.onLocalSeekBy,
+        onCycleLocalCrossfade = cb.onCycleLocalCrossfade,
+        onCycleLocalSleepTimer = cb.onCycleLocalSleepTimer,
         onNotify = cb.onNotify,
         onOpenFeedback = cb.onOpenFeedback,
         onCloseFeedback = cb.onCloseFeedback,

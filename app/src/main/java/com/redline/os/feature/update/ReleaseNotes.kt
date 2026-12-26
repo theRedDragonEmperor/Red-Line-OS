@@ -26,17 +26,17 @@ object ReleaseNotes {
     const val CURRENT_TITLE = "What's New in RedLine OS"
 
     val CURRENT_HIGHLIGHTS: List<String> = listOf(
-        "Sharp curve, hairpin & OSM speed-breaker warnings with female voice alerts.",
-        "1-tap Rain-Lock screen shield (hold 1.1s to unlock) & Monthly Ride Stats.",
-        "5-point route weather corridor + 2h rain chance & Offline Map Cache Manager.",
-        "Instant GPS relocation fix & fresh GitHub ECDSA TLS certificate pins.",
-        "Seamless Liquid Glass Media Deck & combined multi-update What's New popup.",
+        "Expanded Now Playing theater, radial audio visualizer & album-art Color Sync.",
+        "Crossfade (2/4/6s), gapless playback & sleep timer (15–60m) for local music.",
+        "6 Lyrics animation presets dropdown with live white mini previews in Settings.",
+        "Lyrics sync nudge (−/+0.5s), ambient wash, night auto-dim & Tr+ subtitle boost.",
+        "White mini visual badges across Settings → System & Curve/Rain-Lock safety.",
     )
 
     /** Unique key per installed build so the popup appears exactly once after every update. */
     fun currentReleaseKey(): String {
         val sha = BuildConfig.BUILD_GIT_SHA.trim().take(7)
-        val suffix = if (sha.isNotEmpty()) sha else "vc${BuildConfig.VERSION_CODE}"
+        val suffix = sha.ifEmpty { "vc${BuildConfig.VERSION_CODE}" }
         return "${BuildConfig.VERSION_NAME}+$suffix"
     }
 

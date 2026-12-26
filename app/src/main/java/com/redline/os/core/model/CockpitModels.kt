@@ -145,6 +145,18 @@ enum class LyricsFontSize(
     XL("XL", 22.5f, 17.5f, 14.5f)
 }
 
+enum class LyricsAnimationStyle(
+    val label: String,
+    val subtitle: String
+) {
+    KINETIC_POP("Kinetic Pop", "Horizontal spring snap & scale"),
+    KARAOKE_WIPE("Karaoke Wipe", "Smooth sweep fill across line"),
+    TILT_3D("3D Tilt Flip", "Perspective flip on new lines"),
+    TYPEWRITER("Typewriter", "Character-by-character reveal"),
+    FLOAT_GLIDE("Float Glide", "Silky vertical slide & soft blur"),
+    MINIMAL_FADE("Minimal Fade", "Calm cross-fade for night rides")
+}
+
 enum class TaskbarShortcut(val label: String) {
     CAMERA("Camera"),
     DIALER("Phone"),
@@ -203,6 +215,7 @@ data class UserPrefs(
     val lyricsBeatGlow: Boolean = true,
     val lyricsTypewriter: Boolean = false,
     val lyricsTiltFlip: Boolean = true,
+    val lyricsAnimationStyle: LyricsAnimationStyle = LyricsAnimationStyle.KINETIC_POP,
     val lyricsFontSize: LyricsFontSize = LyricsFontSize.NORMAL,
     val roadAlertsEnabled: Boolean = true,
     val trafficOverlayEnabled: Boolean = false,

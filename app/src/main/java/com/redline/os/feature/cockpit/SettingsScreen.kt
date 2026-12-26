@@ -4,12 +4,14 @@ import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,8 +35,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BrightnessMedium
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -46,6 +53,8 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -63,8 +72,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -77,6 +93,7 @@ import com.redline.os.BuildConfig
 import com.redline.os.core.model.BrandAccent
 import com.redline.os.core.model.CockpitTelemetryState
 import com.redline.os.core.model.DuckingMode
+import com.redline.os.core.model.LyricsAnimationStyle
 import com.redline.os.core.model.LyricsFontSize
 import com.redline.os.core.model.MediaUiState
 import com.redline.os.core.model.RiderMarkerStyle
@@ -159,6 +176,7 @@ fun SettingsOverlay(
     onToggleLyricsBeatGlow: () -> Unit,
     onToggleLyricsTypewriter: () -> Unit,
     onToggleLyricsTiltFlip: () -> Unit,
+    onSelectLyricsAnimationStyle: (LyricsAnimationStyle) -> Unit,
     onSelectLyricsFontSize: (LyricsFontSize) -> Unit,
     onTestNavChime: () -> Unit,
     onTestOverspeedAlert: () -> Unit,
@@ -676,6 +694,10 @@ fun SettingsOverlay(
                                         title = "LYRICS ANIMATIONS & FONT SIZE",
                                         icon = Icons.Rounded.Subtitles
                                     ) {
+                                        LyricsAnimationDropdown(
+                                            selected = prefs.lyricsAnimationStyle,
+                                            onSelect = onSelectLyricsAnimationStyle
+                                        )
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                             SettingToggleTile("Karaoke Wipe Fill", "Smooth sweep fill across active line", prefs.lyricsWipeFill, Modifier.weight(1f), onToggleLyricsWipeFill)
                                             SettingToggleTile("Blur / Depth Fade", "Soft focus fade on inactive lines", prefs.lyricsBlurDepth, Modifier.weight(1f), onToggleLyricsBlurDepth)
@@ -788,16 +810,44 @@ fun SettingsOverlay(
                                         icon = Icons.Rounded.Settings
                                     ) {
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            SettingsTileButton("Nav Chime", "Test turn alert SFX", c.accent, Modifier.weight(1f), onTestNavChime)
-                                            SettingsTileButton("Overspeed Alert", "Test shift beep & flash", Color(0xFFF59E0B), Modifier.weight(1f), onTestOverspeedAlert)
-                                            SettingsTileButton("Test Call", "Preview incoming popup", Color(0xFF22C55E), Modifier.weight(1f), onTestCall)
+                                            SettingsTileButton(
+                                                "Nav Chime", "Test turn alert SFX", c.accent, Modifier.weight(1f),
+                                                visual = { SystemTileVisualGlyph(SystemVisualKind.NAV_CHIME, c.accent) },
+                                                onClick = onTestNavChime
+                                            )
+                                            SettingsTileButton(
+                                                "Overspeed Alert", "Test shift beep & flash", Color(0xFFF59E0B), Modifier.weight(1f),
+                                                visual = { SystemTileVisualGlyph(SystemVisualKind.OVERSPEED, Color(0xFFF59E0B)) },
+                                                onClick = onTestOverspeedAlert
+                                            )
+                                            SettingsTileButton(
+                                                "Test Call", "Preview incoming popup", Color(0xFF22C55E), Modifier.weight(1f),
+                                                visual = { SystemTileVisualGlyph(SystemVisualKind.TEST_CALL, Color(0xFF22C55E)) },
+                                                onClick = onTestCall
+                                            )
                                         }
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            SettingsTileButton("Test Notification", "Preview taskbar toast", Color(0xFF38BDF8), Modifier.weight(1f), onTestNotification)
-                                            SettingsTileButton("Check Updates", "Query GitHub Releases", c.accent, Modifier.weight(1f), onCheckUpdates)
-                                            SettingsTileButton("OLED Minimal HUD", "Open night saver mode", Color(0xFFE4E4E7), Modifier.weight(1f), onOpenOledHud)
+                                            SettingsTileButton(
+                                                "Test Notification", "Preview taskbar toast", Color(0xFF38BDF8), Modifier.weight(1f),
+                                                visual = { SystemTileVisualGlyph(SystemVisualKind.TEST_NOTIF, Color(0xFF38BDF8)) },
+                                                onClick = onTestNotification
+                                            )
+                                            SettingsTileButton(
+                                                "Check Updates", "Query GitHub Releases", c.accent, Modifier.weight(1f),
+                                                visual = { SystemTileVisualGlyph(SystemVisualKind.CHECK_UPDATES, c.accent) },
+                                                onClick = onCheckUpdates
+                                            )
+                                            SettingsTileButton(
+                                                "OLED Minimal HUD", "Open night saver mode", Color(0xFFE4E4E7), Modifier.weight(1f),
+                                                visual = { SystemTileVisualGlyph(SystemVisualKind.OLED_HUD, Color(0xFFE4E4E7)) },
+                                                onClick = onOpenOledHud
+                                            )
                                         }
-                                        SettingsTileButton("Trigger Test Crash SOS", "Safely preview countdown overlay", Color(0xFFEF4444), Modifier.fillMaxWidth(), onTriggerTestSos)
+                                        SettingsTileButton(
+                                            "Trigger Test Crash SOS", "Safely preview countdown overlay", Color(0xFFEF4444), Modifier.fillMaxWidth(),
+                                            visual = { SystemTileVisualGlyph(SystemVisualKind.CRASH_SOS, Color(0xFFEF4444)) },
+                                            onClick = onTriggerTestSos
+                                        )
                                     }
 
                                     // Minimal About Card (App Version + Developer Credentials only)
@@ -818,21 +868,27 @@ fun SettingsOverlay(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Row(
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Text("RedLine OS", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Black)
-                                                    Text(
-                                                        versionLabel,
-                                                        color = c.accent,
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        style = TextStyle(fontFeatureSettings = "tnum")
-                                                    )
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                SystemTileVisualGlyph(SystemVisualKind.APP_MARK, c.accent)
+                                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text("RedLine OS", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                                                        Text(
+                                                            versionLabel,
+                                                            color = c.accent,
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            style = TextStyle(fontFeatureSettings = "tnum")
+                                                        )
+                                                    }
+                                                    Text("Built by @theRedDragonEmperor", color = c.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                                 }
-                                                Text("Built by @theRedDragonEmperor", color = c.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                             }
                                             Row(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -848,6 +904,7 @@ fun SettingsOverlay(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
+                                                    Icon(Icons.Rounded.BugReport, contentDescription = null, tint = c.accent, modifier = Modifier.size(14.dp))
                                                     Text("Send Feedback / Report Bug", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                                                 }
                                                 Row(
@@ -868,6 +925,7 @@ fun SettingsOverlay(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
+                                                    Icon(Icons.Rounded.Code, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(14.dp))
                                                     Text("GitHub", color = c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                                                     Text("↗", color = c.accent, fontSize = 11.sp, fontWeight = FontWeight.Black)
                                                 }
@@ -1061,18 +1119,317 @@ private fun SettingsTileButton(
     subtitle: String,
     accent: Color,
     modifier: Modifier = Modifier,
+    visual: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val c = LocalRedLineColors.current
-    Column(
+    Row(
         modifier = modifier
             .redLineInsetCard(accentRim = accent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(title, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, color = c.textSecondary, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (visual != null) {
+            visual()
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f, fill = false)) {
+            Text(title, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = c.textSecondary, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private enum class SystemVisualKind {
+    NAV_CHIME,
+    OVERSPEED,
+    TEST_CALL,
+    TEST_NOTIF,
+    CHECK_UPDATES,
+    OLED_HUD,
+    CRASH_SOS,
+    APP_MARK
+}
+
+@Composable
+private fun SystemTileVisualGlyph(kind: SystemVisualKind, accent: Color) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.Black.copy(alpha = 0.36f))
+            .border(1.dp, accent.copy(alpha = 0.58f), RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(20.dp)) {
+            val w = size.width
+            val h = size.height
+            val white = Color.White
+            val stroke = 1.8.dp.toPx()
+            when (kind) {
+                SystemVisualKind.NAV_CHIME -> {
+                    // Turn arrow + white sound arc
+                    val arrow = Path().apply {
+                        moveTo(w * 0.24f, h * 0.80f)
+                        lineTo(w * 0.24f, h * 0.34f)
+                        lineTo(w * 0.56f, h * 0.34f)
+                    }
+                    drawPath(arrow, white, style = Stroke(stroke, cap = StrokeCap.Round))
+                    drawLine(white, Offset(w * 0.44f, h * 0.20f), Offset(w * 0.58f, h * 0.34f), stroke, StrokeCap.Round)
+                    drawLine(white, Offset(w * 0.44f, h * 0.48f), Offset(w * 0.58f, h * 0.34f), stroke, StrokeCap.Round)
+                    drawArc(white.copy(alpha = 0.82f), -42f, 84f, false, Offset(w * 0.48f, h * 0.16f), Size(w * 0.42f, h * 0.68f), style = Stroke(stroke * 0.8f, cap = StrokeCap.Round))
+                }
+                SystemVisualKind.OVERSPEED -> {
+                    // Tachometer arc + angled needle + alert dot
+                    drawArc(white.copy(alpha = 0.45f), 150f, 240f, false, Offset(w * 0.10f, h * 0.16f), Size(w * 0.80f, h * 0.80f), style = Stroke(stroke, cap = StrokeCap.Round))
+                    drawArc(white, 290f, 95f, false, Offset(w * 0.10f, h * 0.16f), Size(w * 0.80f, h * 0.80f), style = Stroke(stroke * 1.15f, cap = StrokeCap.Round))
+                    drawLine(white, Offset(w * 0.50f, h * 0.58f), Offset(w * 0.80f, h * 0.30f), stroke, StrokeCap.Round)
+                    drawCircle(white, w * 0.09f, Offset(w * 0.50f, h * 0.58f))
+                }
+                SystemVisualKind.TEST_CALL -> {
+                    // Handset silhouette + ring arcs
+                    drawArc(white, 190f, 110f, false, Offset(w * 0.12f, h * 0.24f), Size(w * 0.62f, h * 0.62f), style = Stroke(stroke * 1.25f, cap = StrokeCap.Round))
+                    drawArc(white.copy(alpha = 0.82f), -50f, 80f, false, Offset(w * 0.44f, h * 0.08f), Size(w * 0.46f, h * 0.46f), style = Stroke(stroke * 0.78f, cap = StrokeCap.Round))
+                    drawArc(white.copy(alpha = 0.55f), -50f, 80f, false, Offset(w * 0.32f, h * -0.02f), Size(w * 0.66f, h * 0.66f), style = Stroke(stroke * 0.65f, cap = StrokeCap.Round))
+                }
+                SystemVisualKind.TEST_NOTIF -> {
+                    // Floating pill toast banner with dot + bars
+                    drawRoundRect(white.copy(alpha = 0.90f), Offset(w * 0.06f, h * 0.28f), Size(w * 0.88f, h * 0.44f), CornerRadius(h * 0.22f), style = Stroke(stroke * 0.9f))
+                    drawCircle(white, w * 0.09f, Offset(w * 0.25f, h * 0.50f))
+                    drawLine(white, Offset(w * 0.42f, h * 0.43f), Offset(w * 0.78f, h * 0.43f), stroke * 0.85f, StrokeCap.Round)
+                    drawLine(white.copy(alpha = 0.6f), Offset(w * 0.42f, h * 0.59f), Offset(w * 0.66f, h * 0.59f), stroke * 0.7f, StrokeCap.Round)
+                }
+                SystemVisualKind.CHECK_UPDATES -> {
+                    // Clean circular sync arc + downward arrow
+                    drawArc(white.copy(alpha = 0.85f), -40f, 260f, false, Offset(w * 0.12f, h * 0.12f), Size(w * 0.76f, h * 0.76f), style = Stroke(stroke * 0.9f, cap = StrokeCap.Round))
+                    drawLine(white, Offset(w * 0.50f, h * 0.28f), Offset(w * 0.50f, h * 0.66f), stroke, StrokeCap.Round)
+                    drawLine(white, Offset(w * 0.36f, h * 0.54f), Offset(w * 0.50f, h * 0.68f), stroke, StrokeCap.Round)
+                    drawLine(white, Offset(w * 0.64f, h * 0.54f), Offset(w * 0.50f, h * 0.68f), stroke, StrokeCap.Round)
+                }
+                SystemVisualKind.OLED_HUD -> {
+                    // Monochrome night screen frame with big speed bar
+                    drawRoundRect(white, Offset(w * 0.08f, h * 0.20f), Size(w * 0.84f, h * 0.60f), CornerRadius(3.dp.toPx()), style = Stroke(stroke * 0.9f))
+                    drawLine(white, Offset(w * 0.22f, h * 0.46f), Offset(w * 0.58f, h * 0.46f), stroke * 1.4f, StrokeCap.Round)
+                    drawLine(white.copy(alpha = 0.55f), Offset(w * 0.22f, h * 0.64f), Offset(w * 0.74f, h * 0.64f), stroke * 0.75f, StrokeCap.Round)
+                }
+                SystemVisualKind.CRASH_SOS -> {
+                    // Warning triangle + exclamation bar
+                    val tri = Path().apply {
+                        moveTo(w * 0.50f, h * 0.14f)
+                        lineTo(w * 0.90f, h * 0.84f)
+                        lineTo(w * 0.10f, h * 0.84f)
+                        close()
+                    }
+                    drawPath(tri, white, style = Stroke(stroke, cap = StrokeCap.Round))
+                    drawLine(white, Offset(w * 0.50f, h * 0.40f), Offset(w * 0.50f, h * 0.60f), stroke, StrokeCap.Round)
+                    drawCircle(white, w * 0.06f, Offset(w * 0.50f, h * 0.73f))
+                }
+                SystemVisualKind.APP_MARK -> {
+                    // RedLine OS speed-slash emblem in white
+                    drawArc(white.copy(alpha = 0.55f), 145f, 250f, false, Offset(w * 0.08f, h * 0.08f), Size(w * 0.84f, h * 0.84f), style = Stroke(stroke, cap = StrokeCap.Round))
+                    drawLine(white, Offset(w * 0.30f, h * 0.72f), Offset(w * 0.74f, h * 0.28f), stroke * 1.35f, StrokeCap.Round)
+                    drawCircle(accent, w * 0.12f, Offset(w * 0.74f, h * 0.28f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsAnimationDropdown(
+    selected: LyricsAnimationStyle,
+    onSelect: (LyricsAnimationStyle) -> Unit
+) {
+    val c = LocalRedLineColors.current
+    val ui = LocalRedLineUiTokens.current
+    var expanded by remember { mutableStateOf(false) }
+    val chevronDeg by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(180, easing = FastOutSlowInEasing),
+        label = "lyricsAnimChevron"
+    )
+
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            "Animation Style",
+            color = c.textPrimary,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(ui.controlCorner))
+                    .background(c.surfaceElevated)
+                    .border(
+                        width = if (expanded) 1.3.dp else ui.borderWidth,
+                        color = if (expanded) c.accent.copy(alpha = 0.82f) else c.borderHairline,
+                        shape = RoundedCornerShape(ui.controlCorner)
+                    )
+                    .clickable { expanded = true }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                LyricsAnimationPreviewGlyph(style = selected)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        selected.label,
+                        color = c.textPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        selected.subtitle,
+                        color = c.textSecondary,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = "Choose lyrics animation",
+                    tint = c.accent,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer { rotationZ = chevronDeg }
+                )
+            }
+
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier
+                    .widthIn(min = 270.dp)
+                    .background(Color(0xF00B1120))
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+            ) {
+                LyricsAnimationStyle.entries.forEach { option ->
+                    val isSelected = option == selected
+                    DropdownMenuItem(
+                        onClick = {
+                            onSelect(option)
+                            expanded = false
+                        },
+                        text = {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                LyricsAnimationPreviewGlyph(style = option)
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        option.label,
+                                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.90f),
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelected) FontWeight.Black else FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        option.subtitle,
+                                        color = Color.White.copy(alpha = 0.58f),
+                                        fontSize = 9.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (isSelected) {
+                                    Icon(
+                                        Icons.Rounded.Check,
+                                        contentDescription = "Selected",
+                                        tint = c.accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Crisp white small visual representation of each lyrics animation preset.
+ */
+@Composable
+private fun LyricsAnimationPreviewGlyph(style: LyricsAnimationStyle) {
+    Box(
+        modifier = Modifier
+            .width(46.dp)
+            .height(28.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.Black.copy(alpha = 0.55f))
+            .border(0.9.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(8.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 5.dp)) {
+            val w = size.width
+            val h = size.height
+            val white = Color.White
+            when (style) {
+                LyricsAnimationStyle.KINETIC_POP -> {
+                    // Top dim bar, middle popped right + thick bright bar, bottom dim bar + snap tick
+                    drawLine(white.copy(alpha = 0.35f), Offset(0f, h * 0.18f), Offset(w * 0.52f, h * 0.18f), 1.6.dp.toPx(), StrokeCap.Round)
+                    drawLine(white, Offset(w * 0.20f, h * 0.50f), Offset(w * 0.94f, h * 0.50f), 2.8.dp.toPx(), StrokeCap.Round)
+                    drawLine(white.copy(alpha = 0.85f), Offset(w * 0.04f, h * 0.42f), Offset(w * 0.12f, h * 0.50f), 1.4.dp.toPx(), StrokeCap.Round)
+                    drawLine(white.copy(alpha = 0.85f), Offset(w * 0.04f, h * 0.58f), Offset(w * 0.12f, h * 0.50f), 1.4.dp.toPx(), StrokeCap.Round)
+                    drawLine(white.copy(alpha = 0.35f), Offset(0f, h * 0.82f), Offset(w * 0.48f, h * 0.82f), 1.6.dp.toPx(), StrokeCap.Round)
+                }
+                LyricsAnimationStyle.KARAOKE_WIPE -> {
+                    // Dim full lyric track + bright filled left portion + wipe cursor line
+                    drawLine(white.copy(alpha = 0.28f), Offset(0f, h * 0.50f), Offset(w, h * 0.50f), 3.dp.toPx(), StrokeCap.Round)
+                    drawLine(white, Offset(0f, h * 0.50f), Offset(w * 0.62f, h * 0.50f), 3.dp.toPx(), StrokeCap.Round)
+                    drawLine(white, Offset(w * 0.64f, h * 0.16f), Offset(w * 0.64f, h * 0.84f), 1.6.dp.toPx(), StrokeCap.Round)
+                }
+                LyricsAnimationStyle.TILT_3D -> {
+                    // Perspective tilted white trapezoid card lines
+                    val topLine = Path().apply {
+                        moveTo(w * 0.14f, h * 0.20f)
+                        lineTo(w * 0.86f, h * 0.20f)
+                    }
+                    val card = Path().apply {
+                        moveTo(w * 0.06f, h * 0.36f)
+                        lineTo(w * 0.94f, h * 0.36f)
+                        lineTo(w * 0.84f, h * 0.72f)
+                        lineTo(w * 0.16f, h * 0.72f)
+                        close()
+                    }
+                    drawPath(topLine, white.copy(alpha = 0.40f), style = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round))
+                    drawPath(card, white, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+                    drawLine(white.copy(alpha = 0.90f), Offset(w * 0.22f, h * 0.54f), Offset(w * 0.78f, h * 0.54f), 1.8.dp.toPx(), StrokeCap.Round)
+                }
+                LyricsAnimationStyle.TYPEWRITER -> {
+                    // Typed white dashes + vertical blinking-style caret
+                    drawLine(white, Offset(0f, h * 0.36f), Offset(w * 0.76f, h * 0.36f), 2.1.dp.toPx(), StrokeCap.Round)
+                    drawLine(white, Offset(0f, h * 0.68f), Offset(w * 0.44f, h * 0.68f), 2.1.dp.toPx(), StrokeCap.Round)
+                    drawLine(white, Offset(w * 0.54f, h * 0.48f), Offset(w * 0.54f, h * 0.88f), 2.dp.toPx(), StrokeCap.Round)
+                }
+                LyricsAnimationStyle.FLOAT_GLIDE -> {
+                    // Smooth stacked vertical glide bars + upward chevron arc
+                    drawLine(white.copy(alpha = 0.30f), Offset(w * 0.06f, h * 0.84f), Offset(w * 0.66f, h * 0.84f), 1.6.dp.toPx(), StrokeCap.Round)
+                    drawLine(white, Offset(w * 0.06f, h * 0.46f), Offset(w * 0.74f, h * 0.46f), 2.6.dp.toPx(), StrokeCap.Round)
+                    drawLine(white.copy(alpha = 0.55f), Offset(w * 0.06f, h * 0.14f), Offset(w * 0.58f, h * 0.14f), 1.6.dp.toPx(), StrokeCap.Round)
+                    val up = Path().apply {
+                        moveTo(w * 0.82f, h * 0.44f)
+                        lineTo(w * 0.90f, h * 0.24f)
+                        lineTo(w * 0.98f, h * 0.44f)
+                    }
+                    drawPath(up, white.copy(alpha = 0.92f), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+                    drawLine(white.copy(alpha = 0.82f), Offset(w * 0.90f, h * 0.26f), Offset(w * 0.90f, h * 0.82f), 1.3.dp.toPx(), StrokeCap.Round)
+                }
+                LyricsAnimationStyle.MINIMAL_FADE -> {
+                    // Clean centered bars fading smoothly top → center → bottom
+                    drawLine(white.copy(alpha = 0.28f), Offset(w * 0.20f, h * 0.18f), Offset(w * 0.80f, h * 0.18f), 1.6.dp.toPx(), StrokeCap.Round)
+                    drawLine(white, Offset(w * 0.08f, h * 0.50f), Offset(w * 0.92f, h * 0.50f), 2.7.dp.toPx(), StrokeCap.Round)
+                    drawLine(white.copy(alpha = 0.28f), Offset(w * 0.20f, h * 0.82f), Offset(w * 0.80f, h * 0.82f), 1.6.dp.toPx(), StrokeCap.Round)
+                }
+            }
+        }
     }
 }
 

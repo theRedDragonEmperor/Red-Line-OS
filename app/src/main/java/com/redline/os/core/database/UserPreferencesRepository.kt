@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.redline.os.core.model.BrandAccent
 import com.redline.os.core.model.DuckingMode
+import com.redline.os.core.model.LyricsAnimationStyle
 import com.redline.os.core.model.LyricsFontSize
 import com.redline.os.core.model.MapOrientationMode
 import com.redline.os.core.model.MapStyleOption
@@ -71,6 +72,7 @@ class UserPreferencesRepository @Inject constructor(
         val LYRICS_BEAT_GLOW = booleanPreferencesKey("lyrics_beat_glow")
         val LYRICS_TYPEWRITER = booleanPreferencesKey("lyrics_typewriter")
         val LYRICS_TILT_FLIP = booleanPreferencesKey("lyrics_tilt_flip")
+        val LYRICS_ANIM_STYLE = stringPreferencesKey("lyrics_animation_style")
         val LYRICS_FONT_SIZE = stringPreferencesKey("lyrics_font_size")
         val ROAD_ALERTS = booleanPreferencesKey("road_alerts_enabled")
         val TRAFFIC_OVERLAY = booleanPreferencesKey("traffic_overlay_enabled")
@@ -127,6 +129,7 @@ class UserPreferencesRepository @Inject constructor(
             lyricsBeatGlow = p[Keys.LYRICS_BEAT_GLOW] ?: true,
             lyricsTypewriter = p[Keys.LYRICS_TYPEWRITER] ?: false,
             lyricsTiltFlip = p[Keys.LYRICS_TILT_FLIP] ?: true,
+            lyricsAnimationStyle = runCatching { LyricsAnimationStyle.valueOf(p[Keys.LYRICS_ANIM_STYLE] ?: "") }.getOrDefault(LyricsAnimationStyle.KINETIC_POP),
             lyricsFontSize = runCatching { LyricsFontSize.valueOf(p[Keys.LYRICS_FONT_SIZE] ?: "") }.getOrDefault(LyricsFontSize.NORMAL),
             roadAlertsEnabled = p[Keys.ROAD_ALERTS] ?: true,
             trafficOverlayEnabled = p[Keys.TRAFFIC_OVERLAY] ?: false,
@@ -179,6 +182,7 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setLyricsBeatGlow(value: Boolean) = context.redLineDataStore.edit { it[Keys.LYRICS_BEAT_GLOW] = value }
     suspend fun setLyricsTypewriter(value: Boolean) = context.redLineDataStore.edit { it[Keys.LYRICS_TYPEWRITER] = value }
     suspend fun setLyricsTiltFlip(value: Boolean) = context.redLineDataStore.edit { it[Keys.LYRICS_TILT_FLIP] = value }
+    suspend fun setLyricsAnimationStyle(value: LyricsAnimationStyle) = context.redLineDataStore.edit { it[Keys.LYRICS_ANIM_STYLE] = value.name }
     suspend fun setLyricsFontSize(value: LyricsFontSize) = context.redLineDataStore.edit { it[Keys.LYRICS_FONT_SIZE] = value.name }
     suspend fun setRoadAlertsEnabled(value: Boolean) = context.redLineDataStore.edit { it[Keys.ROAD_ALERTS] = value }
     suspend fun setTrafficOverlay(value: Boolean) = context.redLineDataStore.edit { it[Keys.TRAFFIC_OVERLAY] = value }

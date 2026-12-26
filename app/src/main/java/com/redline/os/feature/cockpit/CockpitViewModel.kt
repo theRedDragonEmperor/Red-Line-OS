@@ -27,6 +27,7 @@ import com.redline.os.core.model.CockpitTelemetryState
 import com.redline.os.core.model.CompletedRideBanner
 import com.redline.os.core.model.DuckingMode
 import com.redline.os.core.model.LiveRideStats
+import com.redline.os.core.model.LyricsAnimationStyle
 import com.redline.os.core.model.LyricsFontSize
 import com.redline.os.core.model.MapOrientationMode
 import com.redline.os.core.model.MapStyleOption
@@ -2328,6 +2329,65 @@ class CockpitViewModel @Inject constructor(
                     "${nearest.name} • ${String.format(Locale.US, "%.1f km", nearest.distanceKm)} (${stops.size} found)",
                     AlertSeverity.SUCCESS
                 )
+            }
+        }
+    }
+    fun setLyricsAnimationStyle(style: LyricsAnimationStyle) = viewModelScope.launch {
+        prefsRepo.setLyricsAnimationStyle(style)
+        when (style) {
+            LyricsAnimationStyle.KINETIC_POP -> {
+                prefsRepo.setLyricsWipeFill(false)
+                prefsRepo.setLyricsBlurDepth(true)
+                prefsRepo.setLyricsScaleGlow(true)
+                prefsRepo.setLyricsSpringSlide(true)
+                prefsRepo.setLyricsBeatGlow(true)
+                prefsRepo.setLyricsTypewriter(false)
+                prefsRepo.setLyricsTiltFlip(false)
+            }
+            LyricsAnimationStyle.KARAOKE_WIPE -> {
+                prefsRepo.setLyricsWipeFill(true)
+                prefsRepo.setLyricsBlurDepth(true)
+                prefsRepo.setLyricsScaleGlow(true)
+                prefsRepo.setLyricsSpringSlide(false)
+                prefsRepo.setLyricsBeatGlow(true)
+                prefsRepo.setLyricsTypewriter(false)
+                prefsRepo.setLyricsTiltFlip(false)
+            }
+            LyricsAnimationStyle.TILT_3D -> {
+                prefsRepo.setLyricsWipeFill(false)
+                prefsRepo.setLyricsBlurDepth(true)
+                prefsRepo.setLyricsScaleGlow(true)
+                prefsRepo.setLyricsSpringSlide(true)
+                prefsRepo.setLyricsBeatGlow(true)
+                prefsRepo.setLyricsTypewriter(false)
+                prefsRepo.setLyricsTiltFlip(true)
+            }
+            LyricsAnimationStyle.TYPEWRITER -> {
+                prefsRepo.setLyricsWipeFill(false)
+                prefsRepo.setLyricsBlurDepth(false)
+                prefsRepo.setLyricsScaleGlow(true)
+                prefsRepo.setLyricsSpringSlide(false)
+                prefsRepo.setLyricsBeatGlow(true)
+                prefsRepo.setLyricsTypewriter(true)
+                prefsRepo.setLyricsTiltFlip(false)
+            }
+            LyricsAnimationStyle.FLOAT_GLIDE -> {
+                prefsRepo.setLyricsWipeFill(false)
+                prefsRepo.setLyricsBlurDepth(true)
+                prefsRepo.setLyricsScaleGlow(false)
+                prefsRepo.setLyricsSpringSlide(true)
+                prefsRepo.setLyricsBeatGlow(false)
+                prefsRepo.setLyricsTypewriter(false)
+                prefsRepo.setLyricsTiltFlip(false)
+            }
+            LyricsAnimationStyle.MINIMAL_FADE -> {
+                prefsRepo.setLyricsWipeFill(false)
+                prefsRepo.setLyricsBlurDepth(false)
+                prefsRepo.setLyricsScaleGlow(false)
+                prefsRepo.setLyricsSpringSlide(false)
+                prefsRepo.setLyricsBeatGlow(false)
+                prefsRepo.setLyricsTypewriter(false)
+                prefsRepo.setLyricsTiltFlip(false)
             }
         }
     }
