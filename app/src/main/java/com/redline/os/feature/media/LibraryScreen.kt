@@ -322,16 +322,19 @@ fun LibraryScreen(
                             MiniLibIcon(Icons.Rounded.Forward10, "Forward 10s") { onLocalSeekBy(10_000L) }
                         }
                     } else {
-                        Text(
-                            "Open App ↗",
-                            color = c.accent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
+                        Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .redLineGlassChip(accentColor = c.accent)
                                 .clickable(onClick = onOpenActiveApp)
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                        )
+                                .padding(horizontal = 11.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                "Open App ↗",
+                                color = c.accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                        }
                     }
                 }
 

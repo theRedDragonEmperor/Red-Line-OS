@@ -39,18 +39,26 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Traffic
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Watch
+import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -513,6 +521,7 @@ fun SettingsOverlay(
                                                 subtitle = "High-contrast light palette for bright rides",
                                                 checked = prefs.isDaylight,
                                                 modifier = Modifier.weight(1f),
+                                                leadingIcon = Icons.Rounded.LightMode,
                                                 onToggle = onToggleDaylight
                                             )
                                             SettingToggleTile(
@@ -520,6 +529,7 @@ fun SettingsOverlay(
                                                 subtitle = "Auto Dark/Light via GPS sunrise & sunset",
                                                 checked = prefs.autoDaylightEnabled,
                                                 modifier = Modifier.weight(1f),
+                                                leadingIcon = Icons.Rounded.WbTwilight,
                                                 onToggle = onToggleAutoDaylight
                                             )
                                         }
@@ -528,6 +538,7 @@ fun SettingsOverlay(
                                             subtitle = "Swap map panel and media deck positions",
                                             checked = prefs.isMapRightFlipped,
                                             modifier = Modifier.fillMaxWidth(),
+                                            leadingIcon = Icons.Rounded.SwapHoriz,
                                             onToggle = onToggleFlip
                                         )
                                     }
@@ -605,6 +616,7 @@ fun SettingsOverlay(
                                                 subtitle = "Show real-time congestion flow overlay",
                                                 checked = prefs.trafficOverlayEnabled,
                                                 modifier = Modifier.weight(1f),
+                                                leadingIcon = Icons.Rounded.Traffic,
                                                 onToggle = onToggleTraffic
                                             )
                                             SettingToggleTile(
@@ -612,6 +624,7 @@ fun SettingsOverlay(
                                                 subtitle = "Offline OSM warnings with voice chime",
                                                 checked = prefs.roadAlertsEnabled,
                                                 modifier = Modifier.weight(1f),
+                                                leadingIcon = Icons.Rounded.Speed,
                                                 onToggle = onToggleRoadAlerts
                                             )
                                         }
@@ -621,6 +634,7 @@ fun SettingsOverlay(
                                                 subtitle = "Pause timer & avg speed when stopped >10s",
                                                 checked = prefs.autoPauseRideEnabled,
                                                 modifier = Modifier.weight(1f),
+                                                leadingIcon = Icons.Rounded.PauseCircle,
                                                 onToggle = onToggleAutoPauseRide
                                             )
                                             SettingToggleTile(
@@ -628,6 +642,7 @@ fun SettingsOverlay(
                                                 subtitle = "Update limit live from OSM roads & city zones with voice announcement",
                                                 checked = prefs.autoSpeedLimitEnabled,
                                                 modifier = Modifier.weight(1f),
+                                                leadingIcon = Icons.Rounded.Navigation,
                                                 onToggle = onToggleAutoSpeedLimit
                                             )
                                         }
@@ -763,10 +778,25 @@ fun SettingsOverlay(
                                         icon = Icons.Rounded.NotificationsActive
                                     ) {
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            SettingToggleTile("Watch Overspeed Buzz", "Haptic wrist pulse above speed limit", prefs.watchOverspeedVibe, Modifier.weight(1f), onToggleWatchVibe)
-                                            SettingToggleTile("OBD-II Bike Sync", "Show Gear, RPM & Coolant chip if paired", prefs.obdSyncEnabled, Modifier.weight(1f), onToggleObdSync)
+                                            SettingToggleTile(
+                                                "Watch Overspeed Buzz", "Haptic wrist pulse above speed limit",
+                                                prefs.watchOverspeedVibe, Modifier.weight(1f),
+                                                leadingIcon = Icons.Rounded.Vibration,
+                                                onToggle = onToggleWatchVibe
+                                            )
+                                            SettingToggleTile(
+                                                "OBD-II Bike Sync", "Show Gear, RPM & Coolant chip if paired",
+                                                prefs.obdSyncEnabled, Modifier.weight(1f),
+                                                leadingIcon = Icons.Rounded.DirectionsCar,
+                                                onToggle = onToggleObdSync
+                                            )
                                         }
-                                        SettingToggleTile("Moving Typing Lockout (>10 km/h)", "Block keyboard entry while riding for safety", prefs.movingLockoutEnabled, Modifier.fillMaxWidth(), onToggleMovingLockout)
+                                        SettingToggleTile(
+                                            "Moving Typing Lockout (>10 km/h)", "Block keyboard entry while riding for safety",
+                                            prefs.movingLockoutEnabled, Modifier.fillMaxWidth(),
+                                            leadingIcon = Icons.Rounded.Keyboard,
+                                            onToggle = onToggleMovingLockout
+                                        )
                                     }
 
                                     SettingsBadgedCard(
@@ -1046,7 +1076,8 @@ private fun SettingToggleTile(
     subtitle: String,
     checked: Boolean,
     modifier: Modifier = Modifier,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    leadingIcon: ImageVector? = null
 ) {
     val c = LocalRedLineColors.current
     val tint by animateColorAsState(
@@ -1059,10 +1090,23 @@ private fun SettingToggleTile(
             .redLineInsetCard(accentRim = if (checked) c.accent else null)
             .background(tint)
             .clickable(onClick = onToggle)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 11.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (leadingIcon != null) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 9.dp)
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color.Black.copy(alpha = 0.34f))
+                    .border(0.9.dp, if (checked) c.accent.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.22f), RoundedCornerShape(9.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(leadingIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            }
+        }
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(title, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, color = c.textSecondary, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -224,7 +224,7 @@ fun RouteLauncherOverlay(
     Surface(
         modifier = Modifier
             .fillMaxSize()
-            .padding(bottom = if (imeVisible) 0.dp else 94.dp)
+            .padding(bottom = if (imeVisible) 0.dp else 92.dp)
             .windowInsetsPadding(WindowInsets.ime),
         color = Color.Transparent,
     ) {
@@ -233,8 +233,8 @@ fun RouteLauncherOverlay(
                 .fillMaxSize()
                 .background(c.bgCockpit.copy(alpha = deepScrimAlpha))
                 .background(brushes.ambientBackdrop)
-                .padding(horizontal = 18.dp, vertical = if (imeVisible) 8.dp else 12.dp),
-            verticalArrangement = Arrangement.spacedBy(if (imeVisible) 6.dp else 9.dp),
+                .padding(horizontal = 18.dp, vertical = if (imeVisible) 10.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(if (imeVisible) 7.dp else 10.dp),
         ) {
             GlassTopReflection()
 

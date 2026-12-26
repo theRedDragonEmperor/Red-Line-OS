@@ -61,7 +61,7 @@ fun FeedbackDialog(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(bottom = 86.dp)
+            .padding(bottom = 92.dp)
             .redLineOverlayBackdrop()
             .imePadding()
             .clickable(enabled = !submitting, onClick = onClose)
@@ -76,7 +76,7 @@ fun FeedbackDialog(
                 .clickable(enabled = false) {}
                 .verticalScroll(rememberScrollState())
                 .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(11.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             GlassTopReflection()
             Row(
@@ -84,7 +84,23 @@ fun FeedbackDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Feedback", color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .redLineGlassControl(active = true, accentColor = c.accent, cornerOverride = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("!", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                    }
+                    Column {
+                        Text("FEEDBACK", color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 0.6.sp)
+                        Text("Direct to RedLine OS repo", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .size(32.dp)

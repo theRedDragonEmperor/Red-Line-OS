@@ -2,11 +2,7 @@ package com.redline.os.feature.media
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -90,7 +86,6 @@ import com.redline.os.core.ui.theme.redLineGlassChip
 import com.redline.os.core.ui.theme.redLineGlassControl
 import com.redline.os.core.ui.theme.redLineHudPill
 import com.redline.os.feature.cockpit.TacticalSlider
-import java.util.Calendar
 import java.util.Locale
 
 /**
@@ -130,16 +125,12 @@ fun ExpandedNowPlayingOverlay(
     val listState = rememberLazyListState()
     val snapBackScope = rememberCoroutineScope()
     var userBrowsing by remember { mutableStateOf(false) }
-    var syncOffsetSteps by remember(media.title, media.artist) { mutableIntStateOf(0) } // 1 step = 500ms
     var translationMode by remember { mutableIntStateOf(1) } // 0 = OFF, 1 = EN, 2 = HINGLISH
-    var trBoostEnabled by remember { mutableStateOf(false) }
-    val effectivePosMs = (media.positionMs + syncOffsetSteps * 500L).coerceAtLeast(0L)
-    val isNightDim = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) !in 6..17 }
 
-    val activeIdx = remember(lyrics.syncedLines, effectivePosMs) {
+    val activeIdx = remember(lyrics.syncedLines, media.positionMs) {
         if (!lyrics.hasSynced) -1
         else {
-            val pos = effectivePosMs + 250L
+            val pos = media.positionMs + 250L
             lyrics.syncedLines.indexOfLast { it.timestampMs <= pos }.coerceAtLeast(0)
         }
     }
@@ -446,39 +437,13 @@ fun ExpandedNowPlayingOverlay(
                     }
                 }
 
-                // Right Pane: Large Live Lyrics with Ambient Wash, Offset, Auto-Dim, Kinetic Pop & Tr+
-                val ambientWashAlpha = if (media.isPlaying) {
-                    val washInf = rememberInfiniteTransition(label = "expLyricsWash")
-                    val wa by washInf.animateFloat(
-                        initialValue = 0.14f,
-                        targetValue = 0.27f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(durationMillis = 1280, easing = FastOutSlowInEasing),
-                            repeatMode = RepeatMode.Reverse,
-                        ),
-                        label = "expWashAlpha",
-                    )
-                    wa
-                } else 0.08f
+                // Right Pane: Clean Live Lyrics with Smooth Edge Fades & Single Translation Chip
                 Box(
                     modifier = Modifier
                         .weight(0.54f)
                         .fillMaxHeight()
                         .redLineGlassCard(cornerOverride = 22.dp),
                 ) {
-                    Canvas(modifier = Modifier.matchParentSize()) {
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    effectiveAccent.copy(alpha = ambientWashAlpha),
-                                    effectiveAccent.copy(alpha = ambientWashAlpha * 0.3f),
-                                    Color.Transparent,
-                                ),
-                                center = Offset(size.width * 0.22f, size.height * 0.24f),
-                                radius = size.maxDimension * 0.9f,
-                            )
-                        )
-                    }
                     Box(modifier = Modifier.matchParentSize(), contentAlignment = Alignment.TopCenter) { GlassTopReflection() }
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (!lyrics.isLoading && !lyrics.isEmpty) {
@@ -502,86 +467,21 @@ fun ExpandedNowPlayingOverlay(
                                     letterSpacing = 1.2.sp,
                                 )
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (translationMode > 0) effectiveAccent.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.12f))
+                                        .border(
+                                            1.dp,
+                                            if (translationMode > 0) effectiveAccent.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.24f),
+                                            RoundedCornerShape(999.dp),
+                                        )
+                                        .clickable { translationMode = (translationMode + 1) % 3 }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    if (lyrics.hasSynced) {
-                                        val offsetLabel = if (syncOffsetSteps == 0) "0.0s"
-                                        else String.format(Locale.US, "%+.1fs", syncOffsetSteps * 0.5f)
-                                        Row(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(999.dp))
-                                                .background(if (syncOffsetSteps != 0) effectiveAccent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f))
-                                                .border(
-                                                    1.dp,
-                                                    if (syncOffsetSteps != 0) effectiveAccent.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.18f),
-                                                    RoundedCornerShape(999.dp),
-                                                ),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                "−",
-                                                color = c.textPrimary,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Black,
-                                                modifier = Modifier
-                                                    .clickable { syncOffsetSteps = (syncOffsetSteps - 1).coerceAtLeast(-10) }
-                                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                                            )
-                                            Text(
-                                                offsetLabel,
-                                                color = if (syncOffsetSteps != 0) effectiveAccent else c.textSecondary,
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier
-                                                    .clickable { syncOffsetSteps = 0 }
-                                                    .padding(horizontal = 2.dp, vertical = 3.dp),
-                                            )
-                                            Text(
-                                                "+",
-                                                color = c.textPrimary,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Black,
-                                                modifier = Modifier
-                                                    .clickable { syncOffsetSteps = (syncOffsetSteps + 1).coerceAtMost(10) }
-                                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                                            )
-                                        }
-                                    }
-                                    if (translationMode > 0) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(999.dp))
-                                                .background(if (trBoostEnabled) effectiveAccent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.09f))
-                                                .border(
-                                                    1.dp,
-                                                    if (trBoostEnabled) effectiveAccent.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.20f),
-                                                    RoundedCornerShape(999.dp),
-                                                )
-                                                .clickable { trBoostEnabled = !trBoostEnabled }
-                                                .padding(horizontal = 8.dp, vertical = 3.5.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text("Tr+", color = if (trBoostEnabled) Color.White else c.textSecondary, fontSize = 9.5.sp, fontWeight = FontWeight.Black)
-                                        }
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(if (translationMode > 0) effectiveAccent.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.12f))
-                                            .border(
-                                                1.dp,
-                                                if (translationMode > 0) effectiveAccent.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.24f),
-                                                RoundedCornerShape(999.dp),
-                                            )
-                                            .clickable { translationMode = (translationMode + 1) % 3 }
-                                            .padding(horizontal = 9.dp, vertical = 3.5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    ) {
-                                        Icon(Icons.Rounded.Translate, null, tint = if (translationMode > 0) effectiveAccent else c.textSecondary, modifier = Modifier.size(11.dp))
-                                        Text(modeLabel, color = if (translationMode > 0) Color.White else c.textSecondary, fontSize = 9.5.sp, fontWeight = FontWeight.Black)
-                                    }
+                                    Icon(Icons.Rounded.Translate, null, tint = if (translationMode > 0) effectiveAccent else c.textSecondary, modifier = Modifier.size(12.dp))
+                                    Text(modeLabel, color = if (translationMode > 0) Color.White else c.textSecondary, fontSize = 9.5.sp, fontWeight = FontWeight.Black)
                                 }
                             }
                         }
@@ -598,9 +498,9 @@ fun ExpandedNowPlayingOverlay(
                                             val dist = kotlin.math.abs(idx - activeIdx)
                                             val targetAlpha = when {
                                                 isCur -> 1f
-                                                dist == 1 -> if (isNightDim) 0.42f else 0.56f
-                                                dist == 2 -> if (isNightDim) 0.20f else 0.32f
-                                                else -> if (isNightDim) 0.10f else 0.18f
+                                                dist == 1 -> 0.56f
+                                                dist == 2 -> 0.32f
+                                                else -> 0.18f
                                             }
                                             val animAlpha by animateFloatAsState(
                                                 targetValue = targetAlpha,
@@ -641,7 +541,7 @@ fun ExpandedNowPlayingOverlay(
                                             val nextTs = lyrics.syncedLines.getOrNull(idx + 1)?.timestampMs ?: (line.timestampMs + 3500L)
                                             val lineSpan = (nextTs - line.timestampMs).coerceAtLeast(800L)
                                             val lineProg = if (isCur) {
-                                                ((effectivePosMs - line.timestampMs).toFloat() / lineSpan).coerceIn(0f, 1f)
+                                                ((media.positionMs - line.timestampMs).toFloat() / lineSpan).coerceIn(0f, 1f)
                                             } else 0f
                                             val shownLineText = if (isCur && animationStyle == LyricsAnimationStyle.TYPEWRITER && line.text.isNotEmpty()) {
                                                 val chars = (line.text.length * (lineProg * 1.18f).coerceIn(0.08f, 1f))
@@ -653,7 +553,6 @@ fun ExpandedNowPlayingOverlay(
                                                 2 -> line.hinglishText ?: line.translatedText
                                                 else -> null
                                             }
-                                            val trBoost = if (trBoostEnabled) 3f else 0f
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -695,10 +594,10 @@ fun ExpandedNowPlayingOverlay(
                                                     Text(
                                                         text = translated,
                                                         color = if (isCur) Color(0xFFBAE6FD) else c.textSecondary,
-                                                        fontSize = ((if (isCur) 13.5f else 11.5f) + trBoost).sp,
+                                                        fontSize = if (isCur) 13.5.sp else 11.5.sp,
                                                         fontStyle = FontStyle.Italic,
                                                         fontWeight = if (isCur) FontWeight.Medium else FontWeight.Normal,
-                                                        lineHeight = ((if (isCur) 17.5f else 15.5f) + trBoost).sp,
+                                                        lineHeight = if (isCur) 17.5.sp else 15.5.sp,
                                                     )
                                                 }
                                                 if (isCur) {
@@ -776,9 +675,7 @@ fun ExpandedNowPlayingOverlay(
                                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text(line, color = c.textPrimary, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
                                                 if (!tr.isNullOrBlank()) {
-                                                    val plainTrSp = if (trBoostEnabled) 15.sp else 12.5.sp
-                                                    val plainTrLh = if (trBoostEnabled) 20.sp else 16.5.sp
-                                                    Text(tr, color = Color(0xFFBAE6FD).copy(alpha = 0.85f), fontSize = plainTrSp, fontStyle = FontStyle.Italic, lineHeight = plainTrLh)
+                                                    Text(tr, color = Color(0xFFBAE6FD).copy(alpha = 0.85f), fontSize = 12.5.sp, fontStyle = FontStyle.Italic, lineHeight = 16.5.sp)
                                                 }
                                             }
                                         }

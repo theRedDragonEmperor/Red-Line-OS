@@ -1479,9 +1479,34 @@ private fun MapPanelContainer(
                 }
             }
 
-            // Upcoming Ghat / Elevation Profile Strip (shown along active route)
+            // Live Route Mini-Card (Bottom-Left): ETA, remaining km, arrival clock, progress ribbon & tappable elevation spark
+            var showFullElevation by remember { mutableStateOf(false) }
             AnimatedVisibility(
-                visible = activeRoute != null && elevationProfile != null && !hydrationDue && !showStylePicker,
+                visible = activeRoute != null && !showPinManager && !hydrationDue && !showStylePicker,
+                enter = fadeIn(tween(240)) + slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 2 },
+                exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 2 },
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(bottom = 48.dp)
+            ) {
+                activeRoute?.let { route ->
+                    val progFrac = if (route.coordinates.size >= 2) {
+                        (routeProgressIndex.toFloat() / route.coordinates.lastIndex).coerceIn(0f, 1f)
+                    } else 0f
+                    LiveRouteMiniCard(
+                        route = route,
+                        telemetry = telemetry,
+                        progressFrac = progFrac,
+                        nextTurnDistMeters = nextTurnHint?.first,
+                        elevationProfile = elevationProfile,
+                        onToggleElevation = { showFullElevation = !showFullElevation },
+                    )
+                }
+            }
+
+            // Expanded Ghat / Elevation Profile Strip (tap mini-card spark to toggle)
+            AnimatedVisibility(
+                visible = activeRoute != null && elevationProfile != null && showFullElevation && !hydrationDue && !showStylePicker,
                 enter = fadeIn(tween(240)) + slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 2 },
                 exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 2 },
                 modifier = Modifier
@@ -1492,7 +1517,9 @@ private fun MapPanelContainer(
                     val progFrac = if (activeRoute != null && activeRoute.coordinates.size >= 2) {
                         (routeProgressIndex.toFloat() / activeRoute.coordinates.lastIndex).coerceIn(0f, 1f)
                     } else 0f
-                    UpcomingElevationStrip(profile = prof, progressFrac = progFrac)
+                    Box(modifier = Modifier.clickable { showFullElevation = false }) {
+                        UpcomingElevationStrip(profile = prof, progressFrac = progFrac)
+                    }
                 }
             }
 
@@ -2568,17 +2595,11 @@ private fun SyncedLyricsStage(
     val c = LocalRedLineColors.current
     val listState = rememberLazyListState()
     var userBrowsing by remember { mutableStateOf(false) }
-    var syncOffsetSteps by remember(media.title, media.artist) { mutableIntStateOf(0) } // 1 step = 500ms (-5.0s..+5.0s)
-    var trBoostEnabled by remember { mutableStateOf(false) }
-    val effectivePosMs = (media.positionMs + syncOffsetSteps * 500L).coerceAtLeast(0L)
-    val isNightDim = remember(prefs.isDaylight) {
-        !prefs.isDaylight && java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) !in 6..17
-    }
 
-    val activeIdx = remember(lyrics.syncedLines, effectivePosMs) {
+    val activeIdx = remember(lyrics.syncedLines, media.positionMs) {
         if (!lyrics.hasSynced) -1
         else {
-            val pos = effectivePosMs + 250L
+            val pos = media.positionMs + 250L
             lyrics.syncedLines.indexOfLast { it.timestampMs <= pos }.coerceAtLeast(0)
         }
     }
@@ -2606,53 +2627,22 @@ private fun SyncedLyricsStage(
 
     var translationMode by remember { mutableIntStateOf(1) } // 0 = OFF, 1 = EN, 2 = HINGLISH
     val snapBackScope = rememberCoroutineScope()
-    val ambientWashAlpha = if (media.isPlaying && prefs.lyricsBeatGlow) {
-        val washInf = rememberInfiniteTransition(label = "lyricsAmbientWash")
-        val wa by washInf.animateFloat(
-            initialValue = 0.14f,
-            targetValue = 0.27f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1240, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "lyricsWashAlpha"
-        )
-        wa
-    } else if (media.isPlaying) {
-        0.15f
-    } else {
-        0.08f
-    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .padding(vertical = 6.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(Color.Black.copy(alpha = 0.44f))
+            .background(Color.Black.copy(alpha = 0.42f))
             .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
     ) {
-        // Ambient Beat-Synced Color Wash matching the playing album art / accent
-        Canvas(modifier = Modifier.matchParentSize()) {
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        accent.copy(alpha = ambientWashAlpha),
-                        accent.copy(alpha = ambientWashAlpha * 0.35f),
-                        Color.Transparent
-                    ),
-                    center = androidx.compose.ui.geometry.Offset(size.width * 0.18f, size.height * 0.28f),
-                    radius = size.maxDimension * 0.92f
-                )
-            )
-        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-        // Slim Lyrics Header: Detected Language Badge + Sync Offset (-0.5s/0.0s/+0.5s) + Tr+ + Translation Cycle
+        // Slim Lyrics Header: Detected Language Badge + OFF / EN / HINGLISH Cycle Chip
         if (!lyrics.isLoading && !lyrics.isEmpty) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2669,117 +2659,42 @@ private fun SyncedLyricsStage(
                     translationMode == 2 && lyrics.hasHinglish -> "HINGLISH"
                     translationMode == 1 && lyrics.hasTranslations && !lyrics.detectedLang.isNullOrBlank() ->
                         "${lyrics.detectedLang.uppercase(Locale.US)} → EN"
-                    lyrics.hasSynced -> "SYNCED"
+                    lyrics.hasSynced -> "SYNCED LYRICS"
                     else -> "LYRICS"
                 }
                 Text(
                     text = badgeText,
                     color = if (lyrics.isTranslating || translationMode > 0) accent else c.textSecondary,
-                    fontSize = 9.5.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Black,
-                    letterSpacing = 1.1.sp,
-                    maxLines = 1
+                    letterSpacing = 1.2.sp
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (translationMode > 0) accent.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.12f))
+                        .border(
+                            1.dp,
+                            if (translationMode > 0) accent.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.24f),
+                            RoundedCornerShape(999.dp)
+                        )
+                        .clickable { translationMode = (translationMode + 1) % 3 }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    if (lyrics.hasSynced) {
-                        val offsetLabel = if (syncOffsetSteps == 0) "0.0s"
-                        else String.format(Locale.US, "%+.1fs", syncOffsetSteps * 0.5f)
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(
-                                    if (syncOffsetSteps != 0) accent.copy(alpha = 0.22f)
-                                    else Color.White.copy(alpha = 0.08f)
-                                )
-                                .border(
-                                    1.dp,
-                                    if (syncOffsetSteps != 0) accent.copy(alpha = 0.72f)
-                                    else Color.White.copy(alpha = 0.18f),
-                                    RoundedCornerShape(999.dp)
-                                ),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "−",
-                                color = c.textPrimary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Black,
-                                modifier = Modifier
-                                    .clickable { syncOffsetSteps = (syncOffsetSteps - 1).coerceAtLeast(-10) }
-                                    .padding(horizontal = 7.dp, vertical = 3.dp)
-                            )
-                            Text(
-                                text = offsetLabel,
-                                color = if (syncOffsetSteps != 0) accent else c.textSecondary,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clickable { syncOffsetSteps = 0 }
-                                    .padding(horizontal = 2.dp, vertical = 3.dp)
-                            )
-                            Text(
-                                text = "+",
-                                color = c.textPrimary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Black,
-                                modifier = Modifier
-                                    .clickable { syncOffsetSteps = (syncOffsetSteps + 1).coerceAtMost(10) }
-                                    .padding(horizontal = 7.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                    if (translationMode > 0) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(if (trBoostEnabled) accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.09f))
-                                .border(
-                                    1.dp,
-                                    if (trBoostEnabled) accent.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.20f),
-                                    RoundedCornerShape(999.dp)
-                                )
-                                .clickable { trBoostEnabled = !trBoostEnabled }
-                                .padding(horizontal = 7.dp, vertical = 3.5.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "Tr+",
-                                color = if (trBoostEnabled) Color.White else c.textSecondary,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Black
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (translationMode > 0) accent.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.12f))
-                            .border(
-                                1.dp,
-                                if (translationMode > 0) accent.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.24f),
-                                RoundedCornerShape(999.dp)
-                            )
-                            .clickable { translationMode = (translationMode + 1) % 3 }
-                            .padding(horizontal = 8.dp, vertical = 3.5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Icon(
-                            Icons.Rounded.Translate,
-                            contentDescription = "Cycle translation mode",
-                            tint = if (translationMode > 0) accent else c.textSecondary,
-                            modifier = Modifier.size(11.dp)
-                        )
-                        Text(
-                            modeLabel,
-                            color = if (translationMode > 0) Color.White else c.textSecondary,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Black
-                        )
-                    }
+                    Icon(
+                        Icons.Rounded.Translate,
+                        contentDescription = "Cycle translation mode",
+                        tint = if (translationMode > 0) accent else c.textSecondary,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        modeLabel,
+                        color = if (translationMode > 0) Color.White else c.textSecondary,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Black
+                    )
                 }
             }
         }
@@ -2802,11 +2717,10 @@ private fun SyncedLyricsStage(
                     val ctx = LocalContext.current
                     val perf = remember(ctx) { DevicePerfProfile.of(ctx) }
                     val animStyle = prefs.lyricsAnimationStyle
-                    val trBoost = if (trBoostEnabled) 2.5f else 0f
                     val activeFontSp = prefs.lyricsFontSize.activeSp.sp
                     val inactiveFontSp = prefs.lyricsFontSize.inactiveSp.sp
-                    val trActiveSp = (prefs.lyricsFontSize.translationSp + trBoost).sp
-                    val trInactiveSp = (prefs.lyricsFontSize.translationSp - 1f + trBoost).coerceAtLeast(9.5f).sp
+                    val trActiveSp = prefs.lyricsFontSize.translationSp.sp
+                    val trInactiveSp = (prefs.lyricsFontSize.translationSp - 1f).coerceAtLeast(9.5f).sp
                     val activeLineH = (prefs.lyricsFontSize.activeSp + 4.5f).sp
                     val inactiveLineH = (prefs.lyricsFontSize.inactiveSp + 4f).sp
                     LazyColumn(
@@ -2823,11 +2737,11 @@ private fun SyncedLyricsStage(
                             val distance = kotlin.math.abs(idx - activeIdx)
                             val targetAlpha = when {
                                 isActive -> 1f
-                                animStyle == LyricsAnimationStyle.MINIMAL_FADE -> if (isNightDim) 0.34f else 0.48f
-                                !prefs.lyricsBlurDepth -> if (isNightDim) 0.44f else 0.62f
-                                distance == 1 -> if (isNightDim) 0.42f else 0.58f
-                                distance == 2 -> if (isNightDim) 0.20f else 0.30f
-                                else -> if (isNightDim) 0.10f else 0.16f
+                                animStyle == LyricsAnimationStyle.MINIMAL_FADE -> 0.48f
+                                !prefs.lyricsBlurDepth -> 0.62f
+                                distance == 1 -> 0.58f
+                                distance == 2 -> 0.30f
+                                else -> 0.16f
                             }
                             val blurDp = when {
                                 isActive || animStyle == LyricsAnimationStyle.MINIMAL_FADE || !prefs.lyricsBlurDepth || !perf.allowLyricsBlur -> 0.dp
@@ -2919,7 +2833,7 @@ private fun SyncedLyricsStage(
                             val nextTs = lyrics.syncedLines.getOrNull(idx + 1)?.timestampMs ?: (line.timestampMs + 3500L)
                             val lineSpan = (nextTs - line.timestampMs).coerceAtLeast(800L)
                             val activeProgress = if (isActive) {
-                                ((effectivePosMs - line.timestampMs).toFloat() / lineSpan).coerceIn(0f, 1f)
+                                ((media.positionMs - line.timestampMs).toFloat() / lineSpan).coerceIn(0f, 1f)
                             } else 1f
                             val useWipe = animStyle == LyricsAnimationStyle.KARAOKE_WIPE || (animStyle != LyricsAnimationStyle.MINIMAL_FADE && prefs.lyricsWipeFill)
                             val useTypewriter = animStyle == LyricsAnimationStyle.TYPEWRITER || (animStyle != LyricsAnimationStyle.MINIMAL_FADE && prefs.lyricsTypewriter)
@@ -3008,7 +2922,7 @@ private fun SyncedLyricsStage(
                                             fontSize = if (isActive) trActiveSp else trInactiveSp,
                                             fontStyle = FontStyle.Italic,
                                             fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,
-                                            lineHeight = (prefs.lyricsFontSize.translationSp + trBoost + 3.5f).sp
+                                            lineHeight = (prefs.lyricsFontSize.translationSp + 3.5f).sp
                                         )
                                     }
                                     // Sleek live progress hairline sweeping directly beneath the active lyric line
@@ -3057,9 +2971,7 @@ private fun SyncedLyricsStage(
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(line, color = Color.White.copy(alpha = 0.92f), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
                                 if (!tr.isNullOrBlank()) {
-                                    val plainTrSp = if (trBoostEnabled) 14.5.sp else 12.sp
-                                    val plainTrLh = if (trBoostEnabled) 19.sp else 16.sp
-                                    Text(tr, color = Color(0xFFBAE6FD).copy(alpha = 0.80f), fontSize = plainTrSp, fontStyle = FontStyle.Italic, lineHeight = plainTrLh)
+                                    Text(tr, color = Color(0xFFBAE6FD).copy(alpha = 0.80f), fontSize = 12.sp, fontStyle = FontStyle.Italic, lineHeight = 16.sp)
                                 }
                             }
                         }
@@ -3337,24 +3249,25 @@ private fun OsTaskbar(
                     TelemetryChip("OBD", "G${obdSnapshot.gear} • ${obdSnapshot.rpm} • ${obdSnapshot.coolantTempC}°C", c.warning)
                 }
             }
-            Spacer(Modifier.width(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!telemetry.hasCellular) {
-                    Text("OFFLINE", color = c.warning, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    Text("OFFLINE", color = c.warning, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.4.sp)
                 }
                 Text(
                     if (telemetry.gpsLocked) "● GPS" else "● SEARCH",
                     color = if (telemetry.gpsLocked) c.success else c.warning,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     softWrap = false
                 )
                 Text(
                     "${telemetry.batteryPct}%",
                     color = c.textSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
                     maxLines = 1,
                     softWrap = false
                 )
@@ -3369,13 +3282,13 @@ private fun OsTaskbar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Liquid Glass zero-permission Brightness slider
+                // Liquid Glass zero-permission Brightness slider aligned with DockTab height
                 Row(
                     modifier = Modifier
-                        .width(120.dp)
-                        .height(34.dp)
+                        .width(124.dp)
+                        .height(36.dp)
                         .redLineGlassChip()
-                        .padding(horizontal = 9.dp),
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -3874,6 +3787,164 @@ private fun parseCockpitTurnMeters(distText: String): Float? {
         "km" in t -> num * 1000f
         "m" in t -> num
         else -> null
+    }
+}
+
+@Composable
+private fun LiveRouteMiniCard(
+    route: RouteResult,
+    telemetry: CockpitTelemetryState,
+    progressFrac: Float,
+    nextTurnDistMeters: Int?,
+    elevationProfile: RouteElevationProfile?,
+    onToggleElevation: () -> Unit,
+) {
+    val c = LocalRedLineColors.current
+    val emerald = Color(0xFF34D399)
+    val delayM = telemetry.trafficDelayMin
+    val etaTone = when {
+        delayM > 10 -> c.danger
+        delayM >= 3 -> c.warning
+        else -> c.success
+    }
+    val arrivalLabel = remember(telemetry.etaText, telemetry.distLeftKm, telemetry.speedKmh) {
+        val remMin = telemetry.etaText.filter { it.isDigit() }.toIntOrNull()
+        if (remMin != null && remMin > 0) {
+            val cal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.MINUTE, remMin) }
+            SimpleDateFormat("h:mm a", Locale.US).format(cal.time)
+        } else null
+    }
+    val pctDone = (progressFrac * 100f).toInt().coerceIn(0, 100)
+    Column(
+        modifier = Modifier
+            .widthIn(min = 192.dp, max = 232.dp)
+            .redLineHudPill(cornerOverride = 16.dp, borderAccent = etaTone.copy(alpha = 0.55f))
+            .clickable(enabled = elevationProfile != null, onClick = onToggleElevation)
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = route.destinationLabel.ifBlank { "Active Route" },
+                color = c.textPrimary,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (nextTurnDistMeters != null && nextTurnDistMeters > 0) {
+                val distChip = if (nextTurnDistMeters >= 1000) {
+                    String.format(Locale.US, "%.1f km", nextTurnDistMeters / 1000f)
+                } else "${nextTurnDistMeters}m"
+                Box(
+                    modifier = Modifier
+                        .padding(start = 6.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(c.accent.copy(alpha = 0.22f))
+                        .border(0.8.dp, c.accent.copy(alpha = 0.72f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.5.dp),
+                ) {
+                    Text(distChip, color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Black, style = TextStyle(fontFeatureSettings = "tnum"))
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
+                Text(
+                    telemetry.etaText.ifBlank { "--" },
+                    color = etaTone,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Black,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                )
+                Text(
+                    String.format(Locale.US, "• %.1f km", telemetry.distLeftKm),
+                    color = c.textSecondary,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                )
+            }
+            if (arrivalLabel != null) {
+                Text(
+                    arrivalLabel,
+                    color = c.textPrimary.copy(alpha = 0.85f),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                )
+            }
+        }
+        // Glowing route progress ribbon with bright rider position tip
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.14f)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(progressFrac.coerceIn(0.02f, 1f))
+                    .clip(CircleShape)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(c.accent.copy(alpha = 0.70f), etaTone)
+                        )
+                    ),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "$pctDone% complete",
+                color = c.textSecondary,
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Bold,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+            if (elevationProfile != null) {
+                val sparkPath = remember { androidx.compose.ui.graphics.Path() }
+                val span = (elevationProfile.peakM - elevationProfile.minM).coerceAtLeast(15f)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Canvas(modifier = Modifier.width(44.dp).height(11.dp)) {
+                        val pts = elevationProfile.samplesM
+                        val stepX = size.width / (pts.size - 1).coerceAtLeast(1)
+                        sparkPath.reset()
+                        pts.forEachIndexed { idx, alt ->
+                            val x = idx * stepX
+                            val norm = ((alt - elevationProfile.minM) / span).coerceIn(0f, 1f)
+                            val y = size.height - (norm * size.height * 0.85f)
+                            if (idx == 0) sparkPath.moveTo(x, y) else sparkPath.lineTo(x, y)
+                        }
+                        drawPath(sparkPath, color = emerald, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2.dp.toPx()))
+                    }
+                    Text(
+                        String.format(Locale.US, "+%.0fm", elevationProfile.totalClimbM),
+                        color = emerald,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Black,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                }
+            }
+        }
     }
 }
 

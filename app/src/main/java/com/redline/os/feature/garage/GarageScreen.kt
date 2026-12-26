@@ -12,12 +12,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -32,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -128,21 +133,36 @@ fun GarageScreen(
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            // Header + Multi-Bike Switcher
+            // Unified Glass Header + Multi-Bike Switcher
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("GARAGE & LOGS", color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(c.accent.copy(alpha = 0.22f))
+                            .border(1.dp, c.accent.copy(alpha = 0.72f), RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.TwoWheeler,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Text("GARAGE & LOGS", color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 0.6.sp)
                     if (bikes.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .redLineGlassChip()
                                 .padding(horizontal = 11.dp, vertical = 5.dp)
                         ) {
-                            Text("No OBD / Bike Connected", color = c.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text("No OBD / Bike Connected", color = c.textSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     } else {
                         bikes.forEach { b ->
@@ -153,21 +173,21 @@ fun GarageScreen(
                                     .clickable { onSelectBike(b.id) }
                                     .padding(horizontal = 11.dp, vertical = 5.dp)
                             ) {
-                                Text(b.name, color = if (active) Color.White else c.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(b.name, color = if (active) Color.White else c.textPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(999.dp))
                             .background(if (isRideRecording) c.danger else c.success)
                             .clickable(onClick = onToggleRideRecording)
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .padding(horizontal = 12.dp, vertical = 5.5.dp)
                     ) {
                         Text(
                             if (isRideRecording) "■ Finish Ride (GPX)" else "● Record Ride",
                             color = if (isRideRecording) Color.White else Color.Black,
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.Black
                         )
                     }
@@ -178,7 +198,7 @@ fun GarageScreen(
                         .clickable(onClick = onClose)
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    Text("✕ Cockpit", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("✕ Cockpit", color = c.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -274,22 +294,23 @@ fun GarageScreen(
                             )
                         }
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column {
+                    val tnumStyle = TextStyle(fontFeatureSettings = "tnum")
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text("DISTANCE", color = c.textSecondary, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
-                            Text(String.format(Locale.US, "%.1f km", monthly.totalKm), color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                            Text(String.format(Locale.US, "%.1f km", monthly.totalKm), color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Black, style = tnumStyle)
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("RIDES", color = c.textSecondary, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
-                            Text("${monthly.rideCount}", color = Color(0xFF38BDF8), fontSize = 14.sp, fontWeight = FontWeight.Black)
+                            Text("${monthly.rideCount}", color = Color(0xFF38BDF8), fontSize = 14.sp, fontWeight = FontWeight.Black, style = tnumStyle)
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("TOP SPD", color = c.textSecondary, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
-                            Text("${monthly.topSpeedKmh.toInt()} km/h", color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                            Text("${monthly.topSpeedKmh.toInt()} km/h", color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.Black, style = tnumStyle)
                         }
-                        Column(horizontalAlignment = Alignment.End) {
+                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                             Text("FUEL SPEND", color = c.textSecondary, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
-                            Text(String.format(Locale.US, "₹%.0f", monthly.fuelSpendInr), color = c.warning, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                            Text(String.format(Locale.US, "₹%.0f", monthly.fuelSpendInr), color = c.warning, fontSize = 14.sp, fontWeight = FontWeight.Black, style = tnumStyle)
                         }
                     }
                 }

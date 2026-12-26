@@ -574,10 +574,10 @@ private fun shortestAngleDelta(fromDeg: Float, toDeg: Float): Float {
 private fun computeSpeedZoom(speedKmh: Float, nextTurnDistMeters: Int?): Double {
     val s = speedKmh.coerceIn(0f, 140f)
     val baseZoom = when {
-        s <= 10f -> 16.2
-        s <= 40f -> 16.2 - ((s - 10f) / 30f) * 1.0
-        s <= 80f -> 15.2 - ((s - 40f) / 40f) * 1.1
-        else -> 14.1 - ((s - 80f) / 60f) * 1.1
+        s <= 10f -> 16.6
+        s <= 40f -> 16.6 - ((s - 10f) / 30f) * 1.1
+        s <= 80f -> 15.5 - ((s - 40f) / 40f) * 1.2
+        else -> 14.3 - ((s - 80f) / 60f) * 1.1
     }
     val turnBoost = when {
         nextTurnDistMeters == null || nextTurnDistMeters <= 0 -> 0.0
@@ -585,32 +585,32 @@ private fun computeSpeedZoom(speedKmh: Float, nextTurnDistMeters: Int?): Double 
         nextTurnDistMeters <= 350 -> ((350 - nextTurnDistMeters) / 260.0) * 1.9
         else -> 0.0
     }
-    return (baseZoom + turnBoost).coerceIn(13.0, 17.8)
+    return (baseZoom + turnBoost).coerceIn(13.2, 18.0)
 }
 
 /**
- * Dynamic 3D chase-cam pitch: flat stopped -> capped maxTiltDeg on highways.
+ * Dynamic 3D chase-cam pitch: flat stopped -> up to 52° perspective lookahead on highways (capped by perf tier).
  * Smoothly flattens toward top-down approaching junctions (<250m) so cross-streets read clearly.
  */
 private fun computeSpeedTilt(speedKmh: Float, nextTurnDistMeters: Int?, maxTiltDeg: Double): Double {
     val s = speedKmh.coerceIn(0f, 130f)
     val baseTilt = when {
         s <= 5f -> 0.0
-        s <= 30f -> ((s - 5f) / 25f) * 22.0
-        s <= 70f -> 22.0 + ((s - 30f) / 40f) * 16.0
-        else -> 38.0 + ((s - 70f) / 60f) * 12.0
+        s <= 30f -> ((s - 5f) / 25f) * 26.0
+        s <= 70f -> 26.0 + ((s - 30f) / 40f) * 16.0
+        else -> 42.0 + ((s - 70f) / 60f) * 10.0
     }.coerceAtMost(maxTiltDeg)
     return if (nextTurnDistMeters != null && nextTurnDistMeters in 1..250) {
         val flattenFrac = (1.0 - nextTurnDistMeters / 250.0).coerceIn(0.0, 1.0)
-        (baseTilt - (flattenFrac * 18.0)).coerceAtLeast(12.0)
+        (baseTilt - (flattenFrac * 20.0)).coerceAtLeast(12.0)
     } else baseTilt
 }
 
-/** Forward look-ahead distance in meters so ~70% of viewport shows road ahead. */
+/** Forward look-ahead distance in meters so ~72% of viewport shows road ahead. */
 private fun computeLookAheadMeters(speedKmh: Float, hasActiveRoute: Boolean): Double {
     if (speedKmh <= 6f) return 0.0
     val frac = ((speedKmh - 6f) / 110f).coerceIn(0f, 1f)
-    val maxDist = if (hasActiveRoute) 280.0 else 210.0
+    val maxDist = if (hasActiveRoute) 310.0 else 230.0
     return frac * maxDist
 }
 
