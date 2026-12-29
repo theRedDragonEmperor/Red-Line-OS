@@ -177,7 +177,8 @@ class OpenMeteoWeatherRepository @Inject constructor() {
                 else -> null
             }
 
-            if (candidate != null && (best == null || candidate.first > best!!.first)) {
+            val prevBest = best
+            if (candidate != null && (prevBest == null || candidate.first > prevBest.first)) {
                 best = candidate
             }
         }

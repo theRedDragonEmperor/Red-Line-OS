@@ -192,6 +192,8 @@ fun SettingsOverlay(
     onTestNotification: () -> Unit,
     onCheckUpdates: () -> Unit,
     onOpenOledHud: () -> Unit,
+    onSetHorizonHudEnabled: (Boolean) -> Unit = {},
+    onOpenHorizonHud: () -> Unit = {},
     onTriggerTestSos: () -> Unit,
     onOpenFeedback: () -> Unit = {},
     onReset: () -> Unit
@@ -541,6 +543,13 @@ fun SettingsOverlay(
                                             leadingIcon = Icons.Rounded.SwapHoriz,
                                             onToggle = onToggleFlip
                                         )
+                                        SettingsChipRow("Dashboard UI Mode", "Persisted across app restarts") {
+                                            SettingsChip("Liquid Glass", !prefs.horizonHudEnabled) { onSetHorizonHudEnabled(false) }
+                                            SettingsChip("Horizon Blueprint", prefs.horizonHudEnabled) {
+                                                onSetHorizonHudEnabled(true)
+                                                onClose()
+                                            }
+                                        }
                                     }
 
                                     SettingsBadgedCard(
@@ -873,11 +882,18 @@ fun SettingsOverlay(
                                                 onClick = onOpenOledHud
                                             )
                                         }
-                                        SettingsTileButton(
-                                            "Trigger Test Crash SOS", "Safely preview countdown overlay", Color(0xFFEF4444), Modifier.fillMaxWidth(),
-                                            visual = { SystemTileVisualGlyph(SystemVisualKind.CRASH_SOS, Color(0xFFEF4444)) },
-                                            onClick = onTriggerTestSos
-                                        )
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            SettingsTileButton(
+                                                "Horizon Schematic UI", "Test blueprint dashboard overlay", Color(0xFF93C5FD), Modifier.weight(1f),
+                                                visual = { SystemTileVisualGlyph(SystemVisualKind.HORIZON_HUD, Color(0xFF93C5FD)) },
+                                                onClick = onOpenHorizonHud
+                                            )
+                                            SettingsTileButton(
+                                                "Trigger Test Crash SOS", "Safely preview countdown overlay", Color(0xFFEF4444), Modifier.weight(1f),
+                                                visual = { SystemTileVisualGlyph(SystemVisualKind.CRASH_SOS, Color(0xFFEF4444)) },
+                                                onClick = onTriggerTestSos
+                                            )
+                                        }
                                     }
 
                                     // Minimal About Card (App Version + Developer Credentials only)
@@ -1192,6 +1208,7 @@ private enum class SystemVisualKind {
     TEST_NOTIF,
     CHECK_UPDATES,
     OLED_HUD,
+    HORIZON_HUD,
     CRASH_SOS,
     APP_MARK
 }
@@ -1256,6 +1273,14 @@ private fun SystemTileVisualGlyph(kind: SystemVisualKind, accent: Color) {
                     drawRoundRect(white, Offset(w * 0.08f, h * 0.20f), Size(w * 0.84f, h * 0.60f), CornerRadius(3.dp.toPx()), style = Stroke(stroke * 0.9f))
                     drawLine(white, Offset(w * 0.22f, h * 0.46f), Offset(w * 0.58f, h * 0.46f), stroke * 1.4f, StrokeCap.Round)
                     drawLine(white.copy(alpha = 0.55f), Offset(w * 0.22f, h * 0.64f), Offset(w * 0.74f, h * 0.64f), stroke * 0.75f, StrokeCap.Round)
+                }
+                SystemVisualKind.HORIZON_HUD -> {
+                    // Technical blueprint frame + horizon perspective grid lines
+                    drawRoundRect(white, Offset(w * 0.08f, h * 0.18f), Size(w * 0.84f, h * 0.64f), CornerRadius(2.5.dp.toPx()), style = Stroke(stroke * 0.85f))
+                    drawLine(white.copy(alpha = 0.75f), Offset(w * 0.10f, h * 0.46f), Offset(w * 0.90f, h * 0.46f), stroke * 0.65f, StrokeCap.Round)
+                    drawLine(white.copy(alpha = 0.55f), Offset(w * 0.50f, h * 0.46f), Offset(w * 0.20f, h * 0.80f), stroke * 0.6f, StrokeCap.Round)
+                    drawLine(white.copy(alpha = 0.55f), Offset(w * 0.50f, h * 0.46f), Offset(w * 0.80f, h * 0.80f), stroke * 0.6f, StrokeCap.Round)
+                    drawCircle(white, w * 0.09f, Offset(w * 0.28f, h * 0.34f), style = Stroke(stroke * 0.7f))
                 }
                 SystemVisualKind.CRASH_SOS -> {
                     // Warning triangle + exclamation bar
@@ -1343,13 +1368,14 @@ private fun LyricsAnimationDropdown(
                 )
             }
 
+            val ui = LocalRedLineUiTokens.current
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 modifier = Modifier
                     .widthIn(min = 270.dp)
-                    .background(Color(0xF00B1120))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                    .background(c.bgPanel.copy(alpha = 0.96f))
+                    .border(ui.borderWidth, c.borderHairline.copy(alpha = 0.55f), RoundedCornerShape(ui.controlCorner))
             ) {
                 LyricsAnimationStyle.entries.forEach { option ->
                     val isSelected = option == selected

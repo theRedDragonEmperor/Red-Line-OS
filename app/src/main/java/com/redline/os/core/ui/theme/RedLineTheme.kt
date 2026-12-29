@@ -24,6 +24,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.unit.sp
 import com.redline.os.core.model.BrandAccent
 
@@ -45,7 +46,7 @@ data class RedLineColors(
 )
 
 /**
- * Single unified Liquid Glass shape & translucency tokens across the entire cockpit.
+ * Shared shape & translucency tokens morphing smoothly between Liquid Glass and Horizon Blueprint.
  */
 @Immutable
 data class RedLineUiTokens(
@@ -59,13 +60,15 @@ data class RedLineUiTokens(
     fun cardBorderBrush(colors: RedLineColors): Brush = buildCardBorderBrush(
         c = colors,
         daylightT = if (colors.bgCockpit.red > 0.5f) 1f else 0f,
+        horizonT = 0f,
     )
 }
 
 /**
- * Precomputed, remembered Liquid Glass gradients for the active [RedLineColors].
- * Every stop interpolates continuously via [daylightProgress] (0f = Dark → 1f = Daylight)
- * so toggling Dark/Light mode never snaps or flickers a single border, pill, or backdrop.
+ * Precomputed, remembered surface gradients for the active [RedLineColors].
+ * Every stop interpolates continuously across BOTH [daylightProgress] (Dark ↔ Daylight)
+ * and [horizonProgress] (Liquid Glass ↔ Horizon Blueprint) so every window, tab, card,
+ * pill, dialog, and button adapts seamlessly with zero snapping or flicker.
  */
 @Immutable
 data class RedLineBrushes(
@@ -82,124 +85,225 @@ data class RedLineBrushes(
     val topRim: Brush,
     val ambientBackdrop: Brush,
     val daylightProgress: Float,
+    val horizonProgress: Float = 0f,
 ) {
     val isDaylight: Boolean get() = daylightProgress >= 0.5f
+    val isHorizon: Boolean get() = horizonProgress >= 0.5f
 }
 
 /** Apple-style fluid ease-out deceleration curve for silky theme crossfades. */
 val RedLineThemeTransitionEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-private const val THEME_TRANSITION_MS = 560
+private const val THEME_TRANSITION_MS = 520
 
 private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
     val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
 }
 
-private fun buildCardBorderBrush(c: RedLineColors, daylightT: Float, glareScale: Float = 1f): Brush = Brush.linearGradient(
-    colors = listOf(
-        lerp(Color.White.copy(alpha = 0.72f * glareScale), Color.White.copy(alpha = 0.96f), daylightT),
-        lerp(c.borderHairline.copy(alpha = 0.22f * glareScale), Color(0xFF94A3B8).copy(alpha = 0.34f), daylightT),
-        lerp(c.secondaryGlow.copy(alpha = 0.42f * glareScale), c.secondaryGlow.copy(alpha = 0.32f), daylightT),
-        lerp(Color.White.copy(alpha = 0.26f * glareScale), Color.White.copy(alpha = 0.80f), daylightT),
-    ),
-)
+private fun lerpFloat(a: Float, b: Float, t: Float): Float = a + (b - a) * t
 
-private fun buildInsetBorderBrush(c: RedLineColors, daylightT: Float, glareScale: Float = 1f): Brush = Brush.linearGradient(
-    colors = listOf(
-        lerp(Color.White.copy(alpha = 0.46f * glareScale), Color.White.copy(alpha = 0.86f), daylightT),
-        lerp(c.borderHairline.copy(alpha = 0.14f * glareScale), Color(0xFF94A3B8).copy(alpha = 0.26f), daylightT),
-        lerp(c.secondaryGlow.copy(alpha = 0.24f * glareScale), c.secondaryGlow.copy(alpha = 0.22f), daylightT),
-    ),
-)
-
-private fun buildCardFillBrush(c: RedLineColors, daylightT: Float): Brush = Brush.verticalGradient(
-    colors = listOf(
-        lerp(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.84f), daylightT),
-        lerp(c.surfaceCard.copy(alpha = 0.56f), c.surfaceCard.copy(alpha = 0.70f), daylightT),
-        lerp(c.bgPanel.copy(alpha = 0.72f), Color(0xFFEAF2FC).copy(alpha = 0.78f), daylightT),
-    ),
-)
-
-private fun buildInsetCardFillBrush(c: RedLineColors, daylightT: Float): Brush = Brush.verticalGradient(
-    colors = listOf(
-        lerp(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.72f), daylightT),
-        lerp(c.surfaceCard.copy(alpha = 0.46f), Color(0xFFF1F6FD).copy(alpha = 0.62f), daylightT),
-        lerp(c.bgPanel.copy(alpha = 0.58f), Color(0xFFE2ECF8).copy(alpha = 0.68f), daylightT),
-    ),
-)
-
-private fun buildControlFillBrush(c: RedLineColors, highlighted: Boolean, daylightT: Float): Brush = if (highlighted) {
-    Brush.verticalGradient(
+private fun buildCardBorderBrush(
+    c: RedLineColors,
+    daylightT: Float,
+    horizonT: Float,
+    glareScale: Float = 1f,
+): Brush {
+    val wireColor = lerp(Color(0xFFE6EEF7).copy(alpha = 0.72f), Color(0xFF18314A).copy(alpha = 0.76f), daylightT)
+    return Brush.linearGradient(
         colors = listOf(
-            c.accent.copy(alpha = 0.92f),
-            c.accent.copy(alpha = 0.76f),
-        ),
-    )
-} else {
-    Brush.verticalGradient(
-        colors = listOf(
-            lerp(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.90f), daylightT),
-            lerp(c.surfaceElevated.copy(alpha = 0.52f), Color(0xFFEEF4FC).copy(alpha = 0.76f), daylightT),
-            lerp(Color.White.copy(alpha = 0.06f), Color(0xFFE4EEF9).copy(alpha = 0.68f), daylightT),
-        ),
-    )
-}
-
-private fun buildHudPillFillBrush(c: RedLineColors, daylightT: Float): Brush = Brush.verticalGradient(
-    colors = listOf(
-        lerp(Color.White.copy(alpha = 0.19f), Color.White.copy(alpha = 0.88f), daylightT),
-        lerp(c.bgCockpit.copy(alpha = 0.70f), Color(0xFFEFF5FC).copy(alpha = 0.80f), daylightT),
-        lerp(c.bgPanel.copy(alpha = 0.78f), Color(0xFFE7F0FA).copy(alpha = 0.84f), daylightT),
-    ),
-)
-
-private fun buildTopRimBrush(daylightT: Float, glareScale: Float = 1f): Brush = Brush.horizontalGradient(
-    colors = listOf(
-        Color.Transparent,
-        lerp(Color.White.copy(alpha = 0.72f * glareScale), Color.White.copy(alpha = 0.96f), daylightT),
-        lerp(Color.White.copy(alpha = 0.30f * glareScale), Color.White.copy(alpha = 0.65f), daylightT),
-        lerp(Color.White.copy(alpha = 0.56f * glareScale), Color.White.copy(alpha = 0.90f), daylightT),
-        Color.Transparent,
-    ),
-)
-
-private fun buildAmbientBackdropBrush(c: RedLineColors, daylightT: Float): Brush = Brush.linearGradient(
-    colors = listOf(
-        lerp(c.secondaryGlow.copy(alpha = 0.28f), c.secondaryGlow.copy(alpha = 0.18f), daylightT),
-        c.bgCockpit,
-        lerp(Color(0xFF4C1D95).copy(alpha = 0.24f), Color(0xFF93C5FD).copy(alpha = 0.20f), daylightT),
-        lerp(c.accent.copy(alpha = 0.16f), c.accent.copy(alpha = 0.08f), daylightT),
-    ),
-)
-
-private fun buildBrushes(c: RedLineColors, daylightT: Float, lowGlareNight: Boolean = false): RedLineBrushes {
-    // Softer rim alphas after sunset prevent peripheral glare on unlit highways
-    val glareScale = if (lowGlareNight) 0.58f else 1f
-    val border = buildCardBorderBrush(c, daylightT, glareScale)
-    val insetBorder = buildInsetBorderBrush(c, daylightT, glareScale)
-    return RedLineBrushes(
-        cardBorder = border,
-        cardFill = buildCardFillBrush(c, daylightT),
-        controlFill = buildControlFillBrush(c, highlighted = false, daylightT = daylightT),
-        controlFillActive = buildControlFillBrush(c, highlighted = true, daylightT = daylightT),
-        controlRim = lerp(Color.White.copy(alpha = 0.34f * glareScale), Color(0x9994A3B8), daylightT),
-        controlBorder = insetBorder,
-        insetCardFill = buildInsetCardFillBrush(c, daylightT),
-        insetCardBorder = insetBorder,
-        hudPillFill = buildHudPillFillBrush(c, daylightT),
-        hudPillBorder = Brush.linearGradient(
-            listOf(
-                lerp(Color.White.copy(alpha = 0.56f * glareScale), Color.White.copy(alpha = 0.92f), daylightT),
-                lerp(c.secondaryGlow.copy(alpha = 0.32f * glareScale), Color(0xFF94A3B8).copy(alpha = 0.36f), daylightT),
+            lerp(
+                lerp(Color.White.copy(alpha = 0.72f * glareScale), Color.White.copy(alpha = 0.96f), daylightT),
+                wireColor,
+                horizonT,
+            ),
+            lerp(
+                lerp(c.borderHairline.copy(alpha = 0.22f * glareScale), Color(0xFF94A3B8).copy(alpha = 0.34f), daylightT),
+                wireColor.copy(alpha = 0.58f),
+                horizonT,
+            ),
+            lerp(
+                lerp(c.secondaryGlow.copy(alpha = 0.42f * glareScale), c.secondaryGlow.copy(alpha = 0.32f), daylightT),
+                wireColor.copy(alpha = 0.66f),
+                horizonT,
+            ),
+            lerp(
+                lerp(Color.White.copy(alpha = 0.26f * glareScale), Color.White.copy(alpha = 0.80f), daylightT),
+                wireColor,
+                horizonT,
             ),
         ),
-        topRim = buildTopRimBrush(daylightT, glareScale),
-        ambientBackdrop = buildAmbientBackdropBrush(c, daylightT),
-        daylightProgress = daylightT,
     )
 }
 
-private fun lerpPalette(dark: RedLineColors, light: RedLineColors, surfaceT: Float, textT: Float, accent: Color): RedLineColors =
+private fun buildInsetBorderBrush(
+    c: RedLineColors,
+    daylightT: Float,
+    horizonT: Float,
+    glareScale: Float = 1f,
+): Brush {
+    val wireSoft = lerp(Color(0xFFE6EEF7).copy(alpha = 0.44f), Color(0xFF18314A).copy(alpha = 0.46f), daylightT)
+    return Brush.linearGradient(
+        colors = listOf(
+            lerp(
+                lerp(Color.White.copy(alpha = 0.46f * glareScale), Color.White.copy(alpha = 0.86f), daylightT),
+                wireSoft,
+                horizonT,
+            ),
+            lerp(
+                lerp(c.borderHairline.copy(alpha = 0.14f * glareScale), Color(0xFF94A3B8).copy(alpha = 0.26f), daylightT),
+                wireSoft.copy(alpha = 0.36f),
+                horizonT,
+            ),
+            lerp(
+                lerp(c.secondaryGlow.copy(alpha = 0.24f * glareScale), c.secondaryGlow.copy(alpha = 0.22f), daylightT),
+                wireSoft,
+                horizonT,
+            ),
+        ),
+    )
+}
+
+private fun buildCardFillBrush(c: RedLineColors, daylightT: Float, horizonT: Float): Brush {
+    val flatHorizon = lerp(Color(0xEC101821), Color(0xF0F5F9FD), daylightT)
+    return Brush.verticalGradient(
+        colors = listOf(
+            lerp(lerp(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.84f), daylightT), flatHorizon, horizonT),
+            lerp(lerp(c.surfaceCard.copy(alpha = 0.56f), c.surfaceCard.copy(alpha = 0.70f), daylightT), flatHorizon, horizonT),
+            lerp(lerp(c.bgPanel.copy(alpha = 0.72f), Color(0xFFEAF2FC).copy(alpha = 0.78f), daylightT), flatHorizon, horizonT),
+        ),
+    )
+}
+
+private fun buildInsetCardFillBrush(c: RedLineColors, daylightT: Float, horizonT: Float): Brush {
+    val flatHorizon = lerp(Color(0xD60D151D), Color(0xE8EAF2FA), daylightT)
+    return Brush.verticalGradient(
+        colors = listOf(
+            lerp(lerp(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.72f), daylightT), flatHorizon, horizonT),
+            lerp(lerp(c.surfaceCard.copy(alpha = 0.46f), Color(0xFFF1F6FD).copy(alpha = 0.62f), daylightT), flatHorizon, horizonT),
+            lerp(lerp(c.bgPanel.copy(alpha = 0.58f), Color(0xFFE2ECF8).copy(alpha = 0.68f), daylightT), flatHorizon, horizonT),
+        ),
+    )
+}
+
+private fun buildControlFillBrush(
+    c: RedLineColors,
+    highlighted: Boolean,
+    daylightT: Float,
+    horizonT: Float,
+): Brush = if (highlighted) {
+    val top = lerp(c.accent.copy(alpha = 0.92f), c.accent.copy(alpha = 0.94f), horizonT)
+    val bot = lerp(c.accent.copy(alpha = 0.76f), c.accent.copy(alpha = 0.90f), horizonT)
+    Brush.verticalGradient(colors = listOf(top, bot))
+} else {
+    val flatHorizon = lerp(Color(0xCC16222E), Color(0xEAF2F7FD), daylightT)
+    Brush.verticalGradient(
+        colors = listOf(
+            lerp(lerp(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.90f), daylightT), flatHorizon, horizonT),
+            lerp(lerp(c.surfaceElevated.copy(alpha = 0.52f), Color(0xFFEEF4FC).copy(alpha = 0.76f), daylightT), flatHorizon, horizonT),
+            lerp(lerp(Color.White.copy(alpha = 0.06f), Color(0xFFE4EEF9).copy(alpha = 0.68f), daylightT), flatHorizon, horizonT),
+        ),
+    )
+}
+
+private fun buildHudPillFillBrush(c: RedLineColors, daylightT: Float, horizonT: Float): Brush {
+    val flatHorizon = lerp(Color(0xE8101821), Color(0xF2F5F9FD), daylightT)
+    return Brush.verticalGradient(
+        colors = listOf(
+            lerp(lerp(Color.White.copy(alpha = 0.19f), Color.White.copy(alpha = 0.88f), daylightT), flatHorizon, horizonT),
+            lerp(lerp(c.bgCockpit.copy(alpha = 0.70f), Color(0xFFEFF5FC).copy(alpha = 0.80f), daylightT), flatHorizon, horizonT),
+            lerp(lerp(c.bgPanel.copy(alpha = 0.78f), Color(0xFFE7F0FA).copy(alpha = 0.84f), daylightT), flatHorizon, horizonT),
+        ),
+    )
+}
+
+private fun buildTopRimBrush(daylightT: Float, horizonT: Float, glareScale: Float = 1f): Brush {
+    val rimScale = 1f - horizonT
+    return Brush.horizontalGradient(
+        colors = listOf(
+            Color.Transparent,
+            lerp(Color.White.copy(alpha = 0.72f * glareScale), Color.White.copy(alpha = 0.96f), daylightT).let { it.copy(alpha = it.alpha * rimScale) },
+            lerp(Color.White.copy(alpha = 0.30f * glareScale), Color.White.copy(alpha = 0.65f), daylightT).let { it.copy(alpha = it.alpha * rimScale) },
+            lerp(Color.White.copy(alpha = 0.56f * glareScale), Color.White.copy(alpha = 0.90f), daylightT).let { it.copy(alpha = it.alpha * rimScale) },
+            Color.Transparent,
+        ),
+    )
+}
+
+private fun buildAmbientBackdropBrush(c: RedLineColors, daylightT: Float, horizonT: Float): Brush {
+    val hTop = lerp(Color(0xFF141D26), Color(0xFFE7EFF7), daylightT)
+    val hBot = lerp(Color(0xFF0E151D), Color(0xFFDCE7F3), daylightT)
+    return Brush.linearGradient(
+        colors = listOf(
+            lerp(lerp(c.secondaryGlow.copy(alpha = 0.28f), c.secondaryGlow.copy(alpha = 0.18f), daylightT), hTop, horizonT),
+            lerp(c.bgCockpit, hTop, horizonT),
+            lerp(lerp(Color(0xFF4C1D95).copy(alpha = 0.24f), Color(0xFF93C5FD).copy(alpha = 0.20f), daylightT), lerp(hTop, hBot, 0.55f), horizonT),
+            lerp(lerp(c.accent.copy(alpha = 0.16f), c.accent.copy(alpha = 0.08f), daylightT), hBot, horizonT),
+        ),
+    )
+}
+
+private fun buildBrushes(
+    c: RedLineColors,
+    daylightT: Float,
+    horizonT: Float = 0f,
+    lowGlareNight: Boolean = false,
+): RedLineBrushes {
+    // Softer rim alphas after sunset prevent peripheral glare on unlit highways
+    val glareScale = if (lowGlareNight) 0.58f else 1f
+    val border = buildCardBorderBrush(c, daylightT, horizonT, glareScale)
+    val insetBorder = buildInsetBorderBrush(c, daylightT, horizonT, glareScale)
+    val wirePill = lerp(Color(0xFFE6EEF7).copy(alpha = 0.68f), Color(0xFF18314A).copy(alpha = 0.72f), daylightT)
+    return RedLineBrushes(
+        cardBorder = border,
+        cardFill = buildCardFillBrush(c, daylightT, horizonT),
+        controlFill = buildControlFillBrush(c, highlighted = false, daylightT = daylightT, horizonT = horizonT),
+        controlFillActive = buildControlFillBrush(c, highlighted = true, daylightT = daylightT, horizonT = horizonT),
+        controlRim = lerp(
+            lerp(Color.White.copy(alpha = 0.34f * glareScale), Color(0x9994A3B8), daylightT),
+            wirePill,
+            horizonT,
+        ),
+        controlBorder = insetBorder,
+        insetCardFill = buildInsetCardFillBrush(c, daylightT, horizonT),
+        insetCardBorder = insetBorder,
+        hudPillFill = buildHudPillFillBrush(c, daylightT, horizonT),
+        hudPillBorder = Brush.linearGradient(
+            listOf(
+                lerp(lerp(Color.White.copy(alpha = 0.56f * glareScale), Color.White.copy(alpha = 0.92f), daylightT), wirePill, horizonT),
+                lerp(lerp(c.secondaryGlow.copy(alpha = 0.32f * glareScale), Color(0xFF94A3B8).copy(alpha = 0.36f), daylightT), wirePill.copy(alpha = 0.56f), horizonT),
+            ),
+        ),
+        topRim = buildTopRimBrush(daylightT, horizonT, glareScale),
+        ambientBackdrop = buildAmbientBackdropBrush(c, daylightT, horizonT),
+        daylightProgress = daylightT,
+        horizonProgress = horizonT,
+    )
+}
+
+private fun lerpPalette(a: RedLineColors, b: RedLineColors, t: Float): RedLineColors =
+    RedLineColors(
+        bgVoid = lerp(a.bgVoid, b.bgVoid, t),
+        bgCockpit = lerp(a.bgCockpit, b.bgCockpit, t),
+        bgPanel = lerp(a.bgPanel, b.bgPanel, t),
+        surfaceCard = lerp(a.surfaceCard, b.surfaceCard, t),
+        surfaceElevated = lerp(a.surfaceElevated, b.surfaceElevated, t),
+        borderHairline = lerp(a.borderHairline, b.borderHairline, t),
+        textPrimary = lerp(a.textPrimary, b.textPrimary, t),
+        textSecondary = lerp(a.textSecondary, b.textSecondary, t),
+        accent = lerp(a.accent, b.accent, t),
+        secondaryGlow = lerp(a.secondaryGlow, b.secondaryGlow, t),
+        success = lerp(a.success, b.success, t),
+        warning = lerp(a.warning, b.warning, t),
+        danger = lerp(a.danger, b.danger, t),
+    )
+
+private fun lerpPaletteWithText(
+    dark: RedLineColors,
+    light: RedLineColors,
+    surfaceT: Float,
+    textT: Float,
+    accent: Color,
+): RedLineColors =
     RedLineColors(
         bgVoid = lerp(dark.bgVoid, light.bgVoid, surfaceT),
         bgCockpit = lerp(dark.bgCockpit, light.bgCockpit, surfaceT),
@@ -250,6 +354,40 @@ private val LiquidGlassDaylight = RedLineColors(
     danger = Color(0xFFE11D48),
 )
 
+// Horizon Blueprint Dark: matte architectural slate + crisp monochrome wireframe rims
+private val HorizonDark = RedLineColors(
+    bgVoid = Color(0xFF000000),
+    bgCockpit = Color(0xFF141D26),
+    bgPanel = Color(0xEB101821),
+    surfaceCard = Color(0xE00E161F),
+    surfaceElevated = Color(0xE61A2633),
+    borderHairline = Color(0xB8E6EEF7),
+    textPrimary = Color(0xFFFFFFFF),
+    textSecondary = Color(0xFFB5C4D4),
+    accent = Color(0xFF2563EB),
+    secondaryGlow = Color(0xFF93C5FD),
+    success = Color(0xFF34D399),
+    warning = Color(0xFFF59E0B),
+    danger = Color(0xFFEF4444),
+)
+
+// Horizon Blueprint Daylight: crisp drafting paper + deep blueprint navy ink
+private val HorizonDaylight = RedLineColors(
+    bgVoid = Color(0xFF000000),
+    bgCockpit = Color(0xFFE7EFF7),
+    bgPanel = Color(0xF0F5F9FD),
+    surfaceCard = Color(0xE8EEF5FC),
+    surfaceElevated = Color(0xF0E2ECF7),
+    borderHairline = Color(0xC218314A),
+    textPrimary = Color(0xFF0F1E2E),
+    textSecondary = Color(0xFF334B63),
+    accent = Color(0xFF18314A),
+    secondaryGlow = Color(0xFF2563EB),
+    success = Color(0xFF059669),
+    warning = Color(0xFFD97706),
+    danger = Color(0xFFDC2626),
+)
+
 private val LiquidGlassTokens = RedLineUiTokens(
     cardCorner = 22.dp,
     controlCorner = 16.dp,
@@ -258,15 +396,17 @@ private val LiquidGlassTokens = RedLineUiTokens(
     overlayAlpha = 0.72f,
 )
 
-private val LiquidGlassShapes = Shapes(
-    small = RoundedCornerShape(LiquidGlassTokens.controlCorner),
-    medium = RoundedCornerShape(LiquidGlassTokens.cardCorner),
-    large = RoundedCornerShape(LiquidGlassTokens.overlayCorner),
+private val HorizonTokens = RedLineUiTokens(
+    cardCorner = 12.dp,
+    controlCorner = 8.dp,
+    overlayCorner = 14.dp,
+    borderWidth = 1.0.dp,
+    overlayAlpha = 0.92f,
 )
 
 val LocalRedLineColors = staticCompositionLocalOf { LiquidGlassDark }
 val LocalRedLineUiTokens = staticCompositionLocalOf { LiquidGlassTokens }
-val LocalRedLineBrushes = staticCompositionLocalOf { buildBrushes(LiquidGlassDark, daylightT = 0f) }
+val LocalRedLineBrushes = staticCompositionLocalOf { buildBrushes(LiquidGlassDark, daylightT = 0f, horizonT = 0f) }
 
 private val RedLineTypography = Typography(
     displayLarge = TextStyle(fontSize = 48.sp, fontWeight = FontWeight.Black, fontFeatureSettings = "tnum"),
@@ -307,52 +447,86 @@ private fun buildInterpolatedColorScheme(palette: RedLineColors, daylightT: Floa
 fun RedLineTheme(
     isDaylight: Boolean = false,
     brandAccent: BrandAccent = BrandAccent.REDLINE,
+    isHorizonStyle: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val transitionSpec = remember { tween<Float>(durationMillis = THEME_TRANSITION_MS, easing = RedLineThemeTransitionEasing) }
     val colorSpec = remember { tween<Color>(durationMillis = THEME_TRANSITION_MS, easing = RedLineThemeTransitionEasing) }
 
-    // One synchronized optical clock drives every color, glass gradient, rim, and Material3 surface.
+    // Synchronized optical clocks drive every color, rim, corner radius, and Material3 surface.
     val lightT by animateFloatAsState(
         targetValue = if (isDaylight) 1f else 0f,
         animationSpec = transitionSpec,
         label = "liquidGlassDaylightProgress",
     )
-    // Gentle delayed S-curve keeps foreground text crisp through the midpoint of the frost morph.
+    val horizonT by animateFloatAsState(
+        targetValue = if (isHorizonStyle) 1f else 0f,
+        animationSpec = transitionSpec,
+        label = "horizonBlueprintProgress",
+    )
+    // Gentle delayed S-curve keeps foreground text crisp through the midpoint of the morph.
     val textT = smoothStep(0.14f, 0.86f, lightT)
 
-    val accent by animateColorAsState(
+    val brandAccentAnim by animateColorAsState(
         targetValue = Color(brandAccent.hex),
         animationSpec = colorSpec,
         label = "themeAccent",
     )
 
-    val palette = remember(lightT, textT, accent) {
-        lerpPalette(
+    val palette = remember(lightT, textT, horizonT, brandAccentAnim) {
+        val liquid = lerpPaletteWithText(
             dark = LiquidGlassDark,
             light = LiquidGlassDaylight,
             surfaceT = lightT,
             textT = textT,
-            accent = accent,
+            accent = brandAccentAnim,
+        )
+        val horizonAccent = lerp(HorizonDark.accent, HorizonDaylight.accent, lightT)
+        val horizon = lerpPaletteWithText(
+            dark = HorizonDark,
+            light = HorizonDaylight,
+            surfaceT = lightT,
+            textT = textT,
+            accent = horizonAccent,
+        )
+        lerpPalette(liquid, horizon, horizonT)
+    }
+
+    val tokens = remember(horizonT) {
+        RedLineUiTokens(
+            cardCorner = lerpDp(LiquidGlassTokens.cardCorner, HorizonTokens.cardCorner, horizonT),
+            controlCorner = lerpDp(LiquidGlassTokens.controlCorner, HorizonTokens.controlCorner, horizonT),
+            overlayCorner = lerpDp(LiquidGlassTokens.overlayCorner, HorizonTokens.overlayCorner, horizonT),
+            borderWidth = lerpDp(LiquidGlassTokens.borderWidth, HorizonTokens.borderWidth, horizonT),
+            overlayAlpha = lerpFloat(LiquidGlassTokens.overlayAlpha, HorizonTokens.overlayAlpha, horizonT),
         )
     }
+
+    val shapes = remember(tokens) {
+        Shapes(
+            small = RoundedCornerShape(tokens.controlCorner),
+            medium = RoundedCornerShape(tokens.cardCorner),
+            large = RoundedCornerShape(tokens.overlayCorner),
+        )
+    }
+
     val lowGlareNight = remember(isDaylight) {
         !isDaylight && java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) !in 6..17
     }
-    val brushes = remember(palette, lightT, lowGlareNight) {
-        buildBrushes(palette, daylightT = lightT, lowGlareNight = lowGlareNight)
+    val brushes = remember(palette, lightT, horizonT, lowGlareNight) {
+        buildBrushes(palette, daylightT = lightT, horizonT = horizonT, lowGlareNight = lowGlareNight)
     }
     val scheme = remember(palette, lightT) { buildInterpolatedColorScheme(palette, daylightT = lightT) }
 
     CompositionLocalProvider(
         LocalRedLineColors provides palette,
-        LocalRedLineUiTokens provides LiquidGlassTokens,
+        LocalRedLineUiTokens provides tokens,
         LocalRedLineBrushes provides brushes,
     ) {
         MaterialTheme(
             colorScheme = scheme,
             typography = RedLineTypography,
-            shapes = LiquidGlassShapes,
+            shapes = shapes,
             content = content,
         )
     }

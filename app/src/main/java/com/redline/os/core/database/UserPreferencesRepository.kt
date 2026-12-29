@@ -80,6 +80,7 @@ class UserPreferencesRepository @Inject constructor(
         val SPEED_ADAPTIVE_VOL = booleanPreferencesKey("speed_adaptive_vol_enabled")
         val ACTIVE_BIKE_ID = longPreferencesKey("active_bike_id")
         val BRIGHTNESS = floatPreferencesKey("screen_brightness")
+        val HORIZON_HUD = booleanPreferencesKey("horizon_hud_enabled")
     }
 
     val prefs: Flow<UserPrefs> = context.redLineDataStore.data.map { p ->
@@ -136,7 +137,8 @@ class UserPreferencesRepository @Inject constructor(
             smartMoodEnabled = p[Keys.SMART_MOOD] ?: false,
             speedAdaptiveVolEnabled = p[Keys.SPEED_ADAPTIVE_VOL] ?: false,
             activeBikeId = p[Keys.ACTIVE_BIKE_ID] ?: 1L,
-            screenBrightness = p[Keys.BRIGHTNESS] ?: -1f
+            screenBrightness = p[Keys.BRIGHTNESS] ?: -1f,
+            horizonHudEnabled = p[Keys.HORIZON_HUD] ?: false
         )
     }
 
@@ -190,5 +192,6 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setSpeedAdaptiveVol(value: Boolean) = context.redLineDataStore.edit { it[Keys.SPEED_ADAPTIVE_VOL] = value }
     suspend fun setActiveBikeId(value: Long) = context.redLineDataStore.edit { it[Keys.ACTIVE_BIKE_ID] = value }
     suspend fun setScreenBrightness(value: Float) = context.redLineDataStore.edit { it[Keys.BRIGHTNESS] = value }
+    suspend fun setHorizonHudEnabled(value: Boolean) = context.redLineDataStore.edit { it[Keys.HORIZON_HUD] = value }
     suspend fun resetDefaults() = context.redLineDataStore.edit { it.clear() }
 }

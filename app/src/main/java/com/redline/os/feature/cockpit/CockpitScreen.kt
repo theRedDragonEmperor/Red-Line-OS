@@ -14,6 +14,8 @@ import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -147,6 +149,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Color
@@ -391,6 +395,7 @@ fun CockpitScreen(
     onToggleLyricsTiltFlip: () -> Unit,
     onSelectLyricsAnimationStyle: (LyricsAnimationStyle) -> Unit,
     onSelectLyricsFontSize: (LyricsFontSize) -> Unit,
+    onSetHorizonHudEnabled: (Boolean) -> Unit = {},
     onBrightnessChange: (Float) -> Unit,
     onSelectThermalChime: (ThermalChimeMode) -> Unit,
     onResetSettings: () -> Unit,
@@ -453,6 +458,24 @@ fun CockpitScreen(
     var artColorSyncEnabled by remember { mutableStateOf(true) }
     var sharedArtGlow by remember { mutableStateOf<Color?>(null) }
 
+    val showHorizonShell = prefs.horizonHudEnabled &&
+        activeSosImpactG == null &&
+        !showRouteLauncher &&
+        !showFeedbackDialog &&
+        !showOledHud &&
+        activeTab == ActiveTab.NAV
+    val uiMorphEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    val mainDepthScale by animateFloatAsState(
+        targetValue = if (showHorizonShell) 0.958f else 1f,
+        animationSpec = tween(durationMillis = if (showHorizonShell) 460 else 360, easing = uiMorphEase),
+        label = "mainUiDepthScale",
+    )
+    val mainDepthAlpha by animateFloatAsState(
+        targetValue = if (showHorizonShell) 0.86f else 1f,
+        animationSpec = tween(durationMillis = if (showHorizonShell) 420 else 340, easing = uiMorphEase),
+        label = "mainUiDepthAlpha",
+    )
+
     val brushes = LocalRedLineBrushes.current
     Box(
         modifier = Modifier
@@ -463,6 +486,11 @@ fun CockpitScreen(
         // Smooth two-way 450ms Crossfade + Scale transition between Full 60/40 Cockpit and OLED Minimal HUD
         AnimatedContent(
             targetState = showOledHud,
+            modifier = Modifier.graphicsLayer {
+                scaleX = mainDepthScale
+                scaleY = mainDepthScale
+                alpha = mainDepthAlpha
+            },
             transitionSpec = {
                 (fadeIn(tween(450, easing = FastOutSlowInEasing)) +
                     scaleIn(initialScale = 0.95f, animationSpec = tween(450, easing = FastOutSlowInEasing))) togetherWith
@@ -478,6 +506,7 @@ fun CockpitScreen(
                     isThermalAuto = isThermalAuto,
                     overspeedLimitKmh = prefs.overspeedLimitKmh,
                     obdSnapshot = if (prefs.obdSyncEnabled) obdSnapshot else null,
+                    isHorizonStyle = prefs.horizonHudEnabled,
                     onExit = onCloseOledHud
                 )
             } else {
@@ -756,6 +785,11 @@ fun CockpitScreen(
                             onTestNotification = onTestNotification,
                             onCheckUpdates = onCheckUpdates,
                             onOpenOledHud = onOpenOledHud,
+                            onSetHorizonHudEnabled = onSetHorizonHudEnabled,
+                            onOpenHorizonHud = {
+                                onToggleSettings()
+                                onSetHorizonHudEnabled(true)
+                            },
                             onTriggerTestSos = onTriggerTestSos,
                             onOpenFeedback = onOpenFeedback,
                             onReset = onResetSettings
@@ -828,42 +862,75 @@ fun CockpitScreen(
                     AlertSeverity.DANGER -> c.danger
                     AlertSeverity.INFO -> Color(0xFF38BDF8)
                 }
+                val isHorizon = brushes.isHorizon
                 Box(
                     modifier = Modifier
                         .height(40.dp)
-                        .redLineHudPill(cornerOverride = 20.dp, borderAccent = tone)
+                        .redLineHudPill(cornerOverride = if (isHorizon) 10.dp else 20.dp, borderAccent = tone)
                         .clickable(onClick = onDismissAlert)
                 ) {
-                    Box(
-                        modifier = Modifier.matchParentSize(),
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        GlassTopReflection()
+                    if (!isHorizon) {
+                        Box(
+                            modifier = Modifier.matchParentSize(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            GlassTopReflection()
+                        }
                     }
                     Row(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .padding(horizontal = 14.dp),
+                        modifier = Modifier.fillMaxHeight(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(modifier = Modifier.size(8.dp).background(tone, CircleShape))
-                        Text(
-                            alert.title,
-                            color = tone,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 0.8.sp,
-                            maxLines = 1
-                        )
-                        Text(
-                            alert.message,
-                            color = c.textPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (isHorizon) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .background(tone)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(if (isHorizon) 7.dp else 8.dp)
+                                    .background(tone, if (isHorizon) RoundedCornerShape(2.dp) else CircleShape)
+                            )
+                            Text(
+                                alert.title,
+                                color = if (isHorizon) c.textPrimary else tone,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.8.sp,
+                                maxLines = 1
+                            )
+                            if (alert.message.isNotBlank()) {
+                                if (isHorizon) {
+                                    Text("•", color = tone.copy(alpha = 0.85f), fontSize = 10.sp, fontWeight = FontWeight.Black)
+                                }
+                                Text(
+                                    alert.message,
+                                    color = if (isHorizon) c.textSecondary else c.textPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (isHorizon) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "Dismiss",
+                                    tint = c.textSecondary.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1006,6 +1073,110 @@ fun CockpitScreen(
             )
         }
 
+        // Persistent Switchable "Horizon OS" Blueprint Schematic (2nd full UI option)
+        // Automatically yields cleanly to Route Launcher, Full Garage, Full Library, Feedback, and SOS overlays.
+        AnimatedVisibility(
+            visible = showHorizonShell,
+            enter = fadeIn(tween(durationMillis = 420, easing = uiMorphEase)) +
+                scaleIn(initialScale = 1.055f, animationSpec = tween(durationMillis = 480, easing = uiMorphEase)),
+            exit = fadeOut(tween(durationMillis = 280, easing = FastOutSlowInEasing)) +
+                scaleOut(targetScale = 1.038f, animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)),
+        ) {
+            HorizonSchematicHud(
+                prefs = prefs,
+                telemetry = telemetry,
+                liveStats = liveRideStats,
+                activeBike = activeBike,
+                rides = rides,
+                fuelLogs = fuelLogs,
+                iceCard = iceCard,
+                isRideRecording = isRideRecording,
+                media = media,
+                localPlayerState = localPlayerState,
+                lyrics = lyrics,
+                activeAlert = activeAlert,
+                routeWeatherAlert = routeWeatherAlert,
+                activeRoute = activeRoute,
+                routeProgressIndex = routeProgressIndex,
+                hazardPins = hazards,
+                parkingPin = parkingPin,
+                roadAlertNodes = roadAlertNodes,
+                fuelStops = fuelStops,
+                recenterNonce = recenterNonce,
+                onMediaPlayPause = onMediaPlayPause,
+                onMediaNext = onMediaNext,
+                onMediaPrev = onMediaPrev,
+                onMediaSeekTo = onMediaSeekTo,
+                onMediaToggleShuffle = onMediaToggleShuffle,
+                onMediaCycleRepeat = onMediaCycleRepeat,
+                onLocalTogglePlayPause = onLocalTogglePlayPause,
+                onLocalNext = onLocalNext,
+                onLocalPrev = onLocalPrev,
+                onRequestLyrics = onRequestLyrics,
+                onOpenExpandedMedia = { showExpandedMedia = true },
+                onToggleDaylight = onToggleDaylight,
+                onToggleAutoDaylight = onToggleAutoDaylight,
+                onToggleFlip = onToggleFlip,
+                onSelectAccent = onSelectAccent,
+                onBrightnessChange = onBrightnessChange,
+                onToggleNavMute = onToggleNavMute,
+                onCycleSpeedLimit = onCycleSpeedLimit,
+                onSelectSpeedLimit = onSelectSpeedLimit,
+                onToggleAutoSpeedLimit = onToggleAutoSpeedLimit,
+                onToggleRoadAlerts = onToggleRoadAlerts,
+                onToggleAutoPauseRide = onToggleAutoPauseRide,
+                onRecenter = onRecenter,
+                onSelectMapStyle = onSelectMapStyle,
+                onToggleTraffic = onToggleTrafficOverlay,
+                onToggleOrientation = onToggleOrientation,
+                onResetPeakLean = onResetPeakLean,
+                onSelectDuckingMode = onSelectDuckingMode,
+                onTtsVolumeChange = onTtsVolumeChange,
+                onMusicDuckChange = onMusicDuckChange,
+                onTtsSpeechRateChange = onTtsSpeechRateChange,
+                onToggleBtAutoResume = onToggleBtAutoResume,
+                onToggleSmartMood = onToggleSmartMood,
+                onToggleSpeedAdaptiveVol = onToggleSpeedAdaptiveVol,
+                onSelectLyricsAnimationStyle = onSelectLyricsAnimationStyle,
+                onSelectLyricsFontSize = onSelectLyricsFontSize,
+                onToggleWatchVibe = onToggleWatchVibe,
+                onToggleObdSync = onToggleObdSync,
+                onToggleMovingLockout = onToggleMovingLockout,
+                onSelectThermalChime = onSelectThermalChime,
+                onSelectHydrationMins = onSelectHydrationMins,
+                onTestNavChime = onTestNavChime,
+                onTestOverspeedAlert = onTestOverspeedAlert,
+                onTestCall = onTestCall,
+                onTestNotification = onTestNotification,
+                onCheckUpdates = onCheckUpdates,
+                onOpenOledHud = onOpenOledHud,
+                onOpenFeedback = onOpenFeedback,
+                onResetSettings = onResetSettings,
+                onDropHazardPin = onDropHazardPin,
+                onFindFuelStops = onFindFuelStops,
+                onTriggerVoice = onTriggerVoiceCommand,
+                onShareBeacon = onShareRideBeacon,
+                onDismissAlert = onDismissAlert,
+                onDismissRouteWeather = onDismissRouteWeather,
+                onToggleRideRecording = onToggleRideRecording,
+                onExportRideGpx = onExportRideGpx,
+                onDeleteRide = onDeleteRide,
+                onOpenFullGarage = { onSelectTab(ActiveTab.RIDES) },
+                onOpenFullLibrary = { onSelectTab(ActiveTab.LIBRARY) },
+                onNotify = onNotify,
+                onEndRoute = onEndRoute,
+                onTriggerSos = onTriggerTestSos,
+                onOpenRouteLauncher = onOpenRouteLauncher,
+                onSwitchToLiquidGlass = { onSetHorizonHudEnabled(false) },
+            )
+        }
+
+        // Luminous blueprint calibration scanline played strictly when switching Liquid Glass ↔ Horizon OS
+        BlueprintTransitionScanline(
+            horizonModeEnabled = prefs.horizonHudEnabled,
+            accentColor = c.accent,
+        )
+
         // Rain-Lock touch shield (absorbs stray raindrop taps; hold 1.1s to unlock; SOS still breaks through)
         AnimatedVisibility(
             visible = rainLocked && activeSosImpactG == null,
@@ -1039,6 +1210,97 @@ fun CockpitScreen(
             }
         }
 
+    }
+}
+
+@Composable
+private fun BlueprintTransitionScanline(
+    horizonModeEnabled: Boolean,
+    accentColor: Color,
+) {
+    var initialized by remember { mutableStateOf(false) }
+    var isSweeping by remember { mutableStateOf(false) }
+    var toHorizon by remember { mutableStateOf(horizonModeEnabled) }
+    val sweep = remember { Animatable(0f) }
+    val ease = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+
+    LaunchedEffect(horizonModeEnabled) {
+        if (!initialized) {
+            initialized = true
+            return@LaunchedEffect
+        }
+        toHorizon = horizonModeEnabled
+        isSweeping = true
+        sweep.snapTo(0f)
+        sweep.animateTo(1f, animationSpec = tween(durationMillis = 520, easing = ease))
+        isSweeping = false
+    }
+
+    if (!isSweeping) return
+
+    val beamTint = if (toHorizon) Color(0xFF93C5FD) else accentColor
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val p = sweep.value
+        val fadeEnvelope = when {
+            p < 0.12f -> p / 0.12f
+            p > 0.78f -> ((1f - p) / 0.22f).coerceIn(0f, 1f)
+            else -> 1f
+        }
+        if (fadeEnvelope <= 0.005f) return@Canvas
+
+        val w = size.width
+        val h = size.height
+        val x = if (toHorizon) p * w else (1f - p) * w
+        val trailW = 148.dp.toPx()
+        val glowW = 24.dp.toPx()
+
+        // Soft trailing calibration wash behind the beam
+        val trailBrush = if (toHorizon) {
+            Brush.horizontalGradient(
+                colors = listOf(Color.Transparent, beamTint.copy(alpha = 0.22f * fadeEnvelope)),
+                startX = x - trailW,
+                endX = x,
+            )
+        } else {
+            Brush.horizontalGradient(
+                colors = listOf(beamTint.copy(alpha = 0.22f * fadeEnvelope), Color.Transparent),
+                startX = x,
+                endX = x + trailW,
+            )
+        }
+        drawRect(
+            brush = trailBrush,
+            topLeft = Offset(if (toHorizon) x - trailW else x, 0f),
+            size = Size(trailW, h),
+        )
+
+        // Atmospheric outer glow + crisp hot white core
+        drawRect(
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    beamTint.copy(alpha = 0.58f * fadeEnvelope),
+                    Color.Transparent,
+                ),
+                startX = x - glowW,
+                endX = x + glowW,
+            ),
+            topLeft = Offset(x - glowW, 0f),
+            size = Size(glowW * 2f, h),
+        )
+        drawLine(
+            color = Color.White.copy(alpha = 0.92f * fadeEnvelope),
+            start = Offset(x, 0f),
+            end = Offset(x, h),
+            strokeWidth = 2.dp.toPx(),
+        )
+
+        // Subtle CAD registration ticks hugging top/bottom bands
+        val tickHalf = 22.dp.toPx()
+        val tickColor = Color.White.copy(alpha = 0.72f * fadeEnvelope)
+        val tickStroke = 1.4.dp.toPx()
+        drawLine(tickColor, Offset(x - tickHalf, h * 0.14f), Offset(x + tickHalf, h * 0.14f), tickStroke)
+        drawLine(tickColor, Offset(x - tickHalf, h * 0.86f), Offset(x + tickHalf, h * 0.86f), tickStroke)
     }
 }
 
@@ -3738,7 +4000,7 @@ private fun MapSpeedAndLeanEdgeGlow(
  * Finds the nearest upcoming significant bend (>22 deg bearing change) within 300m along active route
  * so the map can smoothly zoom in and display the sonar ripple on that exact vertex.
  */
-private fun findNextRouteTurnHint(route: RouteResult?, progressIndex: Int): Pair<Int, GeoPoint>? {
+internal fun findNextRouteTurnHint(route: RouteResult?, progressIndex: Int): Pair<Int, GeoPoint>? {
     if (route == null || route.coordinates.size < 3) return null
     val coords = route.coordinates
     val start = progressIndex.coerceIn(0, coords.lastIndex - 1)
@@ -3763,7 +4025,7 @@ private fun findNextRouteTurnHint(route: RouteResult?, progressIndex: Int): Pair
     return null
 }
 
-private fun resolveCockpitTurnIcon(instruction: String, routeActive: Boolean): ImageVector {
+internal fun resolveCockpitTurnIcon(instruction: String, routeActive: Boolean): ImageVector {
     if (!routeActive) return Icons.Rounded.Navigation
     val t = instruction.lowercase(Locale.US)
     return when {

@@ -222,7 +222,8 @@ data class UserPrefs(
     val smartMoodEnabled: Boolean = false,
     val speedAdaptiveVolEnabled: Boolean = false,
     val activeBikeId: Long = 1L,
-    val screenBrightness: Float = -1f // -1f = system default
+    val screenBrightness: Float = -1f, // -1f = system default
+    val horizonHudEnabled: Boolean = false // persistent switchable UI mode (Liquid Glass <-> Horizon Blueprint)
 )
 
 data class LiveRideStats(

@@ -26,11 +26,11 @@ object ReleaseNotes {
     const val CURRENT_TITLE = "What's New in RedLine OS"
 
     val CURRENT_HIGHLIGHTS: List<String> = listOf(
-        "Live Route Mini-Card on map with ETA, progress ribbon & tappable elevation spark.",
-        "Enhanced 3D perspective auto-tilt, speed zoom & unified Liquid Glass windows.",
-        "6 Lyrics animation presets dropdown with crisp white mini previews in Settings.",
-        "White mini visual badges across Display, Map, Alerts & System Settings tabs.",
-        "Clean clutter-free lyrics view + expanded theater & radial audio visualizer.",
+        "App-wide Horizon Blueprint styling across every window, tab, card, dialog & SOS.",
+        "Clean grid-free Horizon map + sharp adaptive alert pills replacing diagonal hatching.",
+        "Pure-black Horizon OLED Schematic mode with wireframe gauge, lean arc & turn CAD card.",
+        "Smooth cinematic depth morph, blueprint scanline sweep & TextureView MapLibre blending.",
+        "Dedicated 5-tab Blueprint Settings, Horizon Garage/Library & offline route cache manager.",
     )
 
     /** Unique key per installed build so the popup appears exactly once after every update. */

@@ -13,11 +13,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp as lerpDp
 
 /**
- * Shared zero-allocation Liquid Glass surface modifiers reading cached [LocalRedLineBrushes].
- * Ensures every screen, card, pill, chip, button, and overlay shares unified frosted depth
- * and crisp specular rims across both Dark and Daylight modes.
+ * Shared zero-allocation surface modifiers reading cached [LocalRedLineBrushes] & [LocalRedLineUiTokens].
+ * Morphs seamlessly across BOTH Dark ↔ Daylight AND Liquid Glass ↔ Horizon Blueprint CAD styles
+ * so every screen, card, pill, chip, button, and overlay stays 100% cohesive automatically.
  */
 @Composable
 fun Modifier.redLineGlassCard(
@@ -26,12 +27,18 @@ fun Modifier.redLineGlassCard(
 ): Modifier {
     val ui = LocalRedLineUiTokens.current
     val brushes = LocalRedLineBrushes.current
-    val shape = RoundedCornerShape(cornerOverride ?: ui.cardCorner)
+    val corner = when {
+        cornerOverride == null -> ui.cardCorner
+        cornerOverride >= 999.dp -> 999.dp
+        else -> lerpDp(cornerOverride, ui.cardCorner, brushes.horizonProgress)
+    }
+    val shape = RoundedCornerShape(corner)
     val base = this
         .clip(shape)
         .background(brushes.cardFill)
     return if (accentRim != null) {
-        base.border(1.4.dp, accentRim.copy(alpha = 0.78f), shape)
+        val w = lerpDp(1.4.dp, 1.15.dp, brushes.horizonProgress)
+        base.border(w, accentRim.copy(alpha = if (brushes.isHorizon) 0.85f else 0.78f), shape)
     } else {
         base.border(ui.borderWidth, brushes.cardBorder, shape)
     }
@@ -44,12 +51,17 @@ fun Modifier.redLineInsetCard(
 ): Modifier {
     val ui = LocalRedLineUiTokens.current
     val brushes = LocalRedLineBrushes.current
-    val shape = RoundedCornerShape(cornerOverride ?: ui.controlCorner)
+    val corner = when {
+        cornerOverride == null -> ui.controlCorner
+        cornerOverride >= 999.dp -> 999.dp
+        else -> lerpDp(cornerOverride, ui.controlCorner, brushes.horizonProgress)
+    }
+    val shape = RoundedCornerShape(corner)
     val base = this
         .clip(shape)
         .background(brushes.insetCardFill)
     return if (accentRim != null) {
-        base.border(ui.borderWidth, accentRim.copy(alpha = 0.58f), shape)
+        base.border(ui.borderWidth, accentRim.copy(alpha = if (brushes.isHorizon) 0.78f else 0.58f), shape)
     } else {
         base.border(ui.borderWidth, brushes.insetCardBorder, shape)
     }
@@ -62,12 +74,18 @@ fun Modifier.redLineHudPill(
 ): Modifier {
     val ui = LocalRedLineUiTokens.current
     val brushes = LocalRedLineBrushes.current
-    val shape = RoundedCornerShape(cornerOverride ?: ui.controlCorner)
+    val corner = when {
+        cornerOverride == null -> ui.controlCorner
+        cornerOverride >= 999.dp -> lerpDp(22.dp, 10.dp, brushes.horizonProgress)
+        else -> lerpDp(cornerOverride, ui.controlCorner, brushes.horizonProgress)
+    }
+    val shape = RoundedCornerShape(corner)
     val base = this
         .clip(shape)
         .background(brushes.hudPillFill)
     return if (borderAccent != null) {
-        base.border(1.4.dp, borderAccent.copy(alpha = 0.85f), shape)
+        val w = lerpDp(1.4.dp, 1.15.dp, brushes.horizonProgress)
+        base.border(w, borderAccent.copy(alpha = 0.85f), shape)
     } else {
         base.border(ui.borderWidth, brushes.hudPillBorder, shape)
     }
@@ -82,23 +100,30 @@ fun Modifier.redLineGlassControl(
 ): Modifier {
     val ui = LocalRedLineUiTokens.current
     val brushes = LocalRedLineBrushes.current
-    val shape = shapeOverride ?: RoundedCornerShape(cornerOverride ?: ui.controlCorner)
-    val bg = when {
-        active && accentColor != null -> accentColor.copy(alpha = 0.88f)
-        active -> null
-        else -> null
+    val corner = when {
+        cornerOverride == null -> ui.controlCorner
+        cornerOverride >= 999.dp -> lerpDp(22.dp, 8.dp, brushes.horizonProgress)
+        else -> lerpDp(cornerOverride, ui.controlCorner, brushes.horizonProgress)
     }
+    val shape = shapeOverride ?: RoundedCornerShape(corner)
     val base = this.clip(shape).let {
         when {
-            bg != null -> it.background(bg)
+            active && accentColor != null -> it.background(accentColor.copy(alpha = if (brushes.isHorizon) 0.92f else 0.88f))
             active -> it.background(brushes.controlFillActive)
             else -> it.background(brushes.controlFill)
         }
     }
+    val activeBorderColor = if (brushes.isHorizon && !brushes.isDaylight) {
+        Color(0xFFE6EEF7).copy(alpha = 0.78f)
+    } else if (brushes.isHorizon) {
+        Color(0xFF18314A).copy(alpha = 0.72f)
+    } else {
+        Color.White.copy(alpha = 0.55f)
+    }
     return when {
-        active && accentColor != null -> base.border(1.3.dp, Color.White.copy(alpha = 0.55f), shape)
-        active -> base.border(1.3.dp, Color.White.copy(alpha = 0.50f), shape)
-        accentColor != null -> base.border(ui.borderWidth, accentColor.copy(alpha = 0.58f), shape)
+        active && accentColor != null -> base.border(lerpDp(1.3.dp, 1.1.dp, brushes.horizonProgress), activeBorderColor, shape)
+        active -> base.border(lerpDp(1.3.dp, 1.1.dp, brushes.horizonProgress), activeBorderColor, shape)
+        accentColor != null -> base.border(ui.borderWidth, accentColor.copy(alpha = if (brushes.isHorizon) 0.75f else 0.58f), shape)
         else -> base.border(ui.borderWidth, brushes.controlBorder, shape)
     }
 }
@@ -107,17 +132,22 @@ fun Modifier.redLineGlassControl(
 fun Modifier.redLineGlassChip(
     active: Boolean = false,
     accentColor: Color? = null,
-): Modifier = this.redLineGlassControl(
-    active = active,
-    accentColor = accentColor,
-    shapeOverride = RoundedCornerShape(999.dp),
-)
+): Modifier {
+    val brushes = LocalRedLineBrushes.current
+    // Capsules morph smoothly into crisp architectural 8.dp Blueprint CAD chips.
+    val chipCorner = lerpDp(22.dp, 8.dp, brushes.horizonProgress)
+    return this.redLineGlassControl(
+        active = active,
+        accentColor = accentColor,
+        shapeOverride = RoundedCornerShape(chipCorner),
+    )
+}
 
 @Composable
 fun Modifier.redLineOverlayBackdrop(): Modifier {
     val c = LocalRedLineColors.current
     val brushes = LocalRedLineBrushes.current
-    val backdropAlpha = 0.91f + (0.04f * brushes.daylightProgress)
+    val backdropAlpha = (0.91f + (0.04f * brushes.daylightProgress) + (0.03f * brushes.horizonProgress)).coerceAtMost(0.97f)
     return this
         .background(c.bgCockpit.copy(alpha = backdropAlpha))
         .background(brushes.ambientBackdrop)
@@ -126,6 +156,7 @@ fun Modifier.redLineOverlayBackdrop(): Modifier {
 @Composable
 fun GlassTopReflection() {
     val brushes = LocalRedLineBrushes.current
+    if (brushes.horizonProgress >= 0.96f) return
     Box(
         modifier = Modifier
             .fillMaxWidth()

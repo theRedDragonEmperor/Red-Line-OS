@@ -37,6 +37,7 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
@@ -102,7 +103,12 @@ fun MapLibreMapView(
         true
     }
 
-    val mapView = remember { MapView(context) }
+    // Use TextureView backing so Compose alpha, scale, clipping, and Horizon↔Glass transitions
+    // composite cleanly in the same hardware layer without SurfaceView punch-through flicker.
+    val mapView = remember {
+        val options = MapLibreMapOptions.createFromAttributes(context).textureMode(true)
+        MapView(context, options)
+    }
     var mapInstance by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     var loadedStyleOption by remember { mutableStateOf<MapStyleOption?>(null) }

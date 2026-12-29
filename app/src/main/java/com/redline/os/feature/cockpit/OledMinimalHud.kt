@@ -98,6 +98,7 @@ fun OledMinimalHud(
     isThermalAuto: Boolean,
     overspeedLimitKmh: Int = 0,
     obdSnapshot: ObdSnapshot? = null,
+    isHorizonStyle: Boolean = false,
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
@@ -226,6 +227,25 @@ fun OledMinimalHud(
         animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
         label = "oledTurnStrip"
     )
+
+    if (isHorizonStyle) {
+        HorizonOledSchematicHud(
+            telemetry = telemetry,
+            timeText = timeText,
+            dateText = dateText,
+            tripTimerStr = tripTimerStr,
+            overspeedLimitKmh = overspeedLimitKmh,
+            isOverspeed = isOverspeed,
+            overspeedPulse = overspeedPulse,
+            isThermalAuto = isThermalAuto,
+            turnBarFrac = turnBarFrac,
+            obdSnapshot = obdSnapshot,
+            shiftX = shiftX,
+            shiftY = shiftY,
+            onExit = onExit,
+        )
+        return
+    }
 
     Box(
         modifier = Modifier
@@ -804,4 +824,347 @@ private fun compassLabel(bearingDeg: Float): String {
     val dirs = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
     val idx = (((norm + 22.5f) / 45f).toInt()) % 8
     return "${dirs[idx]} ${norm.toInt()}°"
+}
+
+/**
+ * Pure-black (#000000) Horizon Blueprint OLED schematic mode.
+ * Ultra-minimal wireframe CAD layout with zero heavy fills for maximum OLED burn-in safety,
+ * battery life, and night highway focus while keeping Horizon's exact aesthetic DNA.
+ */
+@Composable
+private fun HorizonOledSchematicHud(
+    telemetry: CockpitTelemetryState,
+    timeText: String,
+    dateText: String,
+    tripTimerStr: String,
+    overspeedLimitKmh: Int,
+    isOverspeed: Boolean,
+    overspeedPulse: Float,
+    isThermalAuto: Boolean,
+    turnBarFrac: Float,
+    obdSnapshot: ObdSnapshot?,
+    shiftX: Float,
+    shiftY: Float,
+    onExit: () -> Unit,
+) {
+    val lineBright = Color(0xFFE6EEF7)
+    val lineSoft = lineBright.copy(alpha = 0.42f)
+    val lineDim = lineBright.copy(alpha = 0.18f)
+    val warnColor = Color(0xFFF59E0B)
+    val dangerColor = Color(0xFFEF4444)
+    val okColor = Color(0xFF34D399)
+    val maxScale = if (overspeedLimitKmh > 0) (overspeedLimitKmh * 2f).coerceAtLeast(160f) else 180f
+    val smoothSpd by animateFloatAsState(
+        targetValue = telemetry.speedKmh.coerceIn(0f, maxScale),
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "hOledSpd",
+    )
+    val smoothLean by animateFloatAsState(
+        targetValue = telemetry.leanDeg.coerceIn(-60f, 60f),
+        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+        label = "hOledLean",
+    )
+    val tnum = remember { TextStyle(fontFeatureSettings = "tnum") }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .then(
+                if (isOverspeed) Modifier.border(2.dp, dangerColor.copy(alpha = 0.78f * overspeedPulse))
+                else Modifier
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onExit,
+            ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .offset { IntOffset(shiftX.roundToInt(), shiftY.roundToInt()) }
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            // Top Wireframe Status Rail
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(0.8.dp, lineDim, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(timeText, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Black, style = tnum)
+                    Text("•", color = lineSoft, fontSize = 10.sp)
+                    Text(dateText.uppercase(Locale.US), color = lineBright.copy(alpha = 0.68f), fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                    Text("•", color = lineSoft, fontSize = 10.sp)
+                    Text(compassLabel(telemetry.bearingDeg), color = lineBright.copy(alpha = 0.82f), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, style = tnum)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (isThermalAuto) {
+                        Text("THERMAL GUARD", color = warnColor, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
+                    }
+                    Text(
+                        if (telemetry.gpsLocked) "GPS LOCK" else "GPS SEARCH",
+                        color = if (telemetry.gpsLocked) okColor else warnColor,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.7.sp,
+                    )
+                    Text("•", color = lineSoft, fontSize = 10.sp)
+                    Text(
+                        "BAT ${telemetry.batteryPct}%",
+                        color = if (telemetry.batteryPct <= 20) dangerColor else lineBright.copy(alpha = 0.82f),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        style = tnum,
+                    )
+                    Text("•", color = lineSoft, fontSize = 10.sp)
+                    Text("HORIZON OLED", color = lineBright.copy(alpha = 0.56f), fontSize = 8.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                }
+            }
+
+            // Main 3-Zone Wireframe Telemetry Stage
+            Row(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // LEFT: 60-Tick Wireframe Speed Gauge + Dual Lean Arcs on pure #000000
+                Box(
+                    modifier = Modifier.weight(0.36f).fillMaxHeight(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Canvas(modifier = Modifier.size(216.dp)) {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val rOuter = size.minDimension * 0.46f
+                        val startDeg = 140f
+                        val sweepDeg = 260f
+
+                        drawArc(
+                            color = lineDim,
+                            startAngle = startDeg,
+                            sweepAngle = sweepDeg,
+                            useCenter = false,
+                            topLeft = Offset(cx - rOuter, cy - rOuter),
+                            size = Size(rOuter * 2f, rOuter * 2f),
+                            style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round),
+                        )
+                        val activeSweep = sweepDeg * (smoothSpd / maxScale).coerceIn(0f, 1f)
+                        drawArc(
+                            color = if (isOverspeed) dangerColor else lineBright,
+                            startAngle = startDeg,
+                            sweepAngle = activeSweep,
+                            useCenter = false,
+                            topLeft = Offset(cx - rOuter, cy - rOuter),
+                            size = Size(rOuter * 2f, rOuter * 2f),
+                            style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round),
+                        )
+
+                        // 60 precision blueprint ticks
+                        for (i in 0..60) {
+                            val frac = i / 60f
+                            val ang = Math.toRadians((startDeg + sweepDeg * frac).toDouble())
+                            val major = i % 10 == 0
+                            val rIn = rOuter - if (major) 12.dp.toPx() else 6.dp.toPx()
+                            drawLine(
+                                color = if (major) lineBright.copy(alpha = 0.78f) else lineSoft.copy(alpha = 0.35f),
+                                start = Offset(cx + (rIn * cos(ang)).toFloat(), cy + (rIn * sin(ang)).toFloat()),
+                                end = Offset(cx + (rOuter * cos(ang)).toFloat(), cy + (rOuter * sin(ang)).toFloat()),
+                                strokeWidth = if (major) 1.5.dp.toPx() else 0.9.dp.toPx(),
+                            )
+                        }
+
+                        // Speed limit amber CAD tick
+                        if (overspeedLimitKmh > 0) {
+                            val limFrac = (overspeedLimitKmh / maxScale).coerceIn(0f, 1f)
+                            val limAng = Math.toRadians((startDeg + sweepDeg * limFrac).toDouble())
+                            val rIn = rOuter - 15.dp.toPx()
+                            drawLine(
+                                color = warnColor,
+                                start = Offset(cx + (rIn * cos(limAng)).toFloat(), cy + (rIn * sin(limAng)).toFloat()),
+                                end = Offset(cx + ((rOuter + 3.dp.toPx()) * cos(limAng)).toFloat(), cy + ((rOuter + 3.dp.toPx()) * sin(limAng)).toFloat()),
+                                strokeWidth = 2.4.dp.toPx(),
+                                cap = StrokeCap.Round,
+                            )
+                        }
+
+                        // Crisp bottom cornering lean arc
+                        val leanR = rOuter * 0.78f
+                        drawArc(
+                            color = lineDim,
+                            startAngle = 55f,
+                            sweepAngle = 70f,
+                            useCenter = false,
+                            topLeft = Offset(cx - leanR, cy - leanR),
+                            size = Size(leanR * 2f, leanR * 2f),
+                            style = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round),
+                        )
+                        val leanSweep = (smoothLean / 55f).coerceIn(-1f, 1f) * 35f
+                        if (abs(leanSweep) > 0.5f) {
+                            drawArc(
+                                color = if (abs(smoothLean) >= 35f) warnColor else okColor,
+                                startAngle = 90f,
+                                sweepAngle = -leanSweep,
+                                useCenter = false,
+                                topLeft = Offset(cx - leanR, cy - leanR),
+                                size = Size(leanR * 2f, leanR * 2f),
+                                style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round),
+                            )
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = String.format(Locale.US, "%.0f", smoothSpd),
+                            color = if (isOverspeed) dangerColor else Color.White,
+                            fontSize = 62.sp,
+                            fontWeight = FontWeight.Black,
+                            style = tnum,
+                        )
+                        Text(
+                            text = "KM/H",
+                            color = lineBright.copy(alpha = 0.62f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.6.sp,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = String.format(Locale.US, "L %.0f°  •  R %.0f°", telemetry.peakLeanLeftDeg, telemetry.peakLeanRightDeg),
+                            color = warnColor.copy(alpha = 0.88f),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = tnum,
+                        )
+                    }
+                }
+
+                // CENTER: Crisp Wireframe Navigation Card + Trip Hairline Grid
+                Column(
+                    modifier = Modifier.weight(0.42f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, if (telemetry.isRouteActive) lineBright.copy(alpha = 0.72f) else lineDim, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(
+                                resolveOledTurnIcon(telemetry.nextTurnStreet, telemetry.isRouteActive),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(30.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    if (telemetry.isRouteActive) telemetry.nextTurnText.ifBlank { "--" } else "FREE RIDE",
+                                    color = Color.White,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Black,
+                                    style = tnum,
+                                )
+                                Text(
+                                    if (telemetry.isRouteActive) telemetry.nextTurnStreet.ifBlank { "Continue on route" } else "Minimal night schematic active",
+                                    color = lineBright.copy(alpha = 0.72f),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (telemetry.isRouteActive) {
+                            Box(modifier = Modifier.fillMaxWidth().height(2.dp).background(lineDim)) {
+                                Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(turnBarFrac).background(okColor))
+                            }
+                        }
+                    }
+
+                    // Hairline metric table
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(0.8.dp, lineDim, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        HorizonOledMetricRow("TRIP DISTANCE", String.format(Locale.US, "%.1f km", telemetry.coveredKm), lineBright, tnum)
+                        Box(Modifier.fillMaxWidth().height(0.6.dp).background(lineDim))
+                        HorizonOledMetricRow(
+                            "ETA / REMAIN",
+                            if (telemetry.isRouteActive) "${telemetry.etaText.ifBlank { "--" }}  •  ${String.format(Locale.US, "%.1f km", telemetry.distLeftKm)}" else "FREE",
+                            lineBright,
+                            tnum,
+                        )
+                        Box(Modifier.fillMaxWidth().height(0.6.dp).background(lineDim))
+                        HorizonOledMetricRow(
+                            "LIMIT / ALT",
+                            "${if (overspeedLimitKmh > 0) "$overspeedLimitKmh km/h" else "OFF"}  •  ${telemetry.altitudeM} m",
+                            if (isOverspeed) dangerColor else lineBright,
+                            tnum,
+                        )
+                    }
+                }
+
+                // RIGHT: Minimal Wireframe Session & ECU Readout
+                Column(
+                    modifier = Modifier
+                        .weight(0.22f)
+                        .border(0.8.dp, lineDim, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    Text("SESSION", color = lineSoft, fontSize = 8.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
+                    HorizonOledMiniPair("TIMER", tripTimerStr, Color.White, tnum)
+                    HorizonOledMiniPair("LEAN", String.format(Locale.US, "%.0f°", abs(telemetry.leanDeg)), if (abs(telemetry.leanDeg) >= 35f) warnColor else Color.White, tnum)
+                    if (obdSnapshot != null) {
+                        Box(Modifier.fillMaxWidth().height(0.6.dp).background(lineDim))
+                        HorizonOledMiniPair("RPM", "${obdSnapshot.rpm}", Color.White, tnum)
+                        HorizonOledMiniPair("GEAR", obdSnapshot.gear.ifBlank { "-" }, okColor, tnum)
+                        HorizonOledMiniPair("ECT", "${obdSnapshot.coolantTempC}°C", if (obdSnapshot.coolantTempC >= 104) dangerColor else lineBright, tnum)
+                    } else {
+                        Box(Modifier.fillMaxWidth().height(0.6.dp).background(lineDim))
+                        HorizonOledMiniPair("LIMIT", if (overspeedLimitKmh > 0) "$overspeedLimitKmh" else "OFF", warnColor, tnum)
+                    }
+                }
+            }
+
+            // Bottom Exit Hint
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    "TAP ANYWHERE TO RETURN TO HORIZON COCKPIT",
+                    color = lineBright.copy(alpha = 0.36f),
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.3.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HorizonOledMetricRow(label: String, value: String, valueColor: Color, tnum: TextStyle) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color(0xFFE6EEF7).copy(alpha = 0.56f), fontSize = 8.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
+        Text(value, color = valueColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, style = tnum)
+    }
+}
+
+@Composable
+private fun HorizonOledMiniPair(label: String, value: String, valueColor: Color, tnum: TextStyle) {
+    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Text(label, color = Color(0xFFE6EEF7).copy(alpha = 0.48f), fontSize = 8.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
+        Text(value, color = valueColor, fontSize = 13.sp, fontWeight = FontWeight.Black, style = tnum)
+    }
 }

@@ -154,6 +154,7 @@ class MainActivity : ComponentActivity() {
             RedLineTheme(
                 isDaylight = prefs.isDaylight,
                 brandAccent = prefs.brandAccent,
+                isHorizonStyle = prefs.horizonHudEnabled,
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (cockpitReady) {
@@ -421,6 +422,7 @@ private class CockpitCallbacks(
     val onToggleLyricsTiltFlip: () -> Unit = { viewModel.toggleLyricsTiltFlip() }
     val onSelectLyricsAnimationStyle: (com.redline.os.core.model.LyricsAnimationStyle) -> Unit = { viewModel.setLyricsAnimationStyle(it) }
     val onSelectLyricsFontSize: (com.redline.os.core.model.LyricsFontSize) -> Unit = { viewModel.setLyricsFontSize(it) }
+    val onSetHorizonHudEnabled: (Boolean) -> Unit = { viewModel.setHorizonHudEnabled(it) }
     val onBrightnessChange: (Float) -> Unit = { viewModel.setScreenBrightness(it) }
     val onSelectThermalChime: (com.redline.os.core.model.ThermalChimeMode) -> Unit = { viewModel.setThermalChime(it) }
     val onResetSettings: () -> Unit = { viewModel.resetSettings() }
@@ -688,6 +690,7 @@ private fun CockpitScreenHost(
         onToggleLyricsTiltFlip = cb.onToggleLyricsTiltFlip,
         onSelectLyricsAnimationStyle = cb.onSelectLyricsAnimationStyle,
         onSelectLyricsFontSize = cb.onSelectLyricsFontSize,
+        onSetHorizonHudEnabled = cb.onSetHorizonHudEnabled,
         onBrightnessChange = cb.onBrightnessChange,
         onSelectThermalChime = cb.onSelectThermalChime,
         onResetSettings = cb.onResetSettings,

@@ -2394,6 +2394,9 @@ class CockpitViewModel @Inject constructor(
     fun setLyricsFontSize(size: LyricsFontSize) = viewModelScope.launch {
         prefsRepo.setLyricsFontSize(size)
     }
+    fun setHorizonHudEnabled(enabled: Boolean) = viewModelScope.launch {
+        prefsRepo.setHorizonHudEnabled(enabled)
+    }
     fun resetSettings() = viewModelScope.launch {
         prefsRepo.resetDefaults()
         showAlert("SETTINGS RESET", "Restored RedLine OS defaults", AlertSeverity.INFO)
