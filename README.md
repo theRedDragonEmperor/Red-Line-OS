@@ -10,6 +10,7 @@
 
 [![Android](https://img.shields.io/badge/Android-minSdk_26_%7C_targetSdk_35-22C55E?style=for-the-badge&logo=android&logoColor=white)](app/build.gradle.kts)
 [![Download Latest APK](https://img.shields.io/badge/Download-Latest_APK-FF2A2A?style=for-the-badge&logo=github&logoColor=white)](https://github.com/theRedDragonEmperor/Red-Line-OS/releases/tag/latest)
+[![Dual UI](https://img.shields.io/badge/Dual_UI-Liquid_Glass_%E2%87%84_Horizon_OS-2563EB?style=for-the-badge&logo=materialdesign&logoColor=white)](app/src/main/java/com/redline/os/core/ui/theme/RedLineTheme.kt)
 [![Routing](https://img.shields.io/badge/Routing-TomTom_%2B_Valhalla_%2B_OSRM-38BDF8?style=for-the-badge&logo=openstreetmap&logoColor=white)](app/src/main/java/com/redline/os/feature/navigation/OsrmRoutingRepository.kt)
 [![Search](https://img.shields.io/badge/Search-9--Engine_%2B_Maps_Links-F59E0B?style=for-the-badge&logo=googlemaps&logoColor=white)](app/src/main/java/com/redline/os/feature/navigation/GeocodingRepository.kt)
 [![Telemetry](https://img.shields.io/badge/IMU-50Hz_Orientation--Aware-A855F7?style=for-the-badge&logo=speedtest&logoColor=white)](app/src/main/java/com/redline/os/feature/telemetry/ImuTelemetryEngine.kt)
@@ -20,8 +21,27 @@
 <h3>A distraction-free, glove-friendly motorcycling cockpit OS built for handlebar-mounted Android phones.</h3>
 
 <p>
-  <sub><b>MapLibre Native</b> • <b>TomTom Live-Traffic Motorcycle</b> • <b>Valhalla / OSRM / BRouter</b> • <b>Auto-Detected Media &amp; Live Lyrics</b> • <b>50Hz IMU</b> • <b>Radial 15s Crash SOS</b> • <b>OTA Auto-Update</b></sub>
+  <sub><b>Dual UI (Liquid Glass ↔ Horizon Blueprint OS)</b> • <b>TextureView MapLibre</b> • <b>TomTom Live-Traffic &amp; Valhalla / OSRM</b> • <b>Media3 + Expanded Lyrics Theater</b> • <b>50Hz IMU</b> • <b>18s Crash SOS</b> • <b>OTA Auto-Update</b></sub>
 </p>
+
+</div>
+
+<br/>
+
+<img src="docs/assets/shift_divider.svg" alt="F1 Shift Light Divider" width="100%"/>
+
+<div align="center">
+
+## Dual Switchable UI System
+
+**Switch seamlessly from Settings → Display (persisted across restarts)**
+
+| Liquid Glass (Default) | Horizon Blueprint OS (Secondary) |
+| :--- | :--- |
+| Translucent frosted crystal surfaces, dynamic specular rims, capsule chips &amp; smooth Dark ↔ Daylight optical crossfade. | Matte architectural slate (or daylight drafting paper), sharp `8–14dp` CAD wireframe rims, `Gauge / Digital` speed cluster, dual bottom lean arcs &amp; peak dots, clean **grid-free** map &amp; CAD alert pills. |
+| **Animated Synced Cockpit** — `60/40` flippable landscape split, 2-layer OS taskbar, live **`HH:mm:ss • dd MMM`** pill &amp; dynamic ambient glow. | **Dedicated 5-Tab Blueprint Settings** + Blueprint Garage &amp; Library overlays, Weather &amp; Altitude pill, offline route cache manager, &amp; **pure-black Horizon OLED Schematic**. |
+
+<p><sub><b>Cinematic Transition Engine:</b> Switching UIs plays a draw-phase depth parallax morph, <code>scaleIn/fadeIn</code> choreography &amp; glowing blueprint calibration scanline over a flicker-free <b><code>TextureView</code> MapLibre</b> canvas — every window, tab, dialog, chip, SOS card &amp; alert pill adapts automatically.</sub></p>
 
 </div>
 
@@ -59,10 +79,10 @@
 
 | Navigation &amp; Maps | Media, Lyrics &amp; Calls |
 | :--- | :--- |
-| **5-Engine Auto-Failover Routing** — **TomTom Live-Traffic Motorcycle** (`traffic=true`, NH/SH numbers, `thrilling` twisty mode) + keyless **Valhalla Motorcycle**, **FOSSGIS OSRM**, **Project OSRM**, &amp; **BRouter**. | **Auto-Detect Media Bridge** — Mirrors **Mochy**, Spotify, YT Music &amp; Podcasts via `MediaSessionManager` with `64–80dp` glove-friendly controls, seek bar, queue, shuffle/repeat &amp; `±15s` skip. |
-| **9-Engine Search + WhatsApp/Maps Links** — Parallel merge across **ArcGIS**, **Open-Meteo**, **Overpass Nearby**, **Photon**, **Nominatim**, **TomTom**, **Geoapify** (+ optional **Google Places** &amp; **Mappls**). Paste **`lat,lng`** or **`maps.app.goo.gl`** links directly! | **Animated Synced Lyrics** — `LyricsRepository` with English/Hinglish translations, **Beat Glow**, **Typewriter**, **Tilt-Flip**, Wipe Fill, Blur Depth &amp; font size controls inside sidebar-tabbed **Settings**. |
-| **HiDPI `@2x` Maps &amp; 4 Rider Markers** — `Stealth`, `Terrain`, `Satellite`, `Daylight` (MapTiler `@2x` retina, auto-`1x` on low-end, or keyless `Esri` / `OpenTopoMap`), `AUTO` Heading-Up ↔ `N` North-Up, **4 markers** (`Delta`, `Sportbike`, `Naked`, `Helmet`). | **Hands-Free Call Bridge &amp; Ticker** — Incoming SIM/VoIP call popup (`Answer` / `Decline`) + non-intrusive 3.4s phone notification ticker tucked inside the taskbar. |
-| **Frequent Routes &amp; Auto-Record Lifecycle** — Room **v4 (`MIGRATION_3_4`)** saves visited destinations (`3×` badge, 1-tap relaunch). New route **auto-starts ride recording**; arrival **`≤45m`** or **`End Ride`** auto-saves, exports `.gpx` &amp; sets parking pin. | **Speed-Adaptive Audio &amp; Helmet TTS** — `AudioFocus` ducking, pit-radio turn chimes, traffic-stop `-30%` dip, BT reconnect auto-resume, clean sub-bass F1 lights-out chime &amp; 5s overspeed shift flash. |
+| **5-Engine Auto-Failover Routing** — **TomTom Live-Traffic Motorcycle** (`traffic=true`, NH/SH numbers, `thrilling` twisty mode) + keyless **Valhalla Motorcycle**, **FOSSGIS OSRM**, **Project OSRM**, &amp; **BRouter**, with off-route auto-recalculation. | **Auto-Detect Media Bridge + Local Media3** — Mirrors **Mochy**, Spotify, YT Music &amp; Podcasts via `MediaSessionManager` AND plays device audio folders via **Media3** with gapless/crossfade &amp; sleep timer. |
+| **9-Engine Search + WhatsApp/Maps Links** — Parallel merge across **ArcGIS**, **Open-Meteo**, **Overpass Nearby**, **Photon**, **Nominatim**, **TomTom**, **Geoapify** (+ optional **Google Places** &amp; **Mappls**). Supports **`lat,lng`**, **`maps.app.goo.gl`** &amp; Mappls links! | **Expanded Now Playing Theater &amp; Visualizer** — Full-screen audio theater with reactive radial visualizer, album-art color sync, gesture guide &amp; clean uncluttered lyrics view (`OFF / EN / HINGLISH`). |
+| **TextureView Maps, 3D Tilt &amp; Mini-Card** — `Stealth`, `Terrain`, `Satellite`, `Daylight`, 3D perspective auto-tilt &amp; speed zoom, `AUTO` Heading-Up ↔ `N` North-Up, 4 rider markers (`Delta`, `Sportbike`, `Naked`, `Helmet`), &amp; live route mini-card with ETA, progress ribbon &amp; tappable elevation spark. | **6 Lyrics Animation Presets** — Dropdown picker inside **Settings** with crisp white mini canvas previews alongside **Beat Glow**, **Typewriter**, **Tilt-Flip**, Wipe Fill, Blur Depth &amp; font size controls. |
+| **Hazard, Speed &amp; Weather Intelligence** — Auto-updating **OSM road speed limits** with voice announcements, **Sharp Curve &amp; Hairpin warnings**, **Speed-Breaker / Toll / Camera alerts**, 5-checkpoint **Open-Meteo Weather Corridor** alerts, &amp; **Offline Route Tile Cache Manager**. | **Hands-Free Calls &amp; Helmet TTS** — Incoming SIM/VoIP call popup, non-intrusive taskbar ticker, **female `en_IN` TTS voice**, `VoicePriority` arbiter, speed-adaptive volume &amp; BT auto-resume. |
 
 </div>
 
@@ -82,11 +102,12 @@
 
 | System Capability | Why It Matters on a Real Ride |
 | :--- | :--- |
-| **50 Hz Orientation-Aware IMU** | Remaps axes across `ROTATION_0/90/180/270` so upright landscape phones always read **`0°`** (zero false red spikes!), with flat-on-desk damping & shortest-angle `Zero IMU 0°`. |
-| **Live Seconds + Date Clock (`tnum`)** | Identical crisp **`HH:mm:ss • EEE, dd MMM`** pill in both **Taskbar Layer 1** and **OLED Minimal HUD**, aligned to second boundaries with cached formatters. |
-| **Radial 15s Crash SOS &amp; ICE Card** | `>4.5G` impact + speed-drop check triggers countdown ring, `I'M OK`, `CALL 112`, `SEND NOW`, &amp; editable Medical ICE Card synced with active bike plate. |
-| **Thermal OLED HUD &amp; Low-End Profile** | Auto-switches on `THERMAL_STATUS_SEVERE` (or manual toggle) to pure `#000000` HUD with Clock, Trip Timer, Next Turn bar &amp; Fuel/Rest estimates. `DevicePerfProfile` tunes blur/tiles/animations on ≤4 GB RAM devices. |
-| **Smartwatch &amp; OTA Auto-Update** | WearOS `MessageClient` + Apple Watch Ultra BLE GATT server bridge. `AppUpdateManager` checks standard **`latest` GitHub Releases** (`prerelease: false`) with shared debug keystore signing &amp; in-Settings Checking / Up-to-Date popups. |
+| **50 Hz Orientation-Aware IMU** | Remaps axes across `ROTATION_0/90/180/270` so upright landscape phones always read **`0°`**, with flat-on-desk damping, peak lean dots &amp; shortest-angle `Zero IMU 0°`. |
+| **Radial 18s Crash SOS &amp; ICE Card** | `>4.5G` impact + speed-drop check triggers an 18s countdown with automatic pinpoint GPS SMS dispatch to emergency contacts, `I'M OK`, `CALL ICE`, `SEND NOW`, &amp; first-time ICE onboarding. |
+| **Dual OLED Minimal HUDs** | Auto-switches on `THERMAL_STATUS_SEVERE` (or manual toggle) to pure `#000000` with 45s burn-in pixel shift — renders **Liquid Glass OLED** or **Horizon Wireframe OLED Schematic** (60-tick gauge, lean arc, turn CAD card &amp; OBD/session readout). |
+| **Rain-Lock &amp; Adaptive Alerts** | 1-tap taskbar **Rain-Lock** absorbs accidental raindrop taps (long-press to unlock, SOS breaks through). Alert pills adapt cleanly between Liquid Glass capsules and sharp Horizon CAD bars (zero diagonal hatching!). |
+| **Garage, GPX &amp; Monthly Stats** | Room DB tracks rides, delete/confirm history, detailed shareable **`.gpx` export**, route-thumbnail **shareable ride summary cards**, celebratory **Ride Complete** popup &amp; **Monthly Ride Stats / daily streak** dashboard. |
+| **Smartwatch, Feedback &amp; OTA Updates** | WearOS `MessageClient` + Apple Watch Ultra BLE GATT bridge, direct in-app feedback to [FEEDBACK_AND_SUGGESTIONS.md](FEEDBACK_AND_SUGGESTIONS.md), CA-pinned **GitHub Releases (`latest`)** auto-updater, &amp; **What's New** popup (compact single-update or multi-update timeline when 2+ updates are installed). |
 
 <br/>
 
@@ -100,14 +121,16 @@
 
 ```mermaid
 flowchart LR
-    UI["Compose Cockpit UI<br/>(60/40 Split • Taskbar • OLED HUD • Settings • SOS)"]
+    UI["Dual Compose Cockpit UI<br/>(Liquid Glass ↔ Horizon Blueprint • OLED • Settings • SOS)"]
+    THM["Adaptive Theme Engine<br/>(RedLineTheme + GlassModifiers • Daylight &amp; Horizon Clocks)"]
     SVC["Unified CockpitForegroundService<br/>(Calibrated GPS • Media • BT • Thermal)"]
-    NAV["5-Engine Routing + 9-Engine Search<br/>(TomTom Live • Valhalla • OSRM • BRouter • Maps Links)"]
-    MED["Media, Lyrics &amp; Call Bridge<br/>(MediaSession • Translations • TTS • Alerts)"]
+    NAV["5-Engine Routing + 9-Engine Search<br/>(TomTom Live • Valhalla • OSRM • Curves • Speed Limits • Weather)"]
+    MED["Media3 + MediaSession &amp; Call Bridge<br/>(Expanded Theater • 6 Lyrics Presets • Female TTS)"]
     IMU["50Hz Orientation-Aware IMU + OBD-II<br/>(Lean° • &gt;4.5G Crash • ELM327)"]
-    DB["Room DB v4 (MIGRATION_3_4) + DataStore<br/>(Rides • Route History • Garage • Pins • ICE)"]
-    OTA["GitHub OTA Auto-Update + Watch BLE<br/>(Shared Keystore • Latest Release)"]
+    DB["Room DB + DataStore<br/>(Rides • Monthly Stats • Garage • Pins • ICE • Horizon Pref)"]
+    OTA["CA-Pinned GitHub OTA + Watch BLE<br/>(Multi-Update What's New • Direct Feedback)"]
 
+    UI --> THM
     UI <-->|"StateFlow / MVI"| SVC
     SVC --> NAV
     SVC --> MED
@@ -128,15 +151,16 @@ flowchart LR
 
 | Method | Instructions |
 | :--- | :--- |
-| **1. Direct APK Install** | Grab **`RedLineOS-debug.apk`** from [**GitHub Releases (`latest`)**](https://github.com/theRedDragonEmperor/Red-Line-OS/releases/tag/latest) — rebuilt automatically on every push to `main` via [release-apk.yml](.github/workflows/release-apk.yml) (`prerelease: false`, shared keystore). |
-| **2. Build in Android Studio** | Open this repo with **Gradle JDK → Eclipse Temurin 17** (`compileSdk 35`, `minSdk 26`, Gradle `8.13`, AGP `8.13.2`). |
+| **1. Direct APK Install** | Grab **`RedLineOS-debug.apk`** from [**GitHub Releases (`latest`)**](https://github.com/theRedDragonEmperor/Red-Line-OS/releases/tag/latest) — rebuilt automatically on pushes to `main` via [release-apk.yml](.github/workflows/release-apk.yml) (`prerelease: false`, shared keystore). |
+| **2. Build in Android Studio** | Open this repo with **Gradle JDK → Eclipse Temurin 17** (`compileSdk 35`, `minSdk 26`, Gradle `8.13`, AGP `8.13.2`, Kotlin `2.0.21`). |
+| **3. Verify Locally** | Run `.\gradlew.bat testDebugUnitTest assembleDebug lintDebug --no-daemon` (currently **37 / 37** unit tests passing, **0** Android Lint errors). |
 
 <details>
-<summary><b>Optional API Keys (<code>local.properties</code> / GitHub Secrets) — zero hardcoded keys!</b></summary>
+<summary><b>Optional API Keys (<code>local.properties</code> / GitHub Secrets) — safe fallbacks!</b></summary>
 
 <br/>
 
-Leave any key blank and RedLine OS falls back cleanly to 100% keyless open-source maps, weather &amp; routing:
+Leave any key blank and RedLine OS falls back cleanly to keyless open-source maps, weather &amp; routing:
 
 ```properties
 # Optional — git-ignored local.properties (or add as GitHub Actions secrets)
