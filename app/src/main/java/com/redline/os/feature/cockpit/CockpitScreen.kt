@@ -625,7 +625,7 @@ fun CockpitScreen(
                     }
 
                     AnimatedVisibility(
-                        visible = activeTab == ActiveTab.LIBRARY && !showSettings && !showRouteLauncher,
+                        visible = !prefs.horizonHudEnabled && activeTab == ActiveTab.LIBRARY && !showSettings && !showRouteLauncher,
                         enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 18 },
                         exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 22 }
                     ) {
@@ -649,7 +649,7 @@ fun CockpitScreen(
                     }
 
                     AnimatedVisibility(
-                        visible = activeTab == ActiveTab.RIDES && !showSettings && !showRouteLauncher,
+                        visible = !prefs.horizonHudEnabled && activeTab == ActiveTab.RIDES && !showSettings && !showRouteLauncher,
                         enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 18 },
                         exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 22 }
                     ) {
@@ -684,7 +684,7 @@ fun CockpitScreen(
                     }
 
                     AnimatedVisibility(
-                        visible = showRouteLauncher,
+                        visible = !prefs.horizonHudEnabled && showRouteLauncher,
                         enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220, easing = FastOutSlowInEasing)),
                         exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.97f, animationSpec = tween(160))
                     ) {
@@ -811,29 +811,6 @@ fun CockpitScreen(
                                 onClose = onCloseFeedback
                             )
                         }
-                    }
-
-                    // GitHub Auto-Update Popup (Checking / UpToDate / Available / Downloading / ReadyToInstall / Manual Error)
-                    val showUpdatePopup = updateState is UpdateUiState.Checking ||
-                        updateState is UpdateUiState.UpToDate ||
-                        updateState is UpdateUiState.Available ||
-                        updateState is UpdateUiState.Downloading ||
-                        updateState is UpdateUiState.ReadyToInstall ||
-                        updateState is UpdateUiState.SignatureMismatch ||
-                        (updateState is UpdateUiState.Error && !updateState.silent)
-
-                    AnimatedVisibility(
-                        visible = showUpdatePopup,
-                        enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.92f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)),
-                        exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f, animationSpec = tween(160))
-                    ) {
-                        AppUpdatePopupOverlay(
-                            state = updateState,
-                            onDownloadAndInstall = onStartUpdateDownload,
-                            onInstallNow = onInstallUpdate,
-                            onRetry = onCheckUpdates,
-                            onDismiss = onDismissUpdate
-                        )
                     }
                 }
             }
@@ -1180,6 +1157,121 @@ fun CockpitScreen(
             )
         }
 
+        // Dedicated Horizon Blueprint OS Screens (full-screen CAD layouts, zero Liquid Glass taskbar underneath)
+        AnimatedVisibility(
+            visible = prefs.horizonHudEnabled && activeTab == ActiveTab.LIBRARY && !showSettings && !showRouteLauncher,
+            enter = fadeIn(tween(200, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.97f, animationSpec = tween(220)),
+            exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.98f, animationSpec = tween(160)),
+        ) {
+            HorizonLibraryScreen(
+                isDaylight = prefs.isDaylight,
+                accentColor = c.accent,
+                media = media,
+                localPlayer = localPlayerState,
+                prefs = prefs,
+                speedKmh = telemetry.speedKmh,
+                onOpenActiveApp = onOpenActiveMediaApp,
+                onPlayLocalQueue = onPlayLocalQueue,
+                onLocalTogglePlayPause = onLocalTogglePlayPause,
+                onLocalNext = onLocalNext,
+                onLocalPrev = onLocalPrev,
+                onLocalSeekBy = onLocalSeekBy,
+                onToggleSmartMood = onToggleSmartMood,
+                onToggleSpeedAdaptiveVol = onToggleSpeedAdaptiveVol,
+                onToggleBtAutoResume = onToggleBtAutoResume,
+                onNotify = onNotify,
+                onClose = { onSelectTab(ActiveTab.NAV) },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = prefs.horizonHudEnabled && activeTab == ActiveTab.RIDES && !showSettings && !showRouteLauncher,
+            enter = fadeIn(tween(200, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.97f, animationSpec = tween(220)),
+            exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.98f, animationSpec = tween(160)),
+        ) {
+            HorizonGarageScreen(
+                isDaylight = prefs.isDaylight,
+                accentColor = c.accent,
+                bikes = bikes,
+                activeBikeId = prefs.activeBikeId,
+                services = services,
+                fuelLogs = fuelLogs,
+                rides = rides,
+                badges = badges,
+                documents = documents,
+                parkingPin = parkingPin,
+                iceCard = iceCard,
+                hazardCount = hazards.size,
+                memoCount = memos.size,
+                coveredKm = telemetry.coveredKm,
+                leanDeg = telemetry.leanDeg,
+                liveStats = liveRideStats,
+                isRideRecording = isRideRecording,
+                onSelectBike = onSelectBike,
+                onMarkServiceDone = onMarkServiceDone,
+                onLogFuel = onLogFuel,
+                onToggleRideRecording = onToggleRideRecording,
+                onExportRideGpx = onExportRideGpx,
+                onShareRideCard = onShareRideCard,
+                onDeleteRide = onDeleteRide,
+                onCalibrateLeanZero = onCalibrateLeanZero,
+                onClose = { onSelectTab(ActiveTab.NAV) },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = prefs.horizonHudEnabled && showRouteLauncher,
+            enter = fadeIn(tween(200, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.97f, animationSpec = tween(220)),
+            exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.98f, animationSpec = tween(160)),
+        ) {
+            val savedPlaces = remember(prefs.savedPlacesCsv) {
+                RoutePlanningHelpers.decodeSavedPlaces(prefs.savedPlacesCsv)
+            }
+            val avoidOptions = remember(prefs.avoidTolls, prefs.avoidHighways, prefs.avoidUnpaved) {
+                RouteAvoidOptions(prefs.avoidTolls, prefs.avoidHighways, prefs.avoidUnpaved)
+            }
+            HorizonRouteLauncherScreen(
+                isDaylight = prefs.isDaylight,
+                accentColor = c.accent,
+                originLabel = originLabel,
+                searchQuery = searchQuery,
+                suggestions = suggestions,
+                routeHistory = routeHistory,
+                activeRoute = activeRoute,
+                routeCandidates = routeCandidates,
+                savedPlaces = savedPlaces,
+                avoidOptions = avoidOptions,
+                selectedProfile = routeProfile,
+                typingLocked = prefs.movingLockoutEnabled && telemetry.speedKmh > 10f,
+                isRouting = isRouting,
+                routeError = routeError,
+                onQueryChange = onSearchQueryChange,
+                onClearQuery = onClearSearchQuery,
+                onFetchGps = onFetchGps,
+                onSelectProfile = onSelectRouteProfile,
+                onSelectSuggestion = onSelectSuggestion,
+                onSelectHistory = onSelectHistory,
+                onDeleteHistory = onDeleteHistory,
+                onClearHistory = onClearHistory,
+                onSelectSavedPlace = onSelectSavedPlace,
+                onSavePlaceSlot = onSavePlaceSlot,
+                onQuickFind = onQuickFindNearby,
+                onGenerateLoop = onGenerateScenicLoop,
+                onReverseRoute = onReverseActiveRoute,
+                onToggleAvoidTolls = onToggleAvoidTolls,
+                onToggleAvoidHighways = onToggleAvoidHighways,
+                onToggleAvoidUnpaved = onToggleAvoidUnpaved,
+                onCompareRoutes = onCompareRoutes,
+                onSelectComparedRoute = onSelectComparedRoute,
+                onClearCandidates = onClearRouteCandidates,
+                onStartRoute = onStartRoute,
+                onImportGpx = onImportGpx,
+                onGpxError = onGpxError,
+                onEndRoute = onEndRoute,
+                onClose = onCloseRouteLauncher,
+            )
+        }
+
         // Dramatic sci-fi dual-beam morph sweep played strictly on Liquid Glass ↔ Horizon OS switch
         HudMorphTransitionOverlay(
             horizonModeEnabled = prefs.horizonHudEnabled,
@@ -1188,6 +1280,29 @@ fun CockpitScreen(
 
         // Whisper-soft radial iris wash smoothing Dark ↔ Light transitions across the entire viewport
         ThemeIrisOverlay(isDaylight = prefs.isDaylight)
+
+        // GitHub Auto-Update Popup — hoisted above BOTH Liquid Glass and Horizon Blueprint OS
+        val showUpdatePopup = updateState is UpdateUiState.Checking ||
+            updateState is UpdateUiState.UpToDate ||
+            updateState is UpdateUiState.Available ||
+            updateState is UpdateUiState.Downloading ||
+            updateState is UpdateUiState.ReadyToInstall ||
+            updateState is UpdateUiState.SignatureMismatch ||
+            (updateState is UpdateUiState.Error && !updateState.silent)
+
+        AnimatedVisibility(
+            visible = showUpdatePopup,
+            enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.92f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)),
+            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f, animationSpec = tween(160))
+        ) {
+            AppUpdatePopupOverlay(
+                state = updateState,
+                onDownloadAndInstall = onStartUpdateDownload,
+                onInstallNow = onInstallUpdate,
+                onRetry = onCheckUpdates,
+                onDismiss = onDismissUpdate
+            )
+        }
 
         // Rain-Lock touch shield (absorbs stray raindrop taps; hold 1.1s to unlock; SOS still breaks through)
         AnimatedVisibility(

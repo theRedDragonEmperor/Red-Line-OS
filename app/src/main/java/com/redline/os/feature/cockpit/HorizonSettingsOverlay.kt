@@ -87,6 +87,39 @@ internal data class HorizonPalette(
     val isDay: Boolean,
 )
 
+/**
+ * Shared 620ms synchronized optical clock palette for all Horizon Blueprint OS screens
+ * (Cockpit HUD, Route Planner, Media Library, Garage & Logs, Settings).
+ */
+@Composable
+internal fun rememberHorizonPalette(isDay: Boolean): HorizonPalette {
+    val dayT by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isDay) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 620,
+            easing = com.redline.os.core.ui.theme.RedLineThemeTransitionEasing,
+        ),
+        label = "horizonSharedDayT",
+    )
+    val textT = ((dayT - 0.14f) / 0.72f).coerceIn(0f, 1f).let { (it * it) * (3f - (2f * it)) }
+    return remember(dayT, textT, isDay) {
+        val lineCol = androidx.compose.ui.graphics.lerp(Color(0xFFE6EEF7), Color(0xFF18314A), dayT)
+        HorizonPalette(
+            bg = androidx.compose.ui.graphics.lerp(Color(0xFF0E161F), Color(0xFFEAF1F8), dayT),
+            panel = androidx.compose.ui.graphics.lerp(Color(0xE8101821), Color(0xF2F7FAFE), dayT),
+            disc = androidx.compose.ui.graphics.lerp(Color(0xDC0C131B), Color(0xEAEDF4FB), dayT),
+            ink = androidx.compose.ui.graphics.lerp(Color(0xFFFFFFFF), Color(0xFF0F1E2E), textT),
+            line = lineCol,
+            lineSoft = lineCol.copy(alpha = 0.34f + 0.14f * dayT),
+            lineDim = lineCol.copy(alpha = 0.16f + 0.05f * dayT),
+            warn = androidx.compose.ui.graphics.lerp(Color(0xFFF59E0B), Color(0xFFB45309), dayT),
+            danger = androidx.compose.ui.graphics.lerp(Color(0xFFEF4444), Color(0xFFDC2626), dayT),
+            ok = androidx.compose.ui.graphics.lerp(Color(0xFF34D399), Color(0xFF047857), dayT),
+            isDay = isDay,
+        )
+    }
+}
+
 internal val HorizonTnum = TextStyle(fontFeatureSettings = "tnum")
 
 private enum class HorizonSettingsTab(val label: String, val icon: ImageVector) {

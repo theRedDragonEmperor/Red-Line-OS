@@ -1333,6 +1333,8 @@ private fun HorizonRightDeckColumn(
     val effPlayPause = if (useLocal) onLocalTogglePlayPause else onMediaPlayPause
     val effNext = if (useLocal) onLocalNext else onMediaNext
     val effPrev = if (useLocal) onLocalPrev else onMediaPrev
+    var lyricsFxMode by remember { mutableStateOf(HorizonLyricsFxMode.MORPH_INFLATE) }
+    val accentColor = palette.warn
 
     LaunchedEffect(showLyricsInCard, effTitle, effArtist) {
         if (showLyricsInCard && effTitle.isNotBlank()) onRequestLyrics(false)
@@ -1351,12 +1353,41 @@ private fun HorizonRightDeckColumn(
             Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(if (useLocal) "LOCAL" else media.sourceLabel.ifBlank { "MEDIA" }.uppercase(Locale.US), color = palette.ink.copy(alpha = 0.62f), fontSize = 8.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
-                    Box(modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(if (showLyricsInCard) palette.line.copy(alpha = 0.22f) else Color.Transparent).border(0.8.dp, palette.line.copy(alpha = if (showLyricsInCard) 0.9f else 0.42f), RoundedCornerShape(999.dp)).clickable(onClick = onToggleLyrics).padding(horizontal = 7.dp, vertical = 2.dp)) {
-                        Text(if (showLyricsInCard) "DECK" else "LYR", color = palette.ink, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (showLyricsInCard) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(accentColor.copy(alpha = 0.16f))
+                                    .border(0.8.dp, accentColor.copy(alpha = 0.72f), RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        lyricsFxMode = if (lyricsFxMode == HorizonLyricsFxMode.MORPH_INFLATE) {
+                                            HorizonLyricsFxMode.SCRAMBLE
+                                        } else {
+                                            HorizonLyricsFxMode.MORPH_INFLATE
+                                        }
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                Text(lyricsFxMode.shortLabel, color = accentColor, fontSize = 7.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
+                            }
+                        }
+                        Box(modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(if (showLyricsInCard) palette.line.copy(alpha = 0.22f) else Color.Transparent).border(0.8.dp, palette.line.copy(alpha = if (showLyricsInCard) 0.9f else 0.42f), RoundedCornerShape(999.dp)).clickable(onClick = onToggleLyrics).padding(horizontal = 7.dp, vertical = 2.dp)) {
+                            Text(if (showLyricsInCard) "DECK" else "LYR", color = palette.ink, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                        }
                     }
                 }
                 if (showLyricsInCard) {
-                    HorizonMiniLyricsView(lyrics, effPosMs, palette, onMediaSeekTo, Modifier.weight(1f).fillMaxWidth().padding(vertical = 4.dp))
+                    HorizonMiniLyricsView(
+                        lyrics = lyrics,
+                        positionMs = effPosMs,
+                        palette = palette,
+                        accentColor = accentColor,
+                        fxMode = lyricsFxMode,
+                        cacheKey = "${effTitle}|${effArtist}",
+                        onSeekTo = onMediaSeekTo,
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 4.dp),
+                    )
                 } else {
                     Column(
                         modifier = Modifier.weight(1f).fillMaxWidth().clickable(onClick = onOpenExpandedMedia).padding(vertical = 4.dp),
@@ -1509,24 +1540,127 @@ private fun formatHorizonMs(ms: Long): String {
 }
 
 @Composable
-private fun HorizonMiniLyricsView(lyrics: LyricsResult, positionMs: Long, palette: HorizonPalette, onSeekTo: (Long) -> Unit, modifier: Modifier) {
+private fun HorizonMiniLyricsView(
+    lyrics: LyricsResult,
+    positionMs: Long,
+    palette: HorizonPalette,
+    accentColor: Color,
+    fxMode: HorizonLyricsFxMode,
+    cacheKey: String,
+    onSeekTo: (Long) -> Unit,
+    modifier: Modifier,
+) {
     val listState = rememberLazyListState()
+    val rawSynced = remember(lyrics.syncedLines) { lyrics.syncedLines.map { it.text } }
+    val rawPlain = lyrics.plainLines
+
+    var hinglishSynced by remember(cacheKey, rawSynced) { mutableStateOf(rawSynced) }
+    var hinglishPlain by remember(cacheKey, rawPlain) { mutableStateOf(rawPlain) }
+
+    LaunchedEffect(cacheKey, rawSynced) {
+        if (rawSynced.isNotEmpty()) {
+            hinglishSynced = com.redline.os.feature.media.HinglishLyricsTranslator.toHinglish(
+                cacheKey = "s_$cacheKey",
+                lines = rawSynced,
+            )
+        }
+    }
+    LaunchedEffect(cacheKey, rawPlain) {
+        if (!lyrics.hasSynced && rawPlain.isNotEmpty()) {
+            hinglishPlain = com.redline.os.feature.media.HinglishLyricsTranslator.toHinglish(
+                cacheKey = "p_$cacheKey",
+                lines = rawPlain,
+            )
+        }
+    }
+
     val activeIdx = remember(lyrics.syncedLines, positionMs) {
         if (!lyrics.hasSynced) -1 else lyrics.syncedLines.indexOfLast { it.timestampMs <= positionMs + 250L }.coerceAtLeast(0)
     }
     LaunchedEffect(activeIdx) { if (activeIdx >= 0 && lyrics.hasSynced) listState.animateScrollToItem((activeIdx - 1).coerceAtLeast(0)) }
+
     when {
-        lyrics.hasSynced -> LazyColumn(state = listState, modifier = modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        lyrics.hasSynced -> LazyColumn(
+            state = listState,
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             itemsIndexed(lyrics.syncedLines, key = { i, l -> "hl_${i}_${l.timestampMs}" }) { i, line ->
                 val isCur = i == activeIdx
-                Text(line.text, color = if (isCur) palette.ink else palette.ink.copy(alpha = 0.45f), fontSize = if (isCur) 11.5.sp else 9.5.sp, fontWeight = if (isCur) FontWeight.Black else FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).clickable { onSeekTo(line.timestampMs) }.padding(vertical = 1.dp))
+                val shownText = hinglishSynced.getOrNull(i) ?: line.text
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onSeekTo(line.timestampMs) }
+                        .padding(vertical = if (isCur) 3.dp else 1.dp, horizontal = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isCur) {
+                        when (fxMode) {
+                            HorizonLyricsFxMode.MORPH_INFLATE -> MorphInflateLyricLineText(
+                                text = shownText,
+                                activeKey = "${cacheKey}_${i}_$fxMode",
+                                color = palette.ink,
+                                fontSize = 11.5.sp,
+                            )
+                            HorizonLyricsFxMode.SCRAMBLE -> ScrambleLyricLineText(
+                                text = shownText,
+                                activeKey = "${cacheKey}_${i}_$fxMode",
+                                color = palette.ink,
+                                accentColor = accentColor,
+                                fontSize = 11.5.sp,
+                            )
+                        }
+                    } else {
+                        Text(
+                            shownText,
+                            color = palette.ink.copy(alpha = 0.42f),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
             }
         }
-        lyrics.hasPlain -> LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            itemsIndexed(lyrics.plainLines, key = { i, _ -> "hlp_$i" }) { _, line -> Text(line, color = palette.ink.copy(alpha = 0.85f), fontSize = 10.sp) }
+        lyrics.hasPlain -> LazyColumn(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            itemsIndexed(hinglishPlain, key = { i, _ -> "hlp_$i" }) { i, line ->
+                if (i == 0) {
+                    when (fxMode) {
+                        HorizonLyricsFxMode.MORPH_INFLATE -> MorphInflateLyricLineText(
+                            text = line,
+                            activeKey = "${cacheKey}_p_$fxMode",
+                            color = palette.ink,
+                            fontSize = 10.5.sp,
+                        )
+                        HorizonLyricsFxMode.SCRAMBLE -> ScrambleLyricLineText(
+                            text = line,
+                            activeKey = "${cacheKey}_p_$fxMode",
+                            color = palette.ink,
+                            accentColor = accentColor,
+                            fontSize = 10.5.sp,
+                        )
+                    }
+                } else {
+                    Text(line, color = palette.ink.copy(alpha = 0.78f), fontSize = 9.5.sp, textAlign = TextAlign.Center)
+                }
+            }
         }
         else -> Box(modifier = modifier, contentAlignment = Alignment.Center) {
-            Text(if (lyrics.isLoading) "Syncing lyrics..." else (lyrics.error ?: "No lyrics available"), color = palette.ink.copy(alpha = 0.60f), fontSize = 10.sp, textAlign = TextAlign.Center)
+            Text(
+                if (lyrics.isLoading) "Syncing Hinglish lyrics..." else (lyrics.error ?: "No lyrics available"),
+                color = palette.ink.copy(alpha = 0.60f),
+                fontSize = 10.sp,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
