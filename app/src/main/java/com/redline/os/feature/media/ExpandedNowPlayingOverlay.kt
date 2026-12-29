@@ -576,16 +576,16 @@ fun ExpandedNowPlayingOverlay(
                                             ) {
                                                 Text(
                                                     text = shownLineText,
-                                                    color = if (isCur) Color.White else c.textSecondary,
+                                                    color = if (isCur) c.textPrimary else c.textSecondary,
                                                     fontSize = if (isCur) 21.sp else 15.sp,
                                                     fontWeight = if (isCur) FontWeight.Black else FontWeight.SemiBold,
                                                     lineHeight = if (isCur) 26.sp else 20.sp,
                                                     style = if (isCur) {
                                                         TextStyle(
                                                             shadow = androidx.compose.ui.graphics.Shadow(
-                                                                color = effectiveAccent.copy(alpha = 0.72f),
+                                                                color = effectiveAccent.copy(alpha = 0.52f),
                                                                 offset = Offset(0f, 0f),
-                                                                blurRadius = 18f,
+                                                                blurRadius = 16f,
                                                             )
                                                         )
                                                     } else TextStyle.Default,
@@ -593,7 +593,7 @@ fun ExpandedNowPlayingOverlay(
                                                 if (!translated.isNullOrBlank()) {
                                                     Text(
                                                         text = translated,
-                                                        color = if (isCur) Color(0xFFBAE6FD) else c.textSecondary,
+                                                        color = if (isCur) c.secondaryGlow else c.textSecondary,
                                                         fontSize = if (isCur) 13.5.sp else 11.5.sp,
                                                         fontStyle = FontStyle.Italic,
                                                         fontWeight = if (isCur) FontWeight.Medium else FontWeight.Normal,
@@ -607,7 +607,7 @@ fun ExpandedNowPlayingOverlay(
                                                             .fillMaxWidth(0.68f)
                                                             .height(2.5.dp)
                                                             .clip(CircleShape)
-                                                            .background(Color.White.copy(alpha = 0.16f)),
+                                                            .background(c.textSecondary.copy(alpha = 0.24f)),
                                                     ) {
                                                         Box(
                                                             modifier = Modifier
@@ -616,7 +616,7 @@ fun ExpandedNowPlayingOverlay(
                                                                 .clip(CircleShape)
                                                                 .background(
                                                                     Brush.horizontalGradient(
-                                                                        listOf(effectiveAccent.copy(alpha = 0.72f), Color.White)
+                                                                        listOf(effectiveAccent, c.textPrimary)
                                                                     )
                                                                 ),
                                                         )

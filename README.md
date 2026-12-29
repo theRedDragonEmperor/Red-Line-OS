@@ -38,10 +38,10 @@
 
 | Liquid Glass (Default) | Horizon Blueprint OS (Secondary) |
 | :--- | :--- |
-| Translucent frosted crystal surfaces, dynamic specular rims, capsule chips &amp; smooth Dark ↔ Daylight optical crossfade. | Matte architectural slate (or daylight drafting paper), sharp `8–14dp` CAD wireframe rims, `Gauge / Digital` speed cluster, dual bottom lean arcs &amp; peak dots, clean **grid-free** map &amp; CAD alert pills. |
-| **Animated Synced Cockpit** — `60/40` flippable landscape split, 2-layer OS taskbar, live **`HH:mm:ss • dd MMM`** pill &amp; dynamic ambient glow. | **Dedicated 5-Tab Blueprint Settings** + Blueprint Garage &amp; Library overlays, Weather &amp; Altitude pill, offline route cache manager, &amp; **pure-black Horizon OLED Schematic**. |
+| Translucent frosted crystal surfaces, dynamic specular rims, capsule chips &amp; crisp Dark ↔ Daylight sunlight mode (adaptive lyrics, cards &amp; dropdowns). | Matte architectural slate (or daylight drafting paper), sharp `8–14dp` CAD wireframe rims, responsive `Gauge / Digital` speed cluster, dual bottom lean arcs &amp; peak dots, vivid **grid-free** map, compact `SAFETY &amp; LINK` card, live **phone temp** pill &amp; **Pins Manager** (delete individual/all pins). |
+| **Animated Synced Cockpit** — `60/40` flippable landscape split, responsive 2-layer OS taskbar with **1-tap UI toggle (`GridView`)**, live **`HH:mm:ss • dd MMM`** pill &amp; dynamic ambient glow. | **Dedicated Boot Screen &amp; 5-Tab Blueprint Settings** — CAD wireframe **Horizon OS startup sequence**, Blueprint Garage &amp; Library overlays, Weather &amp; Altitude pill, offline route cache manager, **always-visible `GLASS ⇄` toggle**, &amp; **pure-black Horizon OLED Schematic**. |
 
-<p><sub><b>Cinematic Transition Engine:</b> Switching UIs plays a draw-phase depth parallax morph, <code>scaleIn/fadeIn</code> choreography &amp; glowing blueprint calibration scanline over a flicker-free <b><code>TextureView</code> MapLibre</b> canvas — every window, tab, dialog, chip, SOS card &amp; alert pill adapts automatically.</sub></p>
+<p><sub><b>Cinematic Transition Engine:</b> Switching UIs plays a draw-phase depth parallax morph, <code>scaleIn/fadeIn</code> choreography &amp; glowing blueprint calibration scanline over a flicker-free <b><code>TextureView</code> MapLibre</b> canvas — every window, tab, dialog, chip, SOS card &amp; alert pill adapts automatically across phones and tablets.</sub></p>
 
 </div>
 

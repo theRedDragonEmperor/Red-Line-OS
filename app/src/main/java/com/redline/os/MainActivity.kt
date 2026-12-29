@@ -194,6 +194,8 @@ class MainActivity : ComponentActivity() {
                         val finishBoot = remember { { showBootOverlay = false } }
                         MotoGpBootOverlay(
                             accentColor = Color(prefs.brandAccent.hex),
+                            isHorizonStyle = prefs.horizonHudEnabled,
+                            isDaylight = prefs.isDaylight,
                             onGantryLight = viewModel::playBootGantryBeep,
                             onLightsOut = viewModel::playLightsOutChime,
                             onFinished = finishBoot,

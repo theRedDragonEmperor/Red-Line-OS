@@ -20,12 +20,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +50,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeviceThermostat
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Earbuds
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -64,6 +67,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Schedule
@@ -104,6 +108,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -116,6 +121,7 @@ import com.redline.os.core.database.HazardPinEntity
 import com.redline.os.core.database.IceCardEntity
 import com.redline.os.core.database.ParkingPinEntity
 import com.redline.os.core.database.RideEntity
+import com.redline.os.core.database.VoiceMemoEntity
 import com.redline.os.core.model.AlertSeverity
 import com.redline.os.core.model.BrandAccent
 import com.redline.os.core.model.BtDeviceBattery
@@ -176,10 +182,15 @@ fun HorizonSchematicHud(
     activeRoute: RouteResult?,
     routeProgressIndex: Int,
     hazardPins: List<HazardPinEntity>,
+    memoPins: List<VoiceMemoEntity> = emptyList(),
     parkingPin: ParkingPinEntity?,
     roadAlertNodes: List<RoadAlertNode>,
     fuelStops: List<FuelStop>,
     recenterNonce: Int,
+    onDeleteHazardPin: (Long) -> Unit = {},
+    onDeleteVoiceMemoPin: (Long) -> Unit = {},
+    onClearParkingPin: () -> Unit = {},
+    onClearAllPins: () -> Unit = {},
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
     onMediaPrev: () -> Unit,
@@ -248,30 +259,34 @@ fun HorizonSchematicHud(
 ) {
     val isDay = prefs.isDaylight
     val bgAnim by animateColorAsState(if (isDay) Color(0xFFE7EFF7) else Color(0xFF141D26), tween(280), label = "hBg")
-    val panelAnim by animateColorAsState(if (isDay) Color(0xD8F5F9FD) else Color(0xBD101821), tween(280), label = "hPanel")
+    val panelAnim by animateColorAsState(if (isDay) Color(0xECF5F9FD) else Color(0xC2101821), tween(280), label = "hPanel")
     val inkAnim by animateColorAsState(if (isDay) Color(0xFF0F1E2E) else Color(0xFFFFFFFF), tween(280), label = "hInk")
     val lineAnim by animateColorAsState(if (isDay) Color(0xFF18314A) else Color(0xFFE6EEF7), tween(280), label = "hLine")
     val pal = remember(bgAnim, panelAnim, inkAnim, lineAnim, isDay) {
         HorizonPalette(
             bg = bgAnim,
             panel = panelAnim,
-            disc = if (isDay) Color(0xCCEEF5FC) else Color(0xBA0E161F),
+            disc = if (isDay) Color(0xE6EEF5FC) else Color(0xC20E161F),
             ink = inkAnim,
             line = lineAnim,
-            lineSoft = lineAnim.copy(alpha = if (isDay) 0.42f else 0.34f),
-            lineDim = lineAnim.copy(alpha = if (isDay) 0.20f else 0.17f),
-            warn = if (isDay) Color(0xFFD97706) else Color(0xFFF59E0B),
-            danger = Color(0xFFEF4444),
-            ok = if (isDay) Color(0xFF059669) else Color(0xFF34D399),
+            lineSoft = lineAnim.copy(alpha = if (isDay) 0.48f else 0.34f),
+            lineDim = lineAnim.copy(alpha = if (isDay) 0.22f else 0.17f),
+            warn = if (isDay) Color(0xFFB45309) else Color(0xFFF59E0B),
+            danger = if (isDay) Color(0xFFDC2626) else Color(0xFFEF4444),
+            ok = if (isDay) Color(0xFF047857) else Color(0xFF34D399),
             isDay = isDay,
         )
     }
+
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val isCompactScreen = screenWidthDp < 780
 
     var gaugeMode by remember { mutableStateOf(true) }
     var activeModal by remember { mutableStateOf(HorizonModal.NONE) }
     var showWeatherPopover by remember { mutableStateOf(false) }
     var showStepsDrawer by remember { mutableStateOf(false) }
     var showCachePopover by remember { mutableStateOf(false) }
+    var showPinManager by remember { mutableStateOf(false) }
     var showLyricsInCard by remember { mutableStateOf(false) }
     var localRecenterNonce by remember { mutableIntStateOf(0) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -295,9 +310,14 @@ fun HorizonSchematicHud(
         }
     }
 
+    LaunchedEffect(hazardPins.size, memoPins.size, parkingPin) {
+        if (hazardPins.isEmpty() && memoPins.isEmpty() && parkingPin == null) showPinManager = false
+    }
+
     BackHandler(enabled = true) {
         when {
             activeModal != HorizonModal.NONE -> activeModal = HorizonModal.NONE
+            showPinManager -> showPinManager = false
             showWeatherPopover -> showWeatherPopover = false
             showCachePopover -> showCachePopover = false
             showStepsDrawer -> showStepsDrawer = false
@@ -314,7 +334,7 @@ fun HorizonSchematicHud(
 
     Box(modifier = Modifier.fillMaxSize().background(pal.bg)) {
         MapLibreMapView(
-            modifier = Modifier.fillMaxSize().alpha(if (pal.isDay) 0.56f else 0.34f),
+            modifier = Modifier.fillMaxSize().alpha(if (pal.isDay) 0.90f else 0.78f),
             styleOption = prefs.mapStyle,
             brandAccent = prefs.brandAccent,
             orientationMode = prefs.mapOrientation,
@@ -336,21 +356,22 @@ fun HorizonSchematicHud(
             recenterNonce = recenterNonce + localRecenterNonce,
         )
 
+        // Subtle low-opacity edge vignette so roads & satellite stay vivid while cards stay legible
         Box(
             modifier = Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
                     listOf(
-                        pal.bg.copy(alpha = if (pal.isDay) 0.62f else 0.68f),
-                        pal.bg.copy(alpha = if (pal.isDay) 0.16f else 0.22f),
-                        pal.bg.copy(alpha = if (pal.isDay) 0.64f else 0.70f),
+                        pal.bg.copy(alpha = if (pal.isDay) 0.24f else 0.36f),
+                        pal.bg.copy(alpha = 0.03f),
+                        pal.bg.copy(alpha = if (pal.isDay) 0.28f else 0.40f),
                     ),
                 ),
             ),
         )
 
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = if (isCompactScreen) 8.dp else 12.dp, vertical = if (isCompactScreen) 6.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isCompactScreen) 6.dp else 8.dp),
         ) {
             HorizonTopBar(
                 palette = pal,
@@ -394,13 +415,23 @@ fun HorizonSchematicHud(
                     activeRoute = activeRoute,
                     routeProgressIndex = routeProgressIndex,
                     elevationProfile = elevationProfile,
+                    hazardPins = hazardPins,
+                    memoPins = memoPins,
+                    parkingPin = parkingPin,
                     isOverspeed = isOverspeed,
                     showStepsDrawer = showStepsDrawer,
                     showCachePopover = showCachePopover,
+                    showPinManager = showPinManager,
                     onToggleSteps = { showStepsDrawer = !showStepsDrawer },
-                    onToggleCache = { showCachePopover = !showCachePopover },
+                    onToggleCache = { showCachePopover = !showCachePopover; if (showCachePopover) showPinManager = false },
+                    onTogglePinManager = { showPinManager = !showPinManager; if (showPinManager) showCachePopover = false },
                     onCloseSteps = { showStepsDrawer = false },
                     onCloseCache = { showCachePopover = false },
+                    onClosePinManager = { showPinManager = false },
+                    onDeleteHazardPin = onDeleteHazardPin,
+                    onDeleteVoiceMemoPin = onDeleteVoiceMemoPin,
+                    onClearParkingPin = onClearParkingPin,
+                    onClearAllPins = onClearAllPins,
                     onRecenter = { localRecenterNonce++; onRecenter() },
                     onSelectMapStyle = onSelectMapStyle,
                     onToggleTraffic = onToggleTraffic,
@@ -608,7 +639,14 @@ private fun HorizonTopBar(
         }
 
         Row(
-            modifier = Modifier.clip(CircleShape).background(palette.panel).border(0.9.dp, palette.line.copy(alpha = 0.48f), CircleShape).padding(horizontal = 11.dp, vertical = 4.dp),
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .padding(horizontal = 6.dp)
+                .clip(CircleShape)
+                .background(palette.panel)
+                .border(0.9.dp, palette.line.copy(alpha = 0.48f), CircleShape)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 11.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -632,6 +670,25 @@ private fun HorizonTopBar(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (telemetry.deviceTempC > 0f) {
+                val tempCol = when {
+                    telemetry.deviceTempC >= 42f -> palette.danger
+                    telemetry.deviceTempC >= 38f -> palette.warn
+                    else -> palette.ink.copy(alpha = 0.90f)
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(palette.panel)
+                        .border(0.8.dp, tempCol.copy(alpha = 0.48f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Icon(Icons.Rounded.DeviceThermostat, contentDescription = "Phone temp", tint = tempCol, modifier = Modifier.size(11.dp))
+                    Text("${telemetry.deviceTempC.toInt()}°C", color = tempCol, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, style = HorizonTnum)
+                }
+            }
             Icon(if (telemetry.hasCellular) Icons.Rounded.Wifi else Icons.Rounded.WifiOff, null, tint = if (telemetry.hasCellular) palette.ink else palette.warn, modifier = Modifier.size(14.dp))
             Icon(if (telemetry.hasCellular) Icons.Rounded.SignalCellular4Bar else Icons.Rounded.SignalCellularOff, null, tint = if (telemetry.hasCellular) palette.ink else palette.warn, modifier = Modifier.size(14.dp))
             val lowBatt = telemetry.batteryPct <= 20
@@ -666,10 +723,18 @@ private fun HorizonLeftSpeedColumn(
     } else 0f
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(2.dp), contentAlignment = Alignment.Center) {
-            AnimatedContent(targetState = gaugeMode, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "horizonSpeedMode") { isGauge ->
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth().padding(2.dp), contentAlignment = Alignment.Center) {
+            val availW = maxWidth
+            val availH = maxHeight
+            val gaugeSize = minOf(availW, availH) * 0.96f
+            AnimatedContent(
+                targetState = gaugeMode,
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                modifier = Modifier.size(if (gaugeMode) gaugeSize else availW),
+                label = "horizonSpeedMode",
+            ) { isGauge ->
                 if (isGauge) {
-                    WireframeSpeedometerGauge(palette, speedKmh, leanDeg, peakLeanLeftDeg, peakLeanRightDeg, limitKmh, isOverspeed, flashAlpha, onResetPeakLean, Modifier.fillMaxHeight(0.96f).aspectRatio(1f))
+                    WireframeSpeedometerGauge(palette, speedKmh, leanDeg, peakLeanLeftDeg, peakLeanRightDeg, limitKmh, isOverspeed, flashAlpha, onResetPeakLean, Modifier.fillMaxSize())
                 } else {
                     WireframeDigitalSpeed(palette, speedKmh, leanDeg, peakLeanLeftDeg, peakLeanRightDeg, limitKmh, isOverspeed, flashAlpha, onResetPeakLean)
                 }
@@ -824,13 +889,23 @@ private fun HorizonCenterNavStage(
     activeRoute: RouteResult?,
     routeProgressIndex: Int,
     elevationProfile: RouteElevationProfile?,
+    hazardPins: List<HazardPinEntity>,
+    memoPins: List<VoiceMemoEntity>,
+    parkingPin: ParkingPinEntity?,
     isOverspeed: Boolean,
     showStepsDrawer: Boolean,
     showCachePopover: Boolean,
+    showPinManager: Boolean,
     onToggleSteps: () -> Unit,
     onToggleCache: () -> Unit,
+    onTogglePinManager: () -> Unit,
     onCloseSteps: () -> Unit,
     onCloseCache: () -> Unit,
+    onClosePinManager: () -> Unit,
+    onDeleteHazardPin: (Long) -> Unit,
+    onDeleteVoiceMemoPin: (Long) -> Unit,
+    onClearParkingPin: () -> Unit,
+    onClearAllPins: () -> Unit,
     onRecenter: () -> Unit,
     onSelectMapStyle: (MapStyleOption) -> Unit,
     onToggleTraffic: () -> Unit,
@@ -916,7 +991,7 @@ private fun HorizonCenterNavStage(
                         drawRect(palette.lineDim, size = size)
                         val fillW = size.width * routeProgFrac.coerceIn(0.03f, 1f)
                         drawRect(palette.ok, size = Size(fillW, size.height))
-                        drawCircle(Color.White, radius = 3.2.dp.toPx(), center = Offset(fillW * pulseFrac, size.height / 2f))
+                        drawCircle(palette.ink, radius = 3.2.dp.toPx(), center = Offset(fillW * pulseFrac, size.height / 2f))
                     }
                 }
             }
@@ -952,10 +1027,24 @@ private fun HorizonCenterNavStage(
         AnimatedVisibility(visible = showStepsDrawer && activeRoute != null && activeRoute.steps.isNotEmpty(), enter = fadeIn(tween(180)), exit = fadeOut(tween(140)), modifier = Modifier.align(Alignment.TopCenter).padding(top = 60.dp)) {
             activeRoute?.let { HorizonStepsDrawer(it, palette, onOpenRouteLauncher, onCloseSteps) }
         }
+        val totalPins = hazardPins.size + memoPins.size + (if (parkingPin != null) 1 else 0)
         AnimatedVisibility(visible = showCachePopover, enter = fadeIn(tween(180)), exit = fadeOut(tween(140)), modifier = Modifier.align(Alignment.CenterEnd).padding(end = 42.dp)) {
             HorizonOfflineCacheCard(palette, prefs.mapStyle, activeRoute, onCloseCache)
         }
-        Column(modifier = Modifier.align(Alignment.CenterEnd).padding(end = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        AnimatedVisibility(visible = showPinManager, enter = fadeIn(tween(180)), exit = fadeOut(tween(140)), modifier = Modifier.align(Alignment.CenterEnd).padding(end = 42.dp)) {
+            HorizonPinManagerPopover(
+                hazardPins = hazardPins,
+                memoPins = memoPins,
+                parkingPin = parkingPin,
+                palette = palette,
+                onDeleteHazardPin = onDeleteHazardPin,
+                onDeleteVoiceMemoPin = onDeleteVoiceMemoPin,
+                onClearParkingPin = onClearParkingPin,
+                onClearAllPins = onClearAllPins,
+                onClose = onClosePinManager,
+            )
+        }
+        Column(modifier = Modifier.align(Alignment.CenterEnd).padding(end = 2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             MapDockIconButton(Icons.Rounded.MyLocation, "Recenter", false, palette, onRecenter)
             MapDockIconButton(Icons.Rounded.Layers, "Style", false, palette) {
                 val list = MapStyleOption.entries
@@ -964,6 +1053,21 @@ private fun HorizonCenterNavStage(
             MapDockIconButton(Icons.Rounded.Traffic, "Traffic", prefs.trafficOverlayEnabled, palette, onToggleTraffic)
             MapDockIconButton(Icons.Rounded.Explore, "Orient", prefs.mapOrientation == MapOrientationMode.NORTH, palette, onToggleOrientation)
             MapDockIconButton(Icons.Rounded.CloudDownload, "Offline Cache", showCachePopover, palette, onToggleCache)
+            Box {
+                MapDockIconButton(Icons.Rounded.PushPin, "Pins", showPinManager, palette, onTogglePinManager)
+                if (totalPins > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(13.dp)
+                            .clip(CircleShape)
+                            .background(palette.danger),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(totalPins.coerceAtMost(9).toString(), color = Color.White, fontSize = 7.5.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+            }
         }
     }
 }
@@ -983,12 +1087,17 @@ private fun HorizonBottomBar(
 ) {
     Row(modifier = Modifier.fillMaxWidth().height(34.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         Row(
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(palette.panel).border(1.dp, palette.line.copy(alpha = 0.65f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(palette.panel)
+                .border(1.dp, palette.line.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Minimal Night Dimmer Slider
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.width(86.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.width(82.dp)) {
                 Icon(Icons.Rounded.BrightnessMedium, "Dimmer", tint = palette.ink.copy(alpha = 0.78f), modifier = Modifier.size(13.dp))
                 Slider(
                     value = brightness.coerceIn(0.10f, 1.0f),
@@ -1000,12 +1109,85 @@ private fun HorizonBottomBar(
             BottomActionChip("LIB", palette, onOpenLibrary)
             BottomActionChip("RIDES", palette, onOpenGarage)
             BottomActionChip("SETTINGS", palette, onOpenSettings)
-            BottomActionChip(if (isRouteActive) "END RIDE" else "LIQUID", palette, onEndOrSwitch)
+            if (isRouteActive) {
+                BottomActionChip("END RIDE", palette, onEndOrSwitch)
+            }
             BottomActionChip(if (palette.isDay) "DAY" else "NIGHT", palette, onToggleDaylight)
             Box(
-                modifier = Modifier.clip(RoundedCornerShape(5.dp)).border(1.dp, palette.line.copy(alpha = 0.65f), RoundedCornerShape(5.dp)).clickable(onClick = onSwitchToLiquidGlass).padding(horizontal = 9.dp, vertical = 3.dp),
-            ) { Text("HorizonOS", color = palette.ink, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp) }
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(palette.line.copy(alpha = if (palette.isDay) 0.14f else 0.18f))
+                    .border(1.dp, palette.line.copy(alpha = 0.72f), RoundedCornerShape(5.dp))
+                    .clickable(onClick = onSwitchToLiquidGlass)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            ) { Text("GLASS ⇄", color = palette.ink, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp) }
         }
+    }
+}
+
+@Composable
+private fun HorizonPinManagerPopover(
+    hazardPins: List<HazardPinEntity>,
+    memoPins: List<VoiceMemoEntity>,
+    parkingPin: ParkingPinEntity?,
+    palette: HorizonPalette,
+    onDeleteHazardPin: (Long) -> Unit,
+    onDeleteVoiceMemoPin: (Long) -> Unit,
+    onClearParkingPin: () -> Unit,
+    onClearAllPins: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val total = hazardPins.size + memoPins.size + (if (parkingPin != null) 1 else 0)
+    Column(
+        modifier = Modifier
+            .width(236.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.panel.copy(alpha = 0.96f))
+            .border(1.dp, palette.line.copy(alpha = 0.85f), RoundedCornerShape(12.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("SAVED PINS ($total)", color = palette.ink, fontSize = 9.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (total > 0) {
+                    Text("Clear All", color = palette.danger, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onClearAllPins))
+                }
+                Icon(Icons.Rounded.Close, "Close pins", tint = palette.ink, modifier = Modifier.size(14.dp).clickable(onClick = onClose))
+            }
+        }
+        if (total == 0) {
+            Text("No user pins yet. Tap Hazard or park after a ride.", color = palette.ink.copy(alpha = 0.65f), fontSize = 9.sp)
+        } else {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (parkingPin != null) {
+                    HorizonPinRow("PARKING", parkingPin.label.ifBlank { "Parked Bike" }, palette.ok, palette, onClearParkingPin)
+                }
+                hazardPins.take(6).forEach { h ->
+                    HorizonPinRow("HAZARD", h.label.ifBlank { "Hazard Pin" }, palette.warn, palette) { onDeleteHazardPin(h.id) }
+                }
+                memoPins.take(6).forEach { m ->
+                    HorizonPinRow("MEMO", m.note.ifBlank { "Voice Memo" }, Color(0xFF38BDF8), palette) { onDeleteVoiceMemoPin(m.id) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HorizonPinRow(tag: String, label: String, tagColor: Color, palette: HorizonPalette, onDelete: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(7.dp))
+            .border(0.75.dp, palette.line.copy(alpha = 0.35f), RoundedCornerShape(7.dp))
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(tag, color = tagColor, fontSize = 7.5.sp, fontWeight = FontWeight.Black)
+        Text(label, color = palette.ink, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Icon(Icons.Rounded.Delete, "Delete pin", tint = palette.danger, modifier = Modifier.size(14.dp).clickable(onClick = onDelete))
     }
 }
 
@@ -1220,30 +1402,63 @@ private fun HorizonRightDeckColumn(
             }
         }
 
-        Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(palette.panel).border(1.dp, palette.line.copy(alpha = 0.78f), RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(3.5.dp)) {
-            Text("SAFETY & LINK", color = palette.ink, fontSize = 9.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-            if (telemetry.btDevices.isNotEmpty()) {
-                telemetry.btDevices.take(3).forEach { dev -> HorizonBtDeviceRow(dev, palette) }
-            } else {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("GPS: ${if (telemetry.gpsLocked) "LOCKED" else "SEARCH"}", color = palette.ink.copy(alpha = 0.85f), fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
-                    MiniSignalBars(if (telemetry.gpsLocked) 4 else 1, palette)
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("ICE: ${iceCard.emergencyContactName.ifBlank { "Not set" }}", color = palette.ink.copy(alpha = 0.78f), fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    MiniSignalBars(if (iceCard.emergencyPhone.isNotBlank()) 4 else 0, palette)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.panel)
+                .border(1.dp, palette.line.copy(alpha = 0.78f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.5.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("SAFETY & LINK", color = palette.ink, fontSize = 8.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.9.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(5.dp).clip(CircleShape).background(if (telemetry.gpsLocked) palette.ok else palette.warn))
+                        Text("GPS", color = palette.ink.copy(alpha = 0.76f), fontSize = 8.sp, fontWeight = FontWeight.Black)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val iceOk = iceCard.emergencyPhone.isNotBlank()
+                        Box(Modifier.size(5.dp).clip(CircleShape).background(if (iceOk) palette.ok else palette.danger))
+                        Text("ICE", color = palette.ink.copy(alpha = 0.76f), fontSize = 8.sp, fontWeight = FontWeight.Black)
+                    }
                 }
             }
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (telemetry.btDevices.isNotEmpty()) {
+                telemetry.btDevices.take(2).forEach { dev -> HorizonBtDeviceRow(dev, palette) }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 QuickToolWireChip(Icons.Rounded.Warning, "Hazard", palette, Modifier.weight(1f), onDropHazardPin)
                 QuickToolWireChip(Icons.Rounded.LocalGasStation, "Fuel", palette, Modifier.weight(1f), onFindFuelStops)
                 QuickToolWireChip(Icons.Rounded.Mic, "Voice", palette, Modifier.weight(1f), onTriggerVoice)
                 QuickToolWireChip(Icons.Rounded.Share, "Beacon", palette, Modifier.weight(1f), onShareBeacon)
             }
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp).clip(RoundedCornerShape(8.dp)).background(palette.danger.copy(alpha = if (palette.isDay) 0.14f else 0.22f)).border(1.dp, palette.line.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).clickable(onClick = onTriggerSos).padding(vertical = 5.5.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text("SOS BROADCAST", color = if (palette.isDay) palette.danger else Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp) }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(26.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(palette.danger.copy(alpha = if (palette.isDay) 0.14f else 0.24f))
+                    .border(1.dp, palette.danger.copy(alpha = 0.78f), RoundedCornerShape(7.dp))
+                    .clickable(onClick = onTriggerSos),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(5.dp).clip(CircleShape).background(palette.danger))
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    "SOS BROADCAST",
+                    color = if (palette.isDay) palette.danger else Color.White,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.sp,
+                )
+            }
         }
     }
 }
@@ -1395,13 +1610,6 @@ private fun SchematicStatPair(label: String, value: String, palette: HorizonPale
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = palette.ink.copy(alpha = 0.68f), fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
         Text(value, color = palette.ink, fontSize = 11.5.sp, fontWeight = FontWeight.Black, style = HorizonTnum)
-    }
-}
-
-@Composable
-private fun MiniSignalBars(activeBars: Int, palette: HorizonPalette) {
-    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
-        for (i in 1..4) Box(modifier = Modifier.width(3.dp).height((4 + i * 2).dp).background(if (i <= activeBars) palette.ink else palette.lineDim))
     }
 }
 

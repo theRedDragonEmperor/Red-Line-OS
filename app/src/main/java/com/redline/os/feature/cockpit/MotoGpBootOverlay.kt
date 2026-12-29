@@ -77,6 +77,8 @@ private val GlitchRed = Color(0xFFEF4444)
 @Composable
 fun MotoGpBootOverlay(
     accentColor: Color,
+    isHorizonStyle: Boolean = false,
+    isDaylight: Boolean = false,
     onGantryLight: (Int) -> Unit = {},
     onLightsOut: () -> Unit = {},
     onFinished: () -> Unit
@@ -160,6 +162,19 @@ fun MotoGpBootOverlay(
         launch { shockwave.animateTo(1f, tween(520, easing = FastOutSlowInEasing)) }
         delay(440L)
         triggerExit(fast = false)
+    }
+
+    if (isHorizonStyle) {
+        HorizonBlueprintBootOverlay(
+            isDaylight = isDaylight,
+            litCount = litCount,
+            lightsOut = lightsOut,
+            progressFrac = progress.value.coerceIn(0f, 1f),
+            entranceFrac = entrance.value.coerceIn(0f, 1f),
+            exitFrac = exitProgress.value.coerceIn(0f, 1f),
+            onSkip = { triggerExit(fast = true) },
+        )
+        return
     }
 
     Box(
@@ -488,6 +503,224 @@ fun MotoGpBootOverlay(
                         }
                         .background(Brush.horizontalGradient(listOf(activeAccent.copy(alpha = 0.5f), activeAccent)))
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Dedicated Horizon Blueprint OS startup sequence (CAD wireframe calibration blocks,
+ * corner registration crosshairs, matte slate / daylight paper palette).
+ */
+@Composable
+private fun HorizonBlueprintBootOverlay(
+    isDaylight: Boolean,
+    litCount: Int,
+    lightsOut: Boolean,
+    progressFrac: Float,
+    entranceFrac: Float,
+    exitFrac: Float,
+    onSkip: () -> Unit,
+) {
+    val bg = if (isDaylight) Color(0xFFE7EFF7) else Color(0xFF141D26)
+    val panel = if (isDaylight) Color(0xF0F5F9FD) else Color(0xEB101821)
+    val ink = if (isDaylight) Color(0xFF0F1E2E) else Color(0xFFFFFFFF)
+    val line = if (isDaylight) Color(0xFF18314A) else Color(0xFFE6EEF7)
+    val activeCol = if (lightsOut) Color(0xFF34D399) else if (isDaylight) Color(0xFF18314A) else Color(0xFF3B82F6)
+    val steps = remember { listOf("GPS", "IMU", "ROUTE", "BLE", "ECU") }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                alpha = (1f - exitFrac).coerceIn(0f, 1f)
+                val s = 1f + exitFrac * 0.04f
+                scaleX = s
+                scaleY = s
+            }
+            .background(bg)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onSkip,
+            ),
+    ) {
+        // Minimal CAD corner registration brackets (no busy map grid)
+        Canvas(modifier = Modifier.fillMaxSize().padding(18.dp)) {
+            val len = 26.dp.toPx()
+            val stroke = 1.4.dp.toPx()
+            val col = line.copy(alpha = 0.45f)
+            val w = size.width
+            val h = size.height
+            // Top-left
+            drawLine(col, Offset(0f, 0f), Offset(len, 0f), stroke)
+            drawLine(col, Offset(0f, 0f), Offset(0f, len), stroke)
+            // Top-right
+            drawLine(col, Offset(w - len, 0f), Offset(w, 0f), stroke)
+            drawLine(col, Offset(w, 0f), Offset(w, len), stroke)
+            // Bottom-left
+            drawLine(col, Offset(0f, h), Offset(len, h), stroke)
+            drawLine(col, Offset(0f, h - len), Offset(0f, h), stroke)
+            // Bottom-right
+            drawLine(col, Offset(w - len, h), Offset(w, h), stroke)
+            drawLine(col, Offset(w, h - len), Offset(w, h), stroke)
+            // Subtle center horizontal axis hairline
+            drawLine(line.copy(alpha = 0.14f), Offset(w * 0.08f, h * 0.50f), Offset(w * 0.92f, h * 0.50f), 0.9.dp.toPx())
+        }
+
+        // Top-right skip hint
+        Text(
+            "TAP TO SKIP",
+            color = ink.copy(alpha = 0.44f),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 1.3.sp,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 34.dp),
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 36.dp, vertical = 28.dp)
+                .graphicsLayer { alpha = entranceFrac },
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // 5 Rectangular CAD Calibration Blocks
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(panel)
+                    .border(1.dp, line.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (i in 1..5) {
+                    val lit = !lightsOut && i <= litCount
+                    val blockCol by animateColorAsState(
+                        targetValue = when {
+                            lightsOut -> Color(0xFF34D399)
+                            lit -> activeCol
+                            else -> line.copy(alpha = 0.14f)
+                        },
+                        animationSpec = tween(160),
+                        label = "hBootBlk$i",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(34.dp)
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(blockCol)
+                            .border(0.8.dp, line.copy(alpha = if (lit || lightsOut) 0.78f else 0.25f), RoundedCornerShape(2.dp)),
+                    )
+                }
+            }
+
+            // Center Wireframe Emblem + HORIZON OS Title
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(22.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(88.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(panel)
+                        .border(1.2.dp, activeCol.copy(alpha = 0.85f), RoundedCornerShape(14.dp))
+                        .padding(10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.redline_logo),
+                        contentDescription = "Horizon OS",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)),
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "HORIZON OS",
+                        color = ink,
+                        fontSize = 36.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 3.2.sp,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            "REDLINE BLUEPRINT EDITION",
+                            color = activeCol,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.6.sp,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(5.dp))
+                                .border(0.8.dp, line.copy(alpha = 0.45f), RoundedCornerShape(5.dp))
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                "v${BuildConfig.VERSION_NAME}",
+                                color = ink.copy(alpha = 0.76f),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Subsystem Checklist + Crisp Calibration Bar
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    steps.forEachIndexed { idx, label ->
+                        val ready = lightsOut || idx < litCount
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(RoundedCornerShape(1.5.dp))
+                                    .background(if (ready) Color(0xFF34D399) else Color(0xFFF59E0B).copy(alpha = 0.55f)),
+                            )
+                            Text(
+                                label,
+                                color = if (ready) ink else ink.copy(alpha = 0.42f),
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.1.sp,
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.56f)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(line.copy(alpha = 0.16f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                transformOrigin = TransformOrigin(0f, 0.5f)
+                                scaleX = progressFrac
+                            }
+                            .background(activeCol),
+                    )
+                }
             }
         }
     }

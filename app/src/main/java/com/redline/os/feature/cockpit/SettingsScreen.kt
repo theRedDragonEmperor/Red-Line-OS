@@ -1394,13 +1394,13 @@ private fun LyricsAnimationDropdown(
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                     Text(
                                         option.label,
-                                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.90f),
+                                        color = if (isSelected) c.textPrimary else c.textPrimary.copy(alpha = 0.86f),
                                         fontSize = 12.sp,
                                         fontWeight = if (isSelected) FontWeight.Black else FontWeight.SemiBold
                                     )
                                     Text(
                                         option.subtitle,
-                                        color = Color.White.copy(alpha = 0.58f),
+                                        color = c.textSecondary,
                                         fontSize = 9.5.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis

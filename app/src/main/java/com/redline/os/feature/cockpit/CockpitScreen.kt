@@ -86,6 +86,7 @@ import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Earbuds
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.LightMode
@@ -160,6 +161,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
@@ -617,6 +619,7 @@ fun CockpitScreen(
                             onDropHazard = onDropHazardPin,
                             onFindFuel = onFindFuelStops,
                             onToggleSettings = onToggleSettings,
+                            onSwitchToHorizon = { onSetHorizonHudEnabled(true) },
                             onResetPeakLean = onResetPeakLean
                         )
                     }
@@ -867,6 +870,7 @@ fun CockpitScreen(
                     modifier = Modifier
                         .height(40.dp)
                         .redLineHudPill(cornerOverride = if (isHorizon) 10.dp else 20.dp, borderAccent = tone)
+                        .background(c.bgPanel.copy(alpha = if (isHorizon) 0.96f else 0.88f))
                         .clickable(onClick = onDismissAlert)
                 ) {
                     if (!isHorizon) {
@@ -1099,10 +1103,15 @@ fun CockpitScreen(
                 activeRoute = activeRoute,
                 routeProgressIndex = routeProgressIndex,
                 hazardPins = hazards,
+                memoPins = memos,
                 parkingPin = parkingPin,
                 roadAlertNodes = roadAlertNodes,
                 fuelStops = fuelStops,
                 recenterNonce = recenterNonce,
+                onDeleteHazardPin = onDeleteHazardPin,
+                onDeleteVoiceMemoPin = onDeleteVoiceMemoPin,
+                onClearParkingPin = onClearParkingPin,
+                onClearAllPins = onClearAllPins,
                 onMediaPlayPause = onMediaPlayPause,
                 onMediaNext = onMediaNext,
                 onMediaPrev = onMediaPrev,
@@ -2460,11 +2469,11 @@ private fun MediaDeckPanel(
                                     .clip(RoundedCornerShape(20.dp))
                                     .background(
                                         if (showArt) c.bgPanel
-                                        else Color.White.copy(alpha = 0.06f)
+                                        else c.surfaceElevated.copy(alpha = 0.56f)
                                     )
                                     .border(
                                         width = 1.dp,
-                                        color = Color.White.copy(alpha = if (showArt) 0.24f else 0.14f),
+                                        color = c.borderHairline.copy(alpha = if (showArt) 0.34f else 0.24f),
                                         shape = RoundedCornerShape(20.dp)
                                     )
                                     .pointerInput(Unit) {
@@ -2539,11 +2548,11 @@ private fun MediaDeckPanel(
                                                         Brush.radialGradient(
                                                             listOf(
                                                                 smoothGlow.copy(alpha = 0.26f),
-                                                                Color.White.copy(alpha = 0.06f),
+                                                                c.surfaceElevated.copy(alpha = 0.36f),
                                                             )
                                                         )
                                                     )
-                                                    .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
+                                                    .border(1.dp, c.borderHairline.copy(alpha = 0.32f), CircleShape),
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Box(
@@ -2890,13 +2899,14 @@ private fun SyncedLyricsStage(
     var translationMode by remember { mutableIntStateOf(1) } // 0 = OFF, 1 = EN, 2 = HINGLISH
     val snapBackScope = rememberCoroutineScope()
 
+    val brushes = LocalRedLineBrushes.current
     Box(
         modifier = Modifier
             .fillMaxSize()
             .padding(vertical = 6.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(Color.Black.copy(alpha = 0.42f))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
+            .background(c.bgPanel.copy(alpha = if (brushes.isDaylight) 0.86f else 0.62f))
+            .border(1.dp, c.borderHairline.copy(alpha = if (brushes.isDaylight) 0.56f else 0.18f), RoundedCornerShape(18.dp))
     ) {
         Column(
             modifier = Modifier
@@ -2934,10 +2944,10 @@ private fun SyncedLyricsStage(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(if (translationMode > 0) accent.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.12f))
+                        .background(if (translationMode > 0) accent.copy(alpha = if (brushes.isDaylight) 0.16f else 0.26f) else c.surfaceElevated.copy(alpha = 0.56f))
                         .border(
                             1.dp,
-                            if (translationMode > 0) accent.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.24f),
+                            if (translationMode > 0) accent.copy(alpha = 0.78f) else c.borderHairline.copy(alpha = 0.42f),
                             RoundedCornerShape(999.dp)
                         )
                         .clickable { translationMode = (translationMode + 1) % 3 }
@@ -2953,7 +2963,7 @@ private fun SyncedLyricsStage(
                     )
                     Text(
                         modeLabel,
-                        color = if (translationMode > 0) Color.White else c.textSecondary,
+                        color = if (translationMode > 0) { if (brushes.isDaylight) accent else Color.White } else c.textSecondary,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Black
                     )
@@ -3147,17 +3157,17 @@ private fun SyncedLyricsStage(
                                         Text(
                                             text = shownLineText,
                                             color = if (isActive) {
-                                                if (prefs.lyricsWipeFill) Color.White.copy(alpha = 0.45f) else Color.White
-                                            } else c.textPrimary,
+                                                if (prefs.lyricsWipeFill) c.textPrimary.copy(alpha = 0.42f) else c.textPrimary
+                                            } else c.textPrimary.copy(alpha = 0.78f),
                                             fontSize = if (isActive) activeFontSp else inactiveFontSp,
                                             fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
                                             lineHeight = if (isActive) activeLineH else inactiveLineH,
                                             style = if (isActive) {
                                                 TextStyle(
                                                     shadow = androidx.compose.ui.graphics.Shadow(
-                                                        color = accent.copy(alpha = 0.68f),
+                                                        color = accent.copy(alpha = if (brushes.isDaylight) 0.28f else 0.68f),
                                                         offset = androidx.compose.ui.geometry.Offset(0f, 0f),
-                                                        blurRadius = 16f,
+                                                        blurRadius = 14f,
                                                     )
                                                 )
                                             } else TextStyle.Default,
@@ -3165,7 +3175,7 @@ private fun SyncedLyricsStage(
                                         if (isActive && prefs.lyricsWipeFill) {
                                             Text(
                                                 text = shownLineText,
-                                                color = Color.White,
+                                                color = c.textPrimary,
                                                 fontSize = activeFontSp,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 lineHeight = activeLineH,
@@ -3180,7 +3190,7 @@ private fun SyncedLyricsStage(
                                     if (!translated.isNullOrBlank()) {
                                         Text(
                                             text = translated,
-                                            color = if (isActive) Color(0xFFBAE6FD) else c.textSecondary,
+                                            color = if (isActive) { if (brushes.isDaylight) c.secondaryGlow else Color(0xFFBAE6FD) } else c.textSecondary,
                                             fontSize = if (isActive) trActiveSp else trInactiveSp,
                                             fontStyle = FontStyle.Italic,
                                             fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,
@@ -3195,7 +3205,7 @@ private fun SyncedLyricsStage(
                                                 .fillMaxWidth(0.72f)
                                                 .height(2.dp)
                                                 .clip(CircleShape)
-                                                .background(Color.White.copy(alpha = 0.16f)),
+                                                .background(c.textSecondary.copy(alpha = 0.24f)),
                                         ) {
                                             Box(
                                                 modifier = Modifier
@@ -3204,7 +3214,7 @@ private fun SyncedLyricsStage(
                                                     .clip(CircleShape)
                                                     .background(
                                                         Brush.horizontalGradient(
-                                                            listOf(accent.copy(alpha = 0.65f), Color.White)
+                                                            listOf(accent, c.textPrimary)
                                                         )
                                                     ),
                                             )
@@ -3231,9 +3241,9 @@ private fun SyncedLyricsStage(
                                 else -> null
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(line, color = Color.White.copy(alpha = 0.92f), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+                                Text(line, color = c.textPrimary.copy(alpha = 0.92f), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
                                 if (!tr.isNullOrBlank()) {
-                                    Text(tr, color = Color(0xFFBAE6FD).copy(alpha = 0.80f), fontSize = 12.sp, fontStyle = FontStyle.Italic, lineHeight = 16.sp)
+                                    Text(tr, color = if (brushes.isDaylight) c.secondaryGlow else Color(0xFFBAE6FD).copy(alpha = 0.85f), fontSize = 12.sp, fontStyle = FontStyle.Italic, lineHeight = 16.sp)
                                 }
                             }
                         }
@@ -3445,11 +3455,13 @@ private fun OsTaskbar(
     onDropHazard: () -> Unit,
     onFindFuel: () -> Unit,
     onToggleSettings: () -> Unit,
+    onSwitchToHorizon: () -> Unit = {},
     onResetPeakLean: () -> Unit
 ) {
     val c = LocalRedLineColors.current
     val ui = LocalRedLineUiTokens.current
     val brushes = LocalRedLineBrushes.current
+    val isCompactTaskbar = LocalConfiguration.current.screenWidthDp < 780
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -3547,10 +3559,10 @@ private fun OsTaskbar(
                 // Liquid Glass zero-permission Brightness slider aligned with DockTab height
                 Row(
                     modifier = Modifier
-                        .width(124.dp)
+                        .width(if (isCompactTaskbar) 96.dp else 124.dp)
                         .height(36.dp)
                         .redLineGlassChip()
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = if (isCompactTaskbar) 8.dp else 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -3703,6 +3715,7 @@ private fun OsTaskbar(
                         TaskbarShortcut.FUEL -> MiniIconButton(Icons.Rounded.LocalGasStation, onFindFuel)
                     }
                 }
+                MiniIconButton(Icons.Rounded.GridView, onSwitchToHorizon)
                 MiniIconButton(Icons.Rounded.Settings, onToggleSettings)
             }
         }
