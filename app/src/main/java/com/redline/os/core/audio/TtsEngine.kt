@@ -367,6 +367,84 @@ class TtsEngine @Inject constructor(
         }
     }
 
+    /**
+     * Synthesizes a gaming-inspired sci-fi HUD transition SFX with zero external audio assets.
+     * - [toHorizon] = true: Cyberpunk/Mech HUD engage (sub-bass thump + rising dual FM sweep + lock ping)
+     * - [toHorizon] = false: Glass power-down shimmer (warm falling sweep + glassy resolve chord)
+     */
+    fun playUiSwitchSfx(toHorizon: Boolean) {
+        scope.launch {
+            val sr = SAMPLE_RATE
+            val durMs = if (toHorizon) 440 else 380
+            val totalSamples = (sr * durMs) / 1000
+            val pcm = ShortArray(totalSamples)
+            var phaseMain = 0.0
+            var phaseHarm = 0.0
+            var phasePing = 0.0
+
+            for (i in 0 until totalSamples) {
+                val u = i.toDouble() / totalSamples.toDouble()
+                val t = i.toDouble() / sr
+                val attack = min(1.0, u / 0.03)
+                val release = min(1.0, (1.0 - u) / 0.16)
+                val masterEnv = attack * release
+
+                val sample: Double = if (toHorizon) {
+                    // 1. Tight sub-bass engage thump (first 160ms)
+                    val thumpEnv = exp(-t * 24.0)
+                    val thumpFreq = 92.0 - 48.0 * min(1.0, t / 0.14)
+                    val thump = sin(2.0 * PI * thumpFreq * t) * thumpEnv * 0.52
+
+                    // 2. Rising detuned dual-harmonic sci-fi FM sweep (210Hz -> 1160Hz)
+                    val sweepEase = u * u * (3.0 - 2.0 * u)
+                    val freqMain = 210.0 + 950.0 * sweepEase
+                    val freqHarm = freqMain * 1.502 // sci-fi fifth detune
+                    phaseMain += 2.0 * PI * freqMain / sr
+                    phaseHarm += 2.0 * PI * freqHarm / sr
+                    val fmMod = sin(2.0 * PI * 38.0 * t) * 0.35 * (1.0 - u * 0.6)
+                    val sweepEnv = exp(-u * 1.45) * 0.44
+                    val sweep = (sin(phaseMain + fmMod) + 0.42 * sin(phaseHarm)) * sweepEnv
+
+                    // 3. Crystalline HUD lock-on double ping (kicks in at u >= 0.52)
+                    val ping = if (u >= 0.52) {
+                        val pu = (u - 0.52) / 0.48
+                        val pingFreq = if (pu < 0.36) 1760.0 else 2349.32 // A6 -> D7
+                        phasePing += 2.0 * PI * pingFreq / sr
+                        val pingEnv = exp(-pu * 5.2) * 0.36
+                        sin(phasePing) * pingEnv
+                    } else 0.0
+
+                    thump + sweep + ping
+                } else {
+                    // Liquid Glass resolve: warm descending sweep + airy chord shimmer
+                    val sweepEase = 1.0 - (1.0 - u) * (1.0 - u)
+                    val freqMain = 940.0 - 700.0 * sweepEase
+                    val freqHarm = freqMain * 0.501
+                    phaseMain += 2.0 * PI * freqMain / sr
+                    phaseHarm += 2.0 * PI * freqHarm / sr
+                    val sweepEnv = exp(-u * 1.8) * 0.42
+                    val sweep = (sin(phaseMain) + 0.38 * sin(phaseHarm)) * sweepEnv
+
+                    val chime = if (u >= 0.25) {
+                        val cu = (u - 0.25) / 0.75
+                        val cEnv = exp(-cu * 4.4) * 0.28
+                        (sin(2.0 * PI * 1318.51 * t) + 0.6 * sin(2.0 * PI * 987.77 * t)) * 0.6 * cEnv
+                    } else 0.0
+
+                    sweep + chime
+                }
+
+                val limited = tanh(sample * 1.25) * masterEnv * 0.72
+                pcm[i] = (limited * Short.MAX_VALUE)
+                    .toInt()
+                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                    .toShort()
+            }
+
+            playPcmBuffer(pcm, durMs.toLong(), duckMusic = false, tag = "ui_switch_sfx")
+        }
+    }
+
     /** Warm melodic pit-radio double chime (C6 -> E6 glass/marimba rise). */
     private suspend fun playPitRadioDoubleBeep() = playRichSequence(
         listOf(

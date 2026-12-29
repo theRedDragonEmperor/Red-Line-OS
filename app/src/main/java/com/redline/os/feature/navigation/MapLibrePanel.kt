@@ -7,6 +7,7 @@ import android.graphics.Color as AndroidColor
 import android.graphics.Paint
 import android.graphics.Path
 import android.view.animation.DecelerateInterpolator
+import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -16,8 +17,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import java.util.Calendar
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -97,6 +102,11 @@ fun MapLibreMapView(
     val context = LocalContext.current
     val perf = remember(context) { DevicePerfProfile.of(context) }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val latestSpeedKmh by rememberUpdatedState(riderSpeedKmh)
+    val latestSpeedLimitKmh by rememberUpdatedState(speedLimitKmh)
+    val latestBrandAccent by rememberUpdatedState(brandAccent)
+    val latestTurnPoint by rememberUpdatedState(nextTurnPoint)
+    val latestTurnDistMeters by rememberUpdatedState(nextTurnDistMeters)
 
     remember(context) {
         MapLibre.getInstance(context)
@@ -254,25 +264,28 @@ fun MapLibreMapView(
         markerAnimator = animator
     }
 
-    // Speed-responsive radar pulse ring around the rider marker (color & tempo shift with speed)
-    LaunchedEffect(loadedStyle, riderSpeedKmh, speedLimitKmh, brandAccent, gpsLocked) {
+    // Speed-responsive radar pulse ring around the rider marker (color & tempo shift with speed without phase resets)
+    LaunchedEffect(loadedStyle, gpsLocked) {
         val style = loadedStyle ?: return@LaunchedEffect
         var phase = 0f
         while (isActive) {
+            val spd = latestSpeedKmh
+            val lim = latestSpeedLimitKmh
+            val accent = latestBrandAccent
             if (style.isFullyLoaded && style.getLayer(RIDER_HALO_LAYER) != null) {
                 val pulseSpeed = when {
-                    riderSpeedKmh >= 90f || riderSpeedKmh > speedLimitKmh -> 0.11f
-                    riderSpeedKmh >= 50f -> 0.075f
-                    riderSpeedKmh >= 10f -> 0.052f
+                    spd >= 90f || (lim > 0 && spd > lim) -> 0.11f
+                    spd >= 50f -> 0.075f
+                    spd >= 10f -> 0.052f
                     else -> 0.032f
                 }
                 phase = (phase + pulseSpeed) % 1f
                 val pulseColor = when {
-                    riderSpeedKmh >= 90f || riderSpeedKmh > speedLimitKmh -> AndroidColor.parseColor("#EF4444")
-                    riderSpeedKmh >= 50f -> AndroidColor.parseColor("#F59E0B")
-                    else -> AndroidColor.parseColor(String.format("#%06X", (0xFFFFFF and brandAccent.hex.toInt())))
+                    spd >= 90f || (lim > 0 && spd > lim) -> AndroidColor.parseColor("#EF4444")
+                    spd >= 50f -> AndroidColor.parseColor("#F59E0B")
+                    else -> (0xFF000000L or (0xFFFFFFL and accent.hex)).toInt()
                 }
-                val maxExpand = (26f + (riderSpeedKmh.coerceIn(0f, 120f) / 120f) * 26f)
+                val maxExpand = (26f + (spd.coerceIn(0f, 120f) / 120f) * 26f)
                 val radius = 16f + phase * maxExpand
                 val strokeAlpha = ((1f - phase) * 0.72f).coerceIn(0f, 0.72f)
                 val fillAlpha = ((1f - phase) * 0.22f).coerceIn(0f, 0.22f)
@@ -284,7 +297,7 @@ fun MapLibreMapView(
                     PropertyFactory.circleStrokeOpacity(strokeAlpha)
                 )
             }
-            delay(if (riderSpeedKmh < 3f) perf.mapPulseIdleIntervalMs else perf.mapPulseIntervalMs)
+            delay(if (spd < 3f) perf.mapPulseIdleIntervalMs else perf.mapPulseIntervalMs)
         }
     }
 
@@ -345,7 +358,7 @@ fun MapLibreMapView(
                             val cometLayer = LineLayer(ROUTE_COMET_LAYER, ROUTE_COMET_SRC).withProperties(
                                 PropertyFactory.lineColor(AndroidColor.WHITE),
                                 PropertyFactory.lineOpacity(0.85f),
-                                PropertyFactory.lineWidth(3.2f),
+                                PropertyFactory.lineWidth(4.2f),
                                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                                 PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
                             )
@@ -355,10 +368,10 @@ fun MapLibreMapView(
                                 style.addLayer(cometLayer)
                             }
                         }
-                        val fade = (1f - abs(progress - 0.5f) * 1.4f).coerceIn(0.35f, 0.9f)
+                        val fade = (1f - abs(progress - 0.5f) * 1.2f).coerceIn(0.42f, 0.96f)
                         style.getLayer(ROUTE_COMET_LAYER)?.setProperties(
                             PropertyFactory.lineOpacity(fade),
-                            PropertyFactory.lineColor(if (progress < 0.85f) AndroidColor.WHITE else accentInt)
+                            PropertyFactory.lineColor(if (progress < 0.80f) AndroidColor.WHITE else accentInt)
                         )
                     }
 
@@ -410,7 +423,7 @@ fun MapLibreMapView(
 
     // Dynamic Speed-Based Route Color Gradient (green slow -> amber cruise -> red fast)
     // Deduplicated to avoid redundant native JNI setProperties() calls on tiny speed jitter
-    var lastAppliedRouteColor by remember(loadedStyle, activeRoute) { mutableStateOf(0) }
+    var lastAppliedRouteColor by remember(loadedStyle, activeRoute) { mutableIntStateOf(0) }
     LaunchedEffect(loadedStyle, activeRoute, riderSpeedKmh, speedLimitKmh) {
         val style = loadedStyle ?: return@LaunchedEffect
         if (activeRoute == null || !style.isFullyLoaded) {
@@ -425,21 +438,181 @@ fun MapLibreMapView(
         }
     }
 
-    // Turn Approach sonar ripple (<300m to upcoming turn)
-    LaunchedEffect(loadedStyle, nextTurnPoint, nextTurnDistMeters, brandAccent) {
+    // Dynamic Speed-Trail Comet ring buffer (fading motion ribbon behind rider marker)
+    val trailPoints = remember { ArrayDeque<GeoPoint>(18) }
+    LaunchedEffect(loadedStyle, gpsLocked, riderLocation, riderSpeedKmh, speedLimitKmh, brandAccent) {
         val style = loadedStyle ?: return@LaunchedEffect
-        val pt = nextTurnPoint
-        val dist = nextTurnDistMeters
-        if (pt == null || dist == null || dist > 300 || dist < 0) {
+        if (!gpsLocked || !style.isFullyLoaded) return@LaunchedEffect
+        val last = trailPoints.lastOrNull()
+        val movedM = if (last != null) {
+            val dLat = (riderLocation.lat - last.lat) * 111_320.0
+            val dLng = (riderLocation.lng - last.lng) * 111_320.0 * cos(Math.toRadians(riderLocation.lat))
+            kotlin.math.sqrt(dLat * dLat + dLng * dLng)
+        } else Double.MAX_VALUE
+        if (movedM >= 3.5) {
+            if (movedM > 400.0) trailPoints.clear()
+            trailPoints.addLast(riderLocation)
+            while (trailPoints.size > 16) trailPoints.removeFirst()
+        }
+        if (trailPoints.size < 2 || riderSpeedKmh < 4f) {
+            style.removeLayer(SPEED_TRAIL_CORE_LAYER)
+            style.removeLayer(SPEED_TRAIL_GLOW_LAYER)
+            style.removeSource(SPEED_TRAIL_SRC)
+            return@LaunchedEffect
+        }
+        val accentInt = AndroidColor.parseColor(String.format("#%06X", (0xFFFFFF and brandAccent.hex.toInt())))
+        val trailColor = computeSpeedRouteColor(riderSpeedKmh, speedLimitKmh).let { if (riderSpeedKmh >= 10f) it else accentInt }
+        val line = LineString.fromLngLats(trailPoints.map { Point.fromLngLat(it.lng, it.lat) })
+        val feat = Feature.fromGeometry(line)
+        val src = style.getSourceAs<GeoJsonSource>(SPEED_TRAIL_SRC)
+        if (src != null) {
+            src.setGeoJson(feat)
+        } else {
+            style.addSource(GeoJsonSource(SPEED_TRAIL_SRC, feat))
+            val glow = LineLayer(SPEED_TRAIL_GLOW_LAYER, SPEED_TRAIL_SRC).withProperties(
+                PropertyFactory.lineColor(trailColor),
+                PropertyFactory.lineWidth(11f),
+                PropertyFactory.lineOpacity(0.24f),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            )
+            val core = LineLayer(SPEED_TRAIL_CORE_LAYER, SPEED_TRAIL_SRC).withProperties(
+                PropertyFactory.lineColor(AndroidColor.WHITE),
+                PropertyFactory.lineWidth(2.6f),
+                PropertyFactory.lineOpacity(0.62f),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            )
+            if (style.getLayer(RIDER_HALO_LAYER) != null) {
+                style.addLayerBelow(glow, RIDER_HALO_LAYER)
+                style.addLayerBelow(core, RIDER_HALO_LAYER)
+            } else {
+                style.addLayer(glow)
+                style.addLayer(core)
+            }
+        }
+        val speedFactor = (riderSpeedKmh / 100f).coerceIn(0.2f, 1f)
+        style.getLayer(SPEED_TRAIL_GLOW_LAYER)?.setProperties(
+            PropertyFactory.lineColor(trailColor),
+            PropertyFactory.lineWidth(7f + speedFactor * 8f),
+            PropertyFactory.lineOpacity(0.18f + speedFactor * 0.20f),
+        )
+    }
+
+    // Expanding Rider Radar Pulse Ring (faster & shifts accent -> amber >=75 -> red overspeed without phase resets)
+    LaunchedEffect(loadedStyle, gpsLocked) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        if (!gpsLocked) {
+            if (style.isFullyLoaded) style.removeLayer(RADAR_PULSE_LAYER)
+            return@LaunchedEffect
+        }
+        var p = 0f
+        while (isActive) {
+            val spd = latestSpeedKmh
+            val lim = latestSpeedLimitKmh
+            val accentInt = (0xFF000000L or (0xFFFFFFL and latestBrandAccent.hex)).toInt()
+            if (style.isFullyLoaded && style.getSourceAs<GeoJsonSource>(RIDER_SRC) != null) {
+                if (style.getLayer(RADAR_PULSE_LAYER) == null) {
+                    val radar = CircleLayer(RADAR_PULSE_LAYER, RIDER_SRC).withProperties(
+                        PropertyFactory.circleRadius(14f),
+                        PropertyFactory.circleColor(accentInt),
+                        PropertyFactory.circleOpacity(0.12f),
+                        PropertyFactory.circleStrokeWidth(2f),
+                        PropertyFactory.circleStrokeColor(accentInt),
+                        PropertyFactory.circleStrokeOpacity(0.55f),
+                    )
+                    if (style.getLayer(RIDER_HALO_LAYER) != null) {
+                        style.addLayerBelow(radar, RIDER_HALO_LAYER)
+                    } else {
+                        style.addLayer(radar)
+                    }
+                }
+                val isOver = lim > 0 && spd > lim
+                val ringCol = when {
+                    isOver -> AndroidColor.parseColor("#EF4444")
+                    spd >= 75f -> AndroidColor.parseColor("#F59E0B")
+                    else -> accentInt
+                }
+                val speedStep = (0.032f + (spd / 140f).coerceIn(0f, 1f) * 0.055f)
+                p = (p + speedStep) % 1f
+                val maxR = 26f + (spd / 120f).coerceIn(0f, 1f) * 26f
+                style.getLayer(RADAR_PULSE_LAYER)?.setProperties(
+                    PropertyFactory.circleRadius(14f + p * maxR),
+                    PropertyFactory.circleOpacity(((1f - p) * 0.16f).coerceIn(0f, 0.16f)),
+                    PropertyFactory.circleStrokeOpacity(((1f - p) * 0.70f).coerceIn(0f, 0.70f)),
+                    PropertyFactory.circleColor(ringCol),
+                    PropertyFactory.circleStrokeColor(ringCol),
+                )
+            }
+            delay(perf.mapPulseIntervalMs)
+        }
+    }
+
+    // Animated Hazard, Speed Camera & Toll Sonar Rings
+    LaunchedEffect(loadedStyle, hazardPins, roadAlertNodes) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        val pts = buildList<Point> {
+            hazardPins.take(10).forEach { add(Point.fromLngLat(it.lng, it.lat)) }
+            roadAlertNodes.take(14).forEach { add(Point.fromLngLat(it.lng, it.lat)) }
+        }
+        if (pts.isEmpty()) {
             if (style.isFullyLoaded) {
+                style.removeLayer(ALERT_SONAR_LAYER)
+                style.removeSource(ALERT_SONAR_SRC)
+            }
+            return@LaunchedEffect
+        }
+        val fc = FeatureCollection.fromFeatures(pts.map { Feature.fromGeometry(it) })
+        if (style.isFullyLoaded) {
+            val src = style.getSourceAs<GeoJsonSource>(ALERT_SONAR_SRC)
+            if (src != null) src.setGeoJson(fc) else style.addSource(GeoJsonSource(ALERT_SONAR_SRC, fc))
+            if (style.getLayer(ALERT_SONAR_LAYER) == null) {
+                val layer = CircleLayer(ALERT_SONAR_LAYER, ALERT_SONAR_SRC).withProperties(
+                    PropertyFactory.circleRadius(12f),
+                    PropertyFactory.circleColor(AndroidColor.parseColor("#EF4444")),
+                    PropertyFactory.circleOpacity(0.10f),
+                    PropertyFactory.circleStrokeWidth(1.6f),
+                    PropertyFactory.circleStrokeColor(AndroidColor.parseColor("#F59E0B")),
+                    PropertyFactory.circleStrokeOpacity(0.55f),
+                )
+                if (style.getLayer(HAZARD_LAYER) != null) {
+                    style.addLayerBelow(layer, HAZARD_LAYER)
+                } else {
+                    style.addLayer(layer)
+                }
+            }
+        }
+        var p = 0f
+        while (isActive) {
+            if (style.isFullyLoaded) {
+                p = (p + 0.042f) % 1f
+                style.getLayer(ALERT_SONAR_LAYER)?.setProperties(
+                    PropertyFactory.circleRadius(9f + p * 22f),
+                    PropertyFactory.circleOpacity(((1f - p) * 0.14f).coerceIn(0f, 0.14f)),
+                    PropertyFactory.circleStrokeOpacity(((1f - p) * 0.62f).coerceIn(0f, 0.62f)),
+                )
+            }
+            delay((perf.mapPulseIntervalMs * 1.4f).toLong().coerceAtLeast(55L))
+        }
+    }
+
+    // Animated Turn Target Beacon (visible softly on upcoming turn, urgent pulsing sonar <300m without phase resets)
+    val hasNextTurn = nextTurnPoint != null
+    LaunchedEffect(loadedStyle, hasNextTurn) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        if (!hasNextTurn) {
+            if (style.isFullyLoaded) {
+                style.removeLayer(TURN_BEACON_CORE_LAYER)
                 style.removeLayer(TURN_RIPPLE_LAYER)
                 style.removeSource(TURN_RIPPLE_SRC)
             }
             return@LaunchedEffect
         }
-        val accentInt = AndroidColor.parseColor(String.format("#%06X", (0xFFFFFF and brandAccent.hex.toInt())))
         var p = 0f
         while (isActive) {
+            val pt = latestTurnPoint ?: break
+            val dist = latestTurnDistMeters
+            val accentInt = (0xFF000000L or (0xFFFFFFL and latestBrandAccent.hex)).toInt()
             if (style.isFullyLoaded) {
                 val feat = Feature.fromGeometry(Point.fromLngLat(pt.lng, pt.lat))
                 val src = style.getSourceAs<GeoJsonSource>(TURN_RIPPLE_SRC)
@@ -453,21 +626,35 @@ fun MapLibreMapView(
                         PropertyFactory.circleOpacity(0.18f),
                         PropertyFactory.circleStrokeWidth(2.5f),
                         PropertyFactory.circleStrokeColor(AndroidColor.WHITE),
-                        PropertyFactory.circleStrokeOpacity(0.7f)
+                        PropertyFactory.circleStrokeOpacity(0.75f)
+                    )
+                    val core = CircleLayer(TURN_BEACON_CORE_LAYER, TURN_RIPPLE_SRC).withProperties(
+                        PropertyFactory.circleRadius(5.5f),
+                        PropertyFactory.circleColor(AndroidColor.WHITE),
+                        PropertyFactory.circleStrokeWidth(2f),
+                        PropertyFactory.circleStrokeColor(accentInt),
                     )
                     if (style.getLayer(RIDER_HALO_LAYER) != null) {
                         style.addLayerBelow(layer, RIDER_HALO_LAYER)
+                        style.addLayerBelow(core, RIDER_HALO_LAYER)
                     } else {
                         style.addLayer(layer)
+                        style.addLayer(core)
                     }
                 }
-                val urgency = (1f - (dist / 300f)).coerceIn(0f, 1f)
-                p = (p + 0.05f + urgency * 0.04f) % 1f
+                val near = dist != null && dist in 0..300
+                val urgency = if (dist != null && dist in 0..300) (1f - (dist / 300f)).coerceIn(0f, 1f) else 0.15f
+                p = (p + 0.045f + urgency * 0.045f) % 1f
+                val beaconCol = if (dist != null && dist in 0..100) AndroidColor.parseColor("#F59E0B") else accentInt
                 style.getLayer(TURN_RIPPLE_LAYER)?.setProperties(
-                    PropertyFactory.circleRadius(10f + p * (28f + urgency * 18f)),
-                    PropertyFactory.circleOpacity(((1f - p) * 0.25f).coerceIn(0f, 0.25f)),
-                    PropertyFactory.circleStrokeOpacity(((1f - p) * 0.85f).coerceIn(0f, 0.85f)),
-                    PropertyFactory.circleColor(if (dist < 100) AndroidColor.parseColor("#F59E0B") else accentInt)
+                    PropertyFactory.circleRadius(10f + p * (22f + urgency * 24f)),
+                    PropertyFactory.circleOpacity(((1f - p) * (0.16f + urgency * 0.12f)).coerceIn(0f, 0.28f)),
+                    PropertyFactory.circleStrokeOpacity(((1f - p) * 0.88f).coerceIn(0f, 0.88f)),
+                    PropertyFactory.circleColor(beaconCol)
+                )
+                style.getLayer(TURN_BEACON_CORE_LAYER)?.setProperties(
+                    PropertyFactory.circleStrokeColor(beaconCol),
+                    PropertyFactory.circleRadius(5f + (if (near) 1.5f * sin(p * 3.14159f) else 0f)),
                 )
             }
             delay(perf.mapPulseIntervalMs)
@@ -646,6 +833,13 @@ private const val ROUTE_CHEVRON_LAYER = "redline-route-chevron"
 private const val ROUTE_CHEVRON_ICON_ID = "redline-route-chevron-icon"
 private const val TURN_RIPPLE_SRC = "redline-turn-ripple-src"
 private const val TURN_RIPPLE_LAYER = "redline-turn-ripple"
+private const val TURN_BEACON_CORE_LAYER = "redline-turn-beacon-core"
+private const val SPEED_TRAIL_SRC = "redline-speed-trail-src"
+private const val SPEED_TRAIL_GLOW_LAYER = "redline-speed-trail-glow"
+private const val SPEED_TRAIL_CORE_LAYER = "redline-speed-trail-core"
+private const val RADAR_PULSE_LAYER = "redline-radar-pulse"
+private const val ALERT_SONAR_SRC = "redline-alert-sonar-src"
+private const val ALERT_SONAR_LAYER = "redline-alert-sonar"
 private const val ROUTE_DONE_SRC = "redline-route-done-src"
 private const val ROUTE_DONE_LAYER = "redline-route-done"
 private const val TRAFFIC_SRC = "redline-traffic-src"
@@ -664,6 +858,35 @@ private const val RIDER_SRC = "redline-rider-src"
 private const val RIDER_HALO_LAYER = "redline-rider-halo"
 private const val RIDER_LAYER = "redline-rider-layer"
 private const val RIDER_ICON_ID = "redline-rider-icon"
+
+/**
+ * Lightweight zero-allocation atmospheric edge tint reacting to real local time of day:
+ * - Sunrise / Sunset golden hour: gentle warm amber horizon glow
+ * - Evening / Night: subtle deep indigo atmospheric vignette
+ * - Midday: completely transparent (zero pixel cost)
+ */
+@Composable
+internal fun MapTimeOfDayAtmosphereOverlay(modifier: Modifier = Modifier) {
+    val hourMin = remember {
+        val cal = Calendar.getInstance()
+        cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    }
+    val edgeColor = remember(hourMin) {
+        when {
+            hourMin in 345..450 || hourMin in 1035..1140 -> Color(0xFFF59E0B).copy(alpha = 0.14f) // Dawn / Golden dusk
+            hourMin in 1141..1439 || hourMin in 0..344 -> Color(0xFF1E1B4B).copy(alpha = 0.18f) // Twilight / Night
+            else -> Color.Transparent
+        }
+    }
+    if (edgeColor == Color.Transparent) return
+    ComposeCanvas(modifier = modifier) {
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(edgeColor, Color.Transparent, Color.Transparent, edgeColor.copy(alpha = edgeColor.alpha * 0.55f)),
+            ),
+        )
+    }
+}
 
 private fun applyTrafficLayer(style: Style, enabled: Boolean) {
     style.removeLayer(TRAFFIC_LAYER)

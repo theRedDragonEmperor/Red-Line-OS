@@ -2395,6 +2395,9 @@ class CockpitViewModel @Inject constructor(
         prefsRepo.setLyricsFontSize(size)
     }
     fun setHorizonHudEnabled(enabled: Boolean) = viewModelScope.launch {
+        if (prefs.value.horizonHudEnabled != enabled) {
+            ttsEngine.playUiSwitchSfx(enabled)
+        }
         prefsRepo.setHorizonHudEnabled(enabled)
     }
     fun resetSettings() = viewModelScope.launch {

@@ -93,7 +93,7 @@ data class RedLineBrushes(
 
 /** Apple-style fluid ease-out deceleration curve for silky theme crossfades. */
 val RedLineThemeTransitionEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-private const val THEME_TRANSITION_MS = 520
+private const val THEME_TRANSITION_MS = 620
 
 private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
     val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)

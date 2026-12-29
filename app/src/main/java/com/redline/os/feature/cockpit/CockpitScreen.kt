@@ -223,11 +223,11 @@ import com.redline.os.feature.media.ReactiveVisualizerHalo
 import com.redline.os.feature.media.LyricsResult
 import com.redline.os.feature.navigation.GeoPoint
 import com.redline.os.feature.navigation.MapLibreMapView
+import com.redline.os.feature.navigation.MapTimeOfDayAtmosphereOverlay
 import com.redline.os.feature.navigation.OpenMeteoWeatherRepository
 import com.redline.os.feature.navigation.PlaceSuggestion
 import com.redline.os.feature.navigation.RouteElevationProfile
 import com.redline.os.feature.watch.WatchBridgeState
-import com.redline.os.feature.watch.WatchSettingsTab
 import com.redline.os.feature.navigation.RoadAlertNode
 import com.redline.os.feature.navigation.RouteAvoidOptions
 import com.redline.os.feature.navigation.RouteLauncherOverlay
@@ -468,13 +468,13 @@ fun CockpitScreen(
         activeTab == ActiveTab.NAV
     val uiMorphEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
     val mainDepthScale by animateFloatAsState(
-        targetValue = if (showHorizonShell) 0.958f else 1f,
-        animationSpec = tween(durationMillis = if (showHorizonShell) 460 else 360, easing = uiMorphEase),
+        targetValue = if (showHorizonShell) 0.935f else 1f,
+        animationSpec = tween(durationMillis = if (showHorizonShell) 560 else 440, easing = uiMorphEase),
         label = "mainUiDepthScale",
     )
     val mainDepthAlpha by animateFloatAsState(
-        targetValue = if (showHorizonShell) 0.86f else 1f,
-        animationSpec = tween(durationMillis = if (showHorizonShell) 420 else 340, easing = uiMorphEase),
+        targetValue = if (showHorizonShell) 0.72f else 1f,
+        animationSpec = tween(durationMillis = if (showHorizonShell) 500 else 400, easing = uiMorphEase),
         label = "mainUiDepthAlpha",
     )
 
@@ -1081,10 +1081,10 @@ fun CockpitScreen(
         // Automatically yields cleanly to Route Launcher, Full Garage, Full Library, Feedback, and SOS overlays.
         AnimatedVisibility(
             visible = showHorizonShell,
-            enter = fadeIn(tween(durationMillis = 420, easing = uiMorphEase)) +
-                scaleIn(initialScale = 1.055f, animationSpec = tween(durationMillis = 480, easing = uiMorphEase)),
-            exit = fadeOut(tween(durationMillis = 280, easing = FastOutSlowInEasing)) +
-                scaleOut(targetScale = 1.038f, animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)),
+            enter = fadeIn(tween(durationMillis = 480, easing = uiMorphEase)) +
+                scaleIn(initialScale = 1.085f, animationSpec = tween(durationMillis = 560, easing = uiMorphEase)),
+            exit = fadeOut(tween(durationMillis = 340, easing = FastOutSlowInEasing)) +
+                scaleOut(targetScale = 1.06f, animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing)),
         ) {
             HorizonSchematicHud(
                 prefs = prefs,
@@ -1180,11 +1180,14 @@ fun CockpitScreen(
             )
         }
 
-        // Luminous blueprint calibration scanline played strictly when switching Liquid Glass ↔ Horizon OS
-        BlueprintTransitionScanline(
+        // Dramatic sci-fi dual-beam morph sweep played strictly on Liquid Glass ↔ Horizon OS switch
+        HudMorphTransitionOverlay(
             horizonModeEnabled = prefs.horizonHudEnabled,
             accentColor = c.accent,
         )
+
+        // Whisper-soft radial iris wash smoothing Dark ↔ Light transitions across the entire viewport
+        ThemeIrisOverlay(isDaylight = prefs.isDaylight)
 
         // Rain-Lock touch shield (absorbs stray raindrop taps; hold 1.1s to unlock; SOS still breaks through)
         AnimatedVisibility(
@@ -1223,7 +1226,7 @@ fun CockpitScreen(
 }
 
 @Composable
-private fun BlueprintTransitionScanline(
+private fun HudMorphTransitionOverlay(
     horizonModeEnabled: Boolean,
     accentColor: Color,
 ) {
@@ -1241,18 +1244,19 @@ private fun BlueprintTransitionScanline(
         toHorizon = horizonModeEnabled
         isSweeping = true
         sweep.snapTo(0f)
-        sweep.animateTo(1f, animationSpec = tween(durationMillis = 520, easing = ease))
+        sweep.animateTo(1f, animationSpec = tween(durationMillis = 640, easing = ease))
         isSweeping = false
     }
 
     if (!isSweeping) return
 
-    val beamTint = if (toHorizon) Color(0xFF93C5FD) else accentColor
+    val beamTint = if (toHorizon) Color(0xFF38BDF8) else accentColor
+    val secondaryTint = if (toHorizon) Color(0xFF93C5FD) else Color(0xFFF59E0B)
     Canvas(modifier = Modifier.fillMaxSize()) {
         val p = sweep.value
         val fadeEnvelope = when {
-            p < 0.12f -> p / 0.12f
-            p > 0.78f -> ((1f - p) / 0.22f).coerceIn(0f, 1f)
+            p < 0.14f -> p / 0.14f
+            p > 0.72f -> ((1f - p) / 0.28f).coerceIn(0f, 1f)
             else -> 1f
         }
         if (fadeEnvelope <= 0.005f) return@Canvas
@@ -1260,19 +1264,26 @@ private fun BlueprintTransitionScanline(
         val w = size.width
         val h = size.height
         val x = if (toHorizon) p * w else (1f - p) * w
-        val trailW = 148.dp.toPx()
-        val glowW = 24.dp.toPx()
+        val echoX = if (toHorizon) (p * w) - 34.dp.toPx() else ((1f - p) * w) + 34.dp.toPx()
+        val trailW = 210.dp.toPx()
+        val glowW = 34.dp.toPx()
 
-        // Soft trailing calibration wash behind the beam
+        // 1. Momentary atmospheric flash wash (gives gaming/sci-fi impact with zero idle cost)
+        drawRect(
+            color = beamTint.copy(alpha = 0.09f * fadeEnvelope * (1f - p)),
+            size = size,
+        )
+
+        // 2. Soft energy trailing wash behind leading laser beam
         val trailBrush = if (toHorizon) {
             Brush.horizontalGradient(
-                colors = listOf(Color.Transparent, beamTint.copy(alpha = 0.22f * fadeEnvelope)),
+                colors = listOf(Color.Transparent, beamTint.copy(alpha = 0.28f * fadeEnvelope)),
                 startX = x - trailW,
                 endX = x,
             )
         } else {
             Brush.horizontalGradient(
-                colors = listOf(beamTint.copy(alpha = 0.22f * fadeEnvelope), Color.Transparent),
+                colors = listOf(beamTint.copy(alpha = 0.28f * fadeEnvelope), Color.Transparent),
                 startX = x,
                 endX = x + trailW,
             )
@@ -1283,12 +1294,23 @@ private fun BlueprintTransitionScanline(
             size = Size(trailW, h),
         )
 
-        // Atmospheric outer glow + crisp hot white core
+        // 3. Momentary tactical scan-line grid peeking through ONLY during the 640ms transition
+        val gridSpacing = 38.dp.toPx()
+        var gy = gridSpacing
+        val gridColor = secondaryTint.copy(alpha = 0.16f * fadeEnvelope)
+        while (gy < h) {
+            val gStart = if (toHorizon) (x - trailW * 0.72f).coerceAtLeast(0f) else x
+            val gEnd = if (toHorizon) x else (x + trailW * 0.72f).coerceAtMost(w)
+            if (gEnd > gStart) drawLine(gridColor, Offset(gStart, gy), Offset(gEnd, gy), 0.9.dp.toPx())
+            gy += gridSpacing
+        }
+
+        // 4. Primary outer glow + echo rail + hot white laser core
         drawRect(
             brush = Brush.horizontalGradient(
                 colors = listOf(
                     Color.Transparent,
-                    beamTint.copy(alpha = 0.58f * fadeEnvelope),
+                    beamTint.copy(alpha = 0.68f * fadeEnvelope),
                     Color.Transparent,
                 ),
                 startX = x - glowW,
@@ -1298,18 +1320,73 @@ private fun BlueprintTransitionScanline(
             size = Size(glowW * 2f, h),
         )
         drawLine(
-            color = Color.White.copy(alpha = 0.92f * fadeEnvelope),
+            color = secondaryTint.copy(alpha = 0.56f * fadeEnvelope),
+            start = Offset(echoX, 0f),
+            end = Offset(echoX, h),
+            strokeWidth = 1.1.dp.toPx(),
+        )
+        drawLine(
+            color = Color.White.copy(alpha = 0.96f * fadeEnvelope),
             start = Offset(x, 0f),
             end = Offset(x, h),
-            strokeWidth = 2.dp.toPx(),
+            strokeWidth = 2.4.dp.toPx(),
         )
 
-        // Subtle CAD registration ticks hugging top/bottom bands
-        val tickHalf = 22.dp.toPx()
-        val tickColor = Color.White.copy(alpha = 0.72f * fadeEnvelope)
-        val tickStroke = 1.4.dp.toPx()
-        drawLine(tickColor, Offset(x - tickHalf, h * 0.14f), Offset(x + tickHalf, h * 0.14f), tickStroke)
-        drawLine(tickColor, Offset(x - tickHalf, h * 0.86f), Offset(x + tickHalf, h * 0.86f), tickStroke)
+        // 5. Sci-fi lock-on corner reticle brackets
+        val pad = 16.dp.toPx() + (1f - p) * 14.dp.toPx()
+        val bl = 26.dp.toPx()
+        val bStroke = 1.8.dp.toPx()
+        val bCol = Color.White.copy(alpha = 0.78f * fadeEnvelope)
+        drawLine(bCol, Offset(pad, pad), Offset(pad + bl, pad), bStroke)
+        drawLine(bCol, Offset(pad, pad), Offset(pad, pad + bl), bStroke)
+        drawLine(bCol, Offset(w - pad - bl, pad), Offset(w - pad, pad), bStroke)
+        drawLine(bCol, Offset(w - pad, pad), Offset(w - pad, pad + bl), bStroke)
+        drawLine(bCol, Offset(pad, h - pad), Offset(pad + bl, h - pad), bStroke)
+        drawLine(bCol, Offset(pad, h - pad - bl), Offset(pad, h - pad), bStroke)
+        drawLine(bCol, Offset(w - pad - bl, h - pad), Offset(w - pad, h - pad), bStroke)
+        drawLine(bCol, Offset(w - pad, h - pad - bl), Offset(w - pad, h - pad), bStroke)
+
+        // 6. Dual calibration ticks tracking the laser beam
+        val tickHalf = 28.dp.toPx()
+        val tickColor = Color.White.copy(alpha = 0.80f * fadeEnvelope)
+        drawLine(tickColor, Offset(x - tickHalf, h * 0.14f), Offset(x + tickHalf, h * 0.14f), 1.5.dp.toPx())
+        drawLine(tickColor, Offset(x - tickHalf, h * 0.86f), Offset(x + tickHalf, h * 0.86f), 1.5.dp.toPx())
+    }
+}
+
+@Composable
+private fun ThemeIrisOverlay(isDaylight: Boolean) {
+    var initialized by remember { mutableStateOf(false) }
+    var active by remember { mutableStateOf(false) }
+    var goingLight by remember { mutableStateOf(isDaylight) }
+    val p = remember { Animatable(0f) }
+    val ease = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+
+    LaunchedEffect(isDaylight) {
+        if (!initialized) {
+            initialized = true
+            return@LaunchedEffect
+        }
+        goingLight = isDaylight
+        active = true
+        p.snapTo(0f)
+        p.animateTo(1f, animationSpec = tween(durationMillis = 620, easing = ease))
+        active = false
+    }
+    if (!active) return
+
+    val washColor = if (goingLight) Color(0xFFFFF7ED) else Color(0xFF0F172A)
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val t = p.value
+        val alpha = (1f - t) * (if (goingLight) 0.24f else 0.28f)
+        val radius = size.maxDimension * (0.18f + t * 0.96f)
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(washColor.copy(alpha = alpha), Color.Transparent),
+                center = Offset(size.width * 0.5f, size.height * 0.5f),
+                radius = radius,
+            ),
+        )
     }
 }
 
@@ -1416,6 +1493,9 @@ private fun MapPanelContainer(
             fuelStops = fuelStops,
             recenterNonce = recenterNonce
         )
+
+        // Subtle time-of-day atmospheric edge tint (dawn/dusk golden hour, indigo night)
+        MapTimeOfDayAtmosphereOverlay(modifier = Modifier.fillMaxSize())
 
         // Zero-allocation edge effects: High-Speed Vignette + Overspeed Pulse + Live Lean Corner Glow
         MapSpeedAndLeanEdgeGlow(
@@ -2263,7 +2343,7 @@ private fun MediaDeckPanel(
                         smoothGlow.copy(alpha = if (showArt || media.isPlaying) 0.24f else 0.10f),
                         Color.Transparent,
                     ),
-                    center = androidx.compose.ui.geometry.Offset(size.width * 0.30f, size.height * 0.42f),
+                    center = Offset(size.width * 0.30f, size.height * 0.42f),
                     radius = size.maxDimension * 0.78f,
                 )
             )

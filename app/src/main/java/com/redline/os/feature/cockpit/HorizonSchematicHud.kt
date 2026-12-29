@@ -3,7 +3,6 @@ package com.redline.os.feature.cockpit
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -106,6 +105,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -137,11 +137,13 @@ import com.redline.os.core.model.MapStyleOption
 import com.redline.os.core.model.MediaUiState
 import com.redline.os.core.model.ThermalChimeMode
 import com.redline.os.core.model.UserPrefs
+import com.redline.os.core.ui.theme.RedLineThemeTransitionEasing
 import com.redline.os.feature.media.LocalPlayerState
 import com.redline.os.feature.media.LyricsResult
 import com.redline.os.feature.navigation.FuelStop
 import com.redline.os.feature.navigation.GeoPoint
 import com.redline.os.feature.navigation.MapLibreMapView
+import com.redline.os.feature.navigation.MapTimeOfDayAtmosphereOverlay
 import com.redline.os.feature.navigation.OfflineCacheSummary
 import com.redline.os.feature.navigation.OfflineRouteTileCache
 import com.redline.os.feature.navigation.OpenMeteoWeatherRepository
@@ -258,22 +260,26 @@ fun HorizonSchematicHud(
     onSwitchToLiquidGlass: () -> Unit,
 ) {
     val isDay = prefs.isDaylight
-    val bgAnim by animateColorAsState(if (isDay) Color(0xFFE7EFF7) else Color(0xFF141D26), tween(280), label = "hBg")
-    val panelAnim by animateColorAsState(if (isDay) Color(0xECF5F9FD) else Color(0xC2101821), tween(280), label = "hPanel")
-    val inkAnim by animateColorAsState(if (isDay) Color(0xFF0F1E2E) else Color(0xFFFFFFFF), tween(280), label = "hInk")
-    val lineAnim by animateColorAsState(if (isDay) Color(0xFF18314A) else Color(0xFFE6EEF7), tween(280), label = "hLine")
-    val pal = remember(bgAnim, panelAnim, inkAnim, lineAnim, isDay) {
+    // Single synchronized 620ms optical clock eliminates abrupt snaps during Dark ↔ Light morph
+    val dayT by animateFloatAsState(
+        targetValue = if (isDay) 1f else 0f,
+        animationSpec = tween(durationMillis = 620, easing = RedLineThemeTransitionEasing),
+        label = "horizonDaylightOpticalClock",
+    )
+    val textT = ((dayT - 0.14f) / 0.72f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+    val pal = remember(dayT, textT, isDay) {
+        val lineCol = lerp(Color(0xFFE6EEF7), Color(0xFF18314A), dayT)
         HorizonPalette(
-            bg = bgAnim,
-            panel = panelAnim,
-            disc = if (isDay) Color(0xE6EEF5FC) else Color(0xC20E161F),
-            ink = inkAnim,
-            line = lineAnim,
-            lineSoft = lineAnim.copy(alpha = if (isDay) 0.48f else 0.34f),
-            lineDim = lineAnim.copy(alpha = if (isDay) 0.22f else 0.17f),
-            warn = if (isDay) Color(0xFFB45309) else Color(0xFFF59E0B),
-            danger = if (isDay) Color(0xFFDC2626) else Color(0xFFEF4444),
-            ok = if (isDay) Color(0xFF047857) else Color(0xFF34D399),
+            bg = lerp(Color(0xFF141D26), Color(0xFFE7EFF7), dayT),
+            panel = lerp(Color(0xC2101821), Color(0xECF5F9FD), dayT),
+            disc = lerp(Color(0xC20E161F), Color(0xE6EEF5FC), dayT),
+            ink = lerp(Color(0xFFFFFFFF), Color(0xFF0F1E2E), textT),
+            line = lineCol,
+            lineSoft = lineCol.copy(alpha = 0.34f + 0.14f * dayT),
+            lineDim = lineCol.copy(alpha = 0.17f + 0.05f * dayT),
+            warn = lerp(Color(0xFFF59E0B), Color(0xFFB45309), dayT),
+            danger = lerp(Color(0xFFEF4444), Color(0xFFDC2626), dayT),
+            ok = lerp(Color(0xFF34D399), Color(0xFF047857), dayT),
             isDay = isDay,
         )
     }
@@ -355,6 +361,9 @@ fun HorizonSchematicHud(
             fuelStops = fuelStops,
             recenterNonce = recenterNonce + localRecenterNonce,
         )
+
+        // Subtle time-of-day atmospheric horizon wash (golden hour dawn/dusk, indigo night)
+        MapTimeOfDayAtmosphereOverlay(modifier = Modifier.fillMaxSize())
 
         // Subtle low-opacity edge vignette so roads & satellite stay vivid while cards stay legible
         Box(
@@ -724,19 +733,20 @@ private fun HorizonLeftSpeedColumn(
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth().padding(2.dp), contentAlignment = Alignment.Center) {
-            val availW = maxWidth
-            val availH = maxHeight
-            val gaugeSize = minOf(availW, availH) * 0.96f
             AnimatedContent(
                 targetState = gaugeMode,
                 transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
-                modifier = Modifier.size(if (gaugeMode) gaugeSize else availW),
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
                 label = "horizonSpeedMode",
             ) { isGauge ->
                 if (isGauge) {
-                    WireframeSpeedometerGauge(palette, speedKmh, leanDeg, peakLeanLeftDeg, peakLeanRightDeg, limitKmh, isOverspeed, flashAlpha, onResetPeakLean, Modifier.fillMaxSize())
+                    val gaugeSize = minOf(maxWidth, maxHeight) * 0.96f
+                    WireframeSpeedometerGauge(palette, speedKmh, leanDeg, peakLeanLeftDeg, peakLeanRightDeg, limitKmh, isOverspeed, flashAlpha, onResetPeakLean, Modifier.size(gaugeSize))
                 } else {
-                    WireframeDigitalSpeed(palette, speedKmh, leanDeg, peakLeanLeftDeg, peakLeanRightDeg, limitKmh, isOverspeed, flashAlpha, onResetPeakLean)
+                    Box(modifier = Modifier.width(maxWidth), contentAlignment = Alignment.Center) {
+                        WireframeDigitalSpeed(palette, speedKmh, leanDeg, peakLeanLeftDeg, peakLeanRightDeg, limitKmh, isOverspeed, flashAlpha, onResetPeakLean)
+                    }
                 }
             }
         }
