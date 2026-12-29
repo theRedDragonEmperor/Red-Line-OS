@@ -59,7 +59,12 @@ object HinglishLyricsTranslator {
         result
     }
 
-    /** Pure-Kotlin parser for Google Translate `gtx` JSON payload (works on both Android & JVM tests). */
+    /**
+     * Pure-Kotlin parser for Google Translate `gtx` JSON payload (works on both Android & JVM tests).
+     * Supports **all world languages**:
+     * - Indic scripts (`preferRomanize = true`): prefers Hinglish romanization (`rm`), falls back to English (`t`).
+     * - Any other language (`preferRomanize = false`): prefers English translation (`t`), falls back to `rm` if available.
+     */
     internal fun parseGtxLines(
         jsonBody: String,
         expectedCount: Int,
@@ -78,10 +83,11 @@ object HinglishLyricsTranslator {
             if (rPart.isNotBlank()) romanized.append(rPart)
         }
 
-        val chosen = if (preferRomanize && romanized.isNotBlank()) {
-            romanized.toString()
-        } else {
-            translated.toString()
+        val chosen = when {
+            preferRomanize && romanized.isNotBlank() -> romanized.toString()
+            translated.isNotBlank() -> translated.toString()
+            romanized.isNotBlank() -> romanized.toString()
+            else -> return null
         }
         val split = chosen.split("\n").map { it.trim() }
         return if (split.size == expectedCount) split else null
@@ -170,8 +176,8 @@ object HinglishLyricsTranslator {
         if (joined.isBlank()) return chunk
 
         val encoded = URLEncoder.encode(joined, "UTF-8")
-        val dt = if (preferRomanize) "&dt=t&dt=rm" else "&dt=t"
-        val urlStr = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en$dt&q=$encoded"
+        // Request both translation (t) and romanization (rm) for every language worldwide
+        val urlStr = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&dt=rm&q=$encoded"
         val body = httpGet(urlStr) ?: return null
         return parseGtxLines(body, chunk.size, preferRomanize)
     }

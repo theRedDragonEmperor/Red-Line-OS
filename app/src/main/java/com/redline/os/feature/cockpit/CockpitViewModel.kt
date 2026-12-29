@@ -2412,11 +2412,11 @@ class CockpitViewModel @Inject constructor(
         imuEngine.start()
     }
 
-    /** Stops the 50 Hz IMU sensor engine after 2 minutes in background to save battery. */
+    /** Stops the 50 Hz IMU sensor engine after 1 minute in background to save battery. */
     fun onAppBackgrounded() {
         imuIdleStopJob?.cancel()
         imuIdleStopJob = viewModelScope.launch {
-            delay(2 * 60_000L)
+            delay(60_000L)
             imuEngine.stop()
         }
     }

@@ -1360,13 +1360,7 @@ private fun HorizonRightDeckColumn(
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(accentColor.copy(alpha = 0.16f))
                                     .border(0.8.dp, accentColor.copy(alpha = 0.72f), RoundedCornerShape(999.dp))
-                                    .clickable {
-                                        lyricsFxMode = if (lyricsFxMode == HorizonLyricsFxMode.MORPH_INFLATE) {
-                                            HorizonLyricsFxMode.SCRAMBLE
-                                        } else {
-                                            HorizonLyricsFxMode.MORPH_INFLATE
-                                        }
-                                    }
+                                    .clickable { lyricsFxMode = lyricsFxMode.next() }
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                             ) {
                                 Text(lyricsFxMode.shortLabel, color = accentColor, fontSize = 7.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
@@ -1598,21 +1592,14 @@ private fun HorizonMiniLyricsView(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isCur) {
-                        when (fxMode) {
-                            HorizonLyricsFxMode.MORPH_INFLATE -> MorphInflateLyricLineText(
-                                text = shownText,
-                                activeKey = "${cacheKey}_${i}_$fxMode",
-                                color = palette.ink,
-                                fontSize = 11.5.sp,
-                            )
-                            HorizonLyricsFxMode.SCRAMBLE -> ScrambleLyricLineText(
-                                text = shownText,
-                                activeKey = "${cacheKey}_${i}_$fxMode",
-                                color = palette.ink,
-                                accentColor = accentColor,
-                                fontSize = 11.5.sp,
-                            )
-                        }
+                        RenderHorizonAnimatedLyric(
+                            text = shownText,
+                            activeKey = "${cacheKey}_${i}_$fxMode",
+                            fxMode = fxMode,
+                            color = palette.ink,
+                            accentColor = accentColor,
+                            fontSize = 11.5.sp,
+                        )
                     } else {
                         Text(
                             shownText,
@@ -1634,21 +1621,14 @@ private fun HorizonMiniLyricsView(
         ) {
             itemsIndexed(hinglishPlain, key = { i, _ -> "hlp_$i" }) { i, line ->
                 if (i == 0) {
-                    when (fxMode) {
-                        HorizonLyricsFxMode.MORPH_INFLATE -> MorphInflateLyricLineText(
-                            text = line,
-                            activeKey = "${cacheKey}_p_$fxMode",
-                            color = palette.ink,
-                            fontSize = 10.5.sp,
-                        )
-                        HorizonLyricsFxMode.SCRAMBLE -> ScrambleLyricLineText(
-                            text = line,
-                            activeKey = "${cacheKey}_p_$fxMode",
-                            color = palette.ink,
-                            accentColor = accentColor,
-                            fontSize = 10.5.sp,
-                        )
-                    }
+                    RenderHorizonAnimatedLyric(
+                        text = line,
+                        activeKey = "${cacheKey}_p_$fxMode",
+                        fxMode = fxMode,
+                        color = palette.ink,
+                        accentColor = accentColor,
+                        fontSize = 10.5.sp,
+                    )
                 } else {
                     Text(line, color = palette.ink.copy(alpha = 0.78f), fontSize = 9.5.sp, textAlign = TextAlign.Center)
                 }

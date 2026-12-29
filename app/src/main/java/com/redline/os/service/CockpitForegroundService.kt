@@ -594,7 +594,7 @@ class CockpitForegroundService : Service() {
         const val ACTION_UI_FOREGROUND = "com.redline.os.action.UI_FOREGROUND"
         const val ACTION_UI_BACKGROUND = "com.redline.os.action.UI_BACKGROUND"
         const val ACTION_STOP_NOW = "com.redline.os.action.STOP_NOW"
-        const val IDLE_SHUTDOWN_MS = 2 * 60_000L // 2 minutes idle -> full shutdown to save battery
+        const val IDLE_SHUTDOWN_MS = 60_000L // 1 minute max in background -> full clean shutdown
         private const val ACTION_BT_BATTERY_LEVEL_CHANGED = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
         private const val EXTRA_BT_BATTERY_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL"
 

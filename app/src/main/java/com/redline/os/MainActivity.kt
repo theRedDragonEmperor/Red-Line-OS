@@ -250,8 +250,17 @@ class MainActivity : ComponentActivity() {
         serviceBound = true
     }
 
+    private val bgAutoCloseHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val bgAutoCloseRunnable = Runnable {
+        if (!isFinishing && !isDestroyed) {
+            boundService?.onUiBackground()
+            runCatching { finishAndRemoveTask() }
+        }
+    }
+
     override fun onStart() {
         super.onStart()
+        bgAutoCloseHandler.removeCallbacks(bgAutoCloseRunnable)
         viewModel.onAppForegrounded()
         if (checkLocationGranted()) {
             startAndBindCockpitService()
@@ -297,13 +306,16 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        // Schedule clean 2-minute shutdown for both 50 Hz IMU & Foreground Service (GPS/BLE/notif)
+        // Schedule clean 1-minute max auto-close & full shutdown for 50 Hz IMU + Foreground Service
         viewModel.onAppBackgrounded()
         boundService?.onUiBackground()
+        bgAutoCloseHandler.removeCallbacks(bgAutoCloseRunnable)
+        bgAutoCloseHandler.postDelayed(bgAutoCloseRunnable, 60_000L)
         super.onStop()
     }
 
     override fun onDestroy() {
+        bgAutoCloseHandler.removeCallbacks(bgAutoCloseRunnable)
         telemetryCollectJob?.cancel()
         thermalCollectJob?.cancel()
         if (isFinishing) {
