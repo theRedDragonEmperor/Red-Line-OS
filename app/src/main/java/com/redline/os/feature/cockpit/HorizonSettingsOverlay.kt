@@ -437,6 +437,17 @@ private fun HorizonMapTab(
             HorizonWireToggle("Auto-Pause Recording", "Pause timer when stopped >10s", prefs.autoPauseRideEnabled, palette, Modifier.weight(1f), onToggleAutoPauseRide)
         }
     }
+    val extra = LocalCockpitExtraActions.current
+    HorizonWireSection("TACTICAL MAP FX", palette) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HorizonWireToggle("Heading Cone", "Forward 3D FOV beam on arrow", prefs.mapHeadingConeEnabled, palette, Modifier.weight(1f)) { extra.onSetMapHeadingCone(!prefs.mapHeadingConeEnabled) }
+            HorizonWireToggle("Range Rings", "500m / 1km / 2km scale rings", prefs.mapRangeRingsEnabled, palette, Modifier.weight(1f)) { extra.onSetMapRangeRings(!prefs.mapRangeRingsEnabled) }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HorizonWireToggle("Lean Horizon Tilt", "Corner bank horizon wing arc", prefs.mapLeanHorizonEnabled, palette, Modifier.weight(1f)) { extra.onSetMapLeanHorizon(!prefs.mapLeanHorizonEnabled) }
+            HorizonWireToggle("Compass Rose", "Rotating N/E/S/W heading ring", prefs.mapCompassRoseEnabled, palette, Modifier.weight(1f)) { extra.onSetMapCompassRose(!prefs.mapCompassRoseEnabled) }
+        }
+    }
     HorizonWireSection("OFFLINE MAP CACHE", palette) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {

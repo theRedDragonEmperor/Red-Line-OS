@@ -172,11 +172,25 @@ class MainActivity : ComponentActivity() {
                                 },
                             )
                         } else {
-                            CockpitScreenHost(
-                                viewModel = viewModel,
-                                activity = this@MainActivity,
-                                onTriggerVoiceCommand = launchVoiceCommand,
-                            )
+                            val extraActions = remember(viewModel, this@MainActivity) {
+                                com.redline.os.feature.cockpit.CockpitExtraActions(
+                                    onSetMapHeadingCone = viewModel::setMapHeadingConeEnabled,
+                                    onSetMapRangeRings = viewModel::setMapRangeRingsEnabled,
+                                    onSetMapLeanHorizon = viewModel::setMapLeanHorizonEnabled,
+                                    onSetMapCompassRose = viewModel::setMapCompassRoseEnabled,
+                                    onSelectHorizonLyricsFxMode = viewModel::setHorizonLyricsFxMode,
+                                    onExportRidePdf = { ride -> viewModel.exportRidePdfReport(this@MainActivity, ride) },
+                                )
+                            }
+                            androidx.compose.runtime.CompositionLocalProvider(
+                                com.redline.os.feature.cockpit.LocalCockpitExtraActions provides extraActions
+                            ) {
+                                CockpitScreenHost(
+                                    viewModel = viewModel,
+                                    activity = this@MainActivity,
+                                    onTriggerVoiceCommand = launchVoiceCommand,
+                                )
+                            }
                         }
                     }
 

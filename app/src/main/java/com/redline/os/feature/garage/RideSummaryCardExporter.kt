@@ -40,6 +40,7 @@ data class RideShareSummary(
     val routePoints: List<Pair<Double, Double>> = emptyList(),
     val format: RideCardFormat = RideCardFormat.STORY_9_16,
     val accentHex: Long = 0xFFFF2A2A,
+    val horizonBlueprintStyle: Boolean = false,
 )
 
 /**
@@ -99,10 +100,184 @@ object RideSummaryCardExporter {
             ((s.accentHex shr 8) and 0xFF).toInt(),
             (s.accentHex and 0xFF).toInt(),
         )
-        return when (s.format) {
-            RideCardFormat.STORY_9_16 -> renderStoryBitmap(s, accent)
-            RideCardFormat.LANDSCAPE_16_9 -> renderLandscapeBitmap(s, accent)
+        return when {
+            s.horizonBlueprintStyle && s.format == RideCardFormat.STORY_9_16 -> renderHorizonBlueprintBitmap(s, w = 1080, h = 1920)
+            s.horizonBlueprintStyle -> renderHorizonBlueprintBitmap(s, w = 1080, h = 608)
+            s.format == RideCardFormat.STORY_9_16 -> renderStoryBitmap(s, accent)
+            else -> renderLandscapeBitmap(s, accent)
         }
+    }
+
+    /**
+     * Generates a crisp A4 Landscape PDF Ride Debrief Report (zero extra libraries, native PdfDocument)
+     * adapting to either Horizon Blueprint OS or Liquid Glass styling.
+     */
+    fun shareRidePdfReport(context: Context, summary: RideShareSummary): Boolean {
+        val dir = File(context.cacheDir, "shares").apply { mkdirs() }
+        val file = File(dir, "redline_ride_report.pdf")
+        val pdf = android.graphics.pdf.PdfDocument()
+        val saved = try {
+            val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(842, 595, 1).create()
+            val page = pdf.startPage(pageInfo)
+            val canvas = page.canvas
+            val bmp = renderBitmap(summary.copy(format = RideCardFormat.LANDSCAPE_16_9))
+            try {
+                canvas.drawColor(if (summary.horizonBlueprintStyle) "#0E161F".toColorInt() else "#090B12".toColorInt())
+                val dst = RectF(24f, 48f, 818f, 495f)
+                canvas.drawBitmap(bmp, null, dst, Paint(Paint.FILTER_BITMAP_FLAG))
+            } finally {
+                bmp.recycle()
+            }
+            val mono = makeBoldPaint("#94A3B8".toColorInt(), 11f, letterSpacing = 0.08f).apply {
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            }
+            canvas.drawText(
+                "REDLINE OS PDF DEBRIEF  •  ${formatDate(summary.startedAtMs)}  •  ${summary.bikeName}",
+                28f,
+                532f,
+                mono,
+            )
+            canvas.drawText(
+                String.format(
+                    Locale.US,
+                    "DIST: %.2f KM   MAX: %.0f KM/H   AVG: %.0f KM/H   DUR: %s   CLIMB: +%.0f M",
+                    summary.distanceKm, summary.maxSpeedKmh, summary.avgSpeedKmh, formatDuration(summary.elapsedSec), summary.climbM,
+                ),
+                28f,
+                554f,
+                mono,
+            )
+            pdf.finishPage(page)
+            file.outputStream().use { pdf.writeTo(it) }
+            true
+        } catch (_: Exception) {
+            false
+        } finally {
+            pdf.close()
+        }
+        if (!saved) return false
+
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, "RedLine OS Ride Report • ${summary.title}")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(Intent.createChooser(shareIntent, "Export Ride PDF").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Dedicated Horizon Blueprint OS CAD technical schematic ride debrief card. */
+    private fun renderHorizonBlueprintBitmap(s: RideShareSummary, w: Int, h: Int): Bitmap {
+        val bmp = createBitmap(w, h)
+        val canvas = Canvas(bmp)
+        val isStory = h > w
+
+        // Matte blueprint slate background + subtle drafting grid
+        val bgHex = "#0E161F".toColorInt()
+        val panelHex = "#121C27".toColorInt()
+        val lineCol = "#E6EEF7".toColorInt()
+        val lineDim = Color.argb(44, 230, 238, 247)
+        val lineSoft = Color.argb(115, 230, 238, 247)
+        val warnCol = "#F59E0B".toColorInt()
+        val okCol = "#34D399".toColorInt()
+
+        canvas.drawColor(bgHex)
+        val gridPaint = Paint().apply { color = Color.argb(22, 230, 238, 247); strokeWidth = 1f }
+        val step = if (isStory) 48f else 36f
+        var x = 0f
+        while (x < w) { canvas.drawLine(x, 0f, x, h.toFloat(), gridPaint); x += step }
+        var y = 0f
+        while (y < h) { canvas.drawLine(0f, y, w.toFloat(), y, gridPaint); y += step }
+
+        val pad = if (isStory) 48f else 28f
+        val frameRect = RectF(pad, pad, w - pad, h - pad)
+        val frameStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f; color = lineSoft }
+        canvas.drawRoundRect(frameRect, 18f, 18f, frameStroke)
+
+        // Technical mono paints
+        val monoBold = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        fun monoPaint(col: Int, sz: Float, ls: Float = 0.08f) = makeBoldPaint(col, sz, ls).apply { typeface = monoBold }
+
+        // Top CAD Header + Revision Block
+        val headerY = frameRect.top + (if (isStory) 62f else 44f)
+        canvas.drawText("HORIZON OS // RIDE DOSSIER", frameRect.left + 28f, headerY, monoPaint(warnCol, if (isStory) 22f else 17f, 0.14f))
+        val revTxt = "REV DF-1  •  ${formatDate(s.startedAtMs)}"
+        canvas.drawText(revTxt, frameRect.right - 28f, headerY, monoPaint(lineSoft, if (isStory) 16f else 13f).apply { textAlign = Paint.Align.RIGHT })
+        canvas.drawLine(frameRect.left + 24f, headerY + 18f, frameRect.right - 24f, headerY + 18f, Paint().apply { color = lineDim; strokeWidth = 1.5f })
+
+        val titleY = headerY + (if (isStory) 76f else 54f)
+        canvas.drawText(s.title.uppercase(Locale.US).take(22), frameRect.left + 28f, titleY, monoPaint(lineCol, if (isStory) 46f else 32f, 0.04f))
+        val meta = buildString {
+            if (s.riderName.isNotBlank() && s.riderName != "Rider") append("${s.riderName.uppercase(Locale.US)} // ")
+            append(s.bikeName.ifBlank { "REDLINE" }.uppercase(Locale.US))
+        }
+        canvas.drawText(meta.take(38), frameRect.left + 28f, titleY + (if (isStory) 38f else 26f), monoPaint(lineSoft, if (isStory) 20f else 14f))
+
+        val durStr = formatDuration(s.elapsedSec)
+        val climbStr = if (s.climbM >= 1f) "+${s.climbM.toInt()}M" else "--"
+        val peakStr = if (s.peakAltM >= 1f) "${s.peakAltM.toInt()}M" else "--"
+        val stats = listOf(
+            Triple("DIST", String.format(Locale.US, "%.1f", s.distanceKm), "KM"),
+            Triple("TOP SPD", "${s.maxSpeedKmh.toInt()}", "KM/H"),
+            Triple("AVG SPD", "${s.avgSpeedKmh.toInt()}", "KM/H"),
+            Triple("DURATION", durStr, "TIME"),
+            Triple("CLIMB", climbStr, "ELEV"),
+            Triple("PEAK ALT", peakStr, "ALT"),
+        )
+
+        if (isStory) {
+            val mapRect = RectF(frameRect.left + 28f, titleY + 72f, frameRect.right - 28f, 1080f)
+            canvas.drawRoundRect(mapRect, 14f, 14f, Paint().apply { color = panelHex })
+            canvas.drawRoundRect(mapRect, 14f, 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.6f; color = lineSoft })
+            drawGlowingRouteWithFlags(canvas, mapRect, s.routePoints, warnCol, 1.05f)
+            canvas.drawText("TRACE // VECTOR PLOT (${s.routePoints.size} PTS)", mapRect.left + 22f, mapRect.top + 36f, monoPaint(lineSoft, 16f))
+
+            val gridTop = 1126f
+            val colGap = 20f
+            val rowGap = 20f
+            val cellW = (frameRect.width() - 56f - colGap) / 2f
+            val cellH = 152f
+            stats.forEachIndexed { idx, (lbl, v, u) ->
+                val col = idx % 2
+                val row = idx / 2
+                val r = RectF(frameRect.left + 28f + col * (cellW + colGap), gridTop + row * (cellH + rowGap), frameRect.left + 28f + col * (cellW + colGap) + cellW, gridTop + row * (cellH + rowGap) + cellH)
+                canvas.drawRoundRect(r, 12f, 12f, Paint().apply { color = panelHex })
+                canvas.drawRoundRect(r, 12f, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.4f; color = if (idx == 0) warnCol else lineSoft })
+                canvas.drawText(lbl, r.left + 24f, r.top + 38f, monoPaint(lineSoft, 18f))
+                canvas.drawText(v, r.left + 24f, r.top + 106f, monoPaint(if (idx == 0) warnCol else if (idx == 2) okCol else lineCol, 52f, 0.02f))
+                canvas.drawText(u, r.right - 22f, r.top + 106f, monoPaint(lineSoft, 18f).apply { textAlign = Paint.Align.RIGHT })
+            }
+            canvas.drawText("REDLINE OS  •  HORIZON BLUEPRINT SCHEMATIC  •  RIDE SAFE", w / 2f, frameRect.bottom - 42f, monoPaint(lineSoft, 18f, 0.14f).apply { textAlign = Paint.Align.CENTER })
+        } else {
+            val leftW = 472f
+            val colGap = 12f
+            val rowGap = 12f
+            val cellW = (leftW - colGap) / 2f
+            val cellH = 104f
+            stats.take(4).forEachIndexed { idx, (lbl, v, u) ->
+                val col = idx % 2
+                val row = idx / 2
+                val r = RectF(frameRect.left + 28f + col * (cellW + colGap), titleY + 52f + row * (cellH + rowGap), frameRect.left + 28f + col * (cellW + colGap) + cellW, titleY + 52f + row * (cellH + rowGap) + cellH)
+                canvas.drawRoundRect(r, 10f, 10f, Paint().apply { color = panelHex })
+                canvas.drawRoundRect(r, 10f, 10f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.4f; color = if (idx == 0) warnCol else lineSoft })
+                canvas.drawText(lbl, r.left + 16f, r.top + 28f, monoPaint(lineSoft, 14f))
+                canvas.drawText(v, r.left + 16f, r.top + 76f, monoPaint(if (idx == 0) warnCol else if (idx == 2) okCol else lineCol, 34f, 0.02f))
+                canvas.drawText(u, r.right - 14f, r.top + 76f, monoPaint(lineSoft, 13f).apply { textAlign = Paint.Align.RIGHT })
+            }
+            val mapRect = RectF(frameRect.left + 520f, titleY + 12f, frameRect.right - 28f, frameRect.bottom - 52f)
+            canvas.drawRoundRect(mapRect, 12f, 12f, Paint().apply { color = panelHex })
+            canvas.drawRoundRect(mapRect, 12f, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.4f; color = lineSoft })
+            drawGlowingRouteWithFlags(canvas, mapRect, s.routePoints, warnCol, 0.85f)
+            canvas.drawText("VECTOR // ${s.routePoints.size} PTS", mapRect.left + 16f, mapRect.top + 28f, monoPaint(lineSoft, 13f))
+            canvas.drawText("ELEV $climbStr  •  PEAK $peakStr  •  HORIZON BLUEPRINT OS", frameRect.left + 28f, frameRect.bottom - 22f, monoPaint(lineSoft, 13f, 0.1f))
+        }
+
+        return bmp
     }
 
     private fun renderStoryBitmap(s: RideShareSummary, accent: Int): Bitmap {

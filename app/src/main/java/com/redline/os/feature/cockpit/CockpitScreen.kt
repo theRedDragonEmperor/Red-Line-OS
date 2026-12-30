@@ -222,6 +222,8 @@ import com.redline.os.feature.media.LibraryScreen
 import com.redline.os.feature.media.ReactiveVisualizerHalo
 import com.redline.os.feature.media.LyricsResult
 import com.redline.os.feature.navigation.GeoPoint
+import com.redline.os.feature.navigation.MapCompassRoseOverlay
+import com.redline.os.feature.navigation.MapLeanHorizonOverlay
 import com.redline.os.feature.navigation.MapLibreMapView
 import com.redline.os.feature.navigation.MapTimeOfDayAtmosphereOverlay
 import com.redline.os.feature.navigation.OpenMeteoWeatherRepository
@@ -1593,6 +1595,8 @@ private fun MapPanelContainer(
             orientationMode = prefs.mapOrientation,
             riderMarkerStyle = prefs.riderMarker,
             trafficOverlayEnabled = prefs.trafficOverlayEnabled,
+            headingConeEnabled = prefs.mapHeadingConeEnabled,
+            rangeRingsEnabled = prefs.mapRangeRingsEnabled,
             riderLocation = GeoPoint(telemetry.latitude, telemetry.longitude),
             gpsLocked = telemetry.gpsLocked,
             riderBearingDeg = telemetry.bearingDeg,
@@ -1612,6 +1616,17 @@ private fun MapPanelContainer(
         // Subtle time-of-day atmospheric edge tint (dawn/dusk golden hour, indigo night)
         MapTimeOfDayAtmosphereOverlay(modifier = Modifier.fillMaxSize())
 
+        // Lean-Responsive Bank Horizon Tilt arc mirroring live motorcycle corner lean angle
+        if (prefs.mapLeanHorizonEnabled) {
+            MapLeanHorizonOverlay(
+                leanDeg = telemetry.leanDeg,
+                accentColor = c.accent,
+                isHorizonStyle = false,
+                isDaylight = prefs.isDaylight,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
         // Zero-allocation edge effects: High-Speed Vignette + Overspeed Pulse + Live Lean Corner Glow
         MapSpeedAndLeanEdgeGlow(
             modifier = Modifier.fillMaxSize(),
@@ -1622,6 +1637,16 @@ private fun MapPanelContainer(
         )
 
         Box(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+            // Sleek rotating Mini Compass Rose anchored cleanly along the open left edge
+            if (prefs.mapCompassRoseEnabled) {
+                MapCompassRoseOverlay(
+                    bearingDeg = telemetry.bearingDeg,
+                    accentColor = c.accent,
+                    isHorizonStyle = false,
+                    isDaylight = prefs.isDaylight,
+                    modifier = Modifier.align(Alignment.CenterStart),
+                )
+            }
             // Top HUD Strip: Turn Banner + Route / GPX + Speed Sign + Compass (balanced center axis)
             Row(
                 modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),

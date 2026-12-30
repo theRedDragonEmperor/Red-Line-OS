@@ -76,6 +76,11 @@ class UserPreferencesRepository @Inject constructor(
         val LYRICS_FONT_SIZE = stringPreferencesKey("lyrics_font_size")
         val ROAD_ALERTS = booleanPreferencesKey("road_alerts_enabled")
         val TRAFFIC_OVERLAY = booleanPreferencesKey("traffic_overlay_enabled")
+        val MAP_HEADING_CONE = booleanPreferencesKey("map_heading_cone_enabled")
+        val MAP_RANGE_RINGS = booleanPreferencesKey("map_range_rings_enabled")
+        val MAP_LEAN_HORIZON = booleanPreferencesKey("map_lean_horizon_enabled")
+        val MAP_COMPASS_ROSE = booleanPreferencesKey("map_compass_rose_enabled")
+        val HORIZON_LYRICS_FX = stringPreferencesKey("horizon_lyrics_fx_mode")
         val SMART_MOOD = booleanPreferencesKey("smart_mood_enabled")
         val SPEED_ADAPTIVE_VOL = booleanPreferencesKey("speed_adaptive_vol_enabled")
         val ACTIVE_BIKE_ID = longPreferencesKey("active_bike_id")
@@ -134,6 +139,11 @@ class UserPreferencesRepository @Inject constructor(
             lyricsFontSize = runCatching { LyricsFontSize.valueOf(p[Keys.LYRICS_FONT_SIZE] ?: "") }.getOrDefault(LyricsFontSize.NORMAL),
             roadAlertsEnabled = p[Keys.ROAD_ALERTS] ?: true,
             trafficOverlayEnabled = p[Keys.TRAFFIC_OVERLAY] ?: false,
+            mapHeadingConeEnabled = p[Keys.MAP_HEADING_CONE] ?: true,
+            mapRangeRingsEnabled = p[Keys.MAP_RANGE_RINGS] ?: true,
+            mapLeanHorizonEnabled = p[Keys.MAP_LEAN_HORIZON] ?: true,
+            mapCompassRoseEnabled = p[Keys.MAP_COMPASS_ROSE] ?: true,
+            horizonLyricsFxMode = p[Keys.HORIZON_LYRICS_FX] ?: "MORPH_INFLATE",
             smartMoodEnabled = p[Keys.SMART_MOOD] ?: false,
             speedAdaptiveVolEnabled = p[Keys.SPEED_ADAPTIVE_VOL] ?: false,
             activeBikeId = p[Keys.ACTIVE_BIKE_ID] ?: 1L,
@@ -188,6 +198,11 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setLyricsFontSize(value: LyricsFontSize) = context.redLineDataStore.edit { it[Keys.LYRICS_FONT_SIZE] = value.name }
     suspend fun setRoadAlertsEnabled(value: Boolean) = context.redLineDataStore.edit { it[Keys.ROAD_ALERTS] = value }
     suspend fun setTrafficOverlay(value: Boolean) = context.redLineDataStore.edit { it[Keys.TRAFFIC_OVERLAY] = value }
+    suspend fun setMapHeadingCone(value: Boolean) = context.redLineDataStore.edit { it[Keys.MAP_HEADING_CONE] = value }
+    suspend fun setMapRangeRings(value: Boolean) = context.redLineDataStore.edit { it[Keys.MAP_RANGE_RINGS] = value }
+    suspend fun setMapLeanHorizon(value: Boolean) = context.redLineDataStore.edit { it[Keys.MAP_LEAN_HORIZON] = value }
+    suspend fun setMapCompassRose(value: Boolean) = context.redLineDataStore.edit { it[Keys.MAP_COMPASS_ROSE] = value }
+    suspend fun setHorizonLyricsFxMode(value: String) = context.redLineDataStore.edit { it[Keys.HORIZON_LYRICS_FX] = value }
     suspend fun setSmartMood(value: Boolean) = context.redLineDataStore.edit { it[Keys.SMART_MOOD] = value }
     suspend fun setSpeedAdaptiveVol(value: Boolean) = context.redLineDataStore.edit { it[Keys.SPEED_ADAPTIVE_VOL] = value }
     suspend fun setActiveBikeId(value: Long) = context.redLineDataStore.edit { it[Keys.ACTIVE_BIKE_ID] = value }

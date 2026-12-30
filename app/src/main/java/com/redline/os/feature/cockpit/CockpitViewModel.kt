@@ -689,12 +689,13 @@ class CockpitViewModel @Inject constructor(
 
     suspend fun getTrackPointsForRide(rideId: Long) = repo.getTrackPoints(rideId)
 
-    fun dropHazardPin() {
+    fun dropHazardPin(label: String = "Road Hazard") {
         val t = _telemetry.value
+        val cleanLabel = label.trim().ifBlank { "Road Hazard" }
         viewModelScope.launch {
-            repo.saveHazardPin("Road Hazard", t.latitude, t.longitude)
+            repo.saveHazardPin(cleanLabel, t.latitude, t.longitude)
             ttsEngine.playPinDropChime()
-            showAlert("HAZARD PINNED", String.format(Locale.US, "Saved %.4f, %.4f", t.latitude, t.longitude), AlertSeverity.WARNING)
+            showAlert("HAZARD: ${cleanLabel.uppercase(Locale.US)}", String.format(Locale.US, "Saved %.4f, %.4f", t.latitude, t.longitude), AlertSeverity.WARNING)
         }
     }
 
@@ -867,12 +868,66 @@ class CockpitViewModel @Inject constructor(
                     routePoints = points.map { it.lat to it.lng },
                     format = format,
                     accentHex = prefs.value.brandAccent.hex,
+                    horizonBlueprintStyle = prefs.value.horizonHudEnabled,
                 ),
             )
             if (ok) {
                 showAlert("${format.label.uppercase()} READY", "Share to WhatsApp / Instagram", AlertSeverity.SUCCESS)
             } else {
                 showAlert("SHARE FAILED", "Could not render ride summary card", AlertSeverity.DANGER)
+            }
+        }
+    }
+
+    fun exportRidePdfReport(context: Context, ride: RideEntity) {
+        viewModelScope.launch {
+            val points = repo.getTrackPoints(ride.id)
+            val activeBike = bikes.value.firstOrNull { it.id == prefs.value.activeBikeId } ?: bikes.value.firstOrNull()
+            val bikeLabel = activeBike?.let { "${it.name} • ${it.plate}" } ?: "RedLine OS"
+            val elapsedSec = when {
+                ride.durationMovingMs > 0L -> ride.durationMovingMs / 1000L
+                ride.endedAt != null -> ((ride.endedAt - ride.startedAt) / 1000L).coerceAtLeast(0L)
+                points.size >= 2 -> ((points.last().timestamp - points.first().timestamp) / 1000L).coerceAtLeast(0L)
+                else -> 0L
+            }
+            val avgSpeedKmh = when {
+                points.isNotEmpty() -> (points.sumOf { it.speedKmh.toDouble() } / points.size).toFloat()
+                elapsedSec > 0L -> ((ride.distanceMeters / 1000.0) / (elapsedSec / 3600.0)).toFloat()
+                else -> 0f
+            }
+            var climbM = 0f
+            var peakAltM = 0f
+            for (i in points.indices) {
+                val alt = points[i].altitudeM
+                if (alt > peakAltM) peakAltM = alt
+                if (i > 0) {
+                    val d = alt - points[i - 1].altitudeM
+                    if (d > 1.2f) climbM += d
+                }
+            }
+            val ok = RideSummaryCardExporter.shareRidePdfReport(
+                context = context,
+                summary = com.redline.os.feature.garage.RideShareSummary(
+                    title = ride.title,
+                    bikeName = bikeLabel,
+                    distanceKm = ride.distanceMeters / 1000.0,
+                    maxSpeedKmh = ride.maxSpeedKmh,
+                    avgSpeedKmh = avgSpeedKmh,
+                    elapsedSec = elapsedSec,
+                    climbM = climbM,
+                    peakAltM = peakAltM,
+                    riderName = iceCard.value.riderName,
+                    startedAtMs = ride.startedAt,
+                    routePoints = points.map { it.lat to it.lng },
+                    format = com.redline.os.feature.garage.RideCardFormat.LANDSCAPE_16_9,
+                    accentHex = prefs.value.brandAccent.hex,
+                    horizonBlueprintStyle = prefs.value.horizonHudEnabled,
+                ),
+            )
+            if (ok) {
+                showAlert("PDF REPORT READY", "Share or save ride debrief PDF", AlertSeverity.SUCCESS)
+            } else {
+                showAlert("PDF FAILED", "Could not generate ride PDF", AlertSeverity.DANGER)
             }
         }
     }
@@ -2101,7 +2156,7 @@ class CockpitViewModel @Inject constructor(
                 ttsEngine.playNavPreviewChime()
                 showAlert("VOICE • UNMUTE", "Nav voice alerts enabled", AlertSeverity.SUCCESS)
             }
-            VoiceAction.MarkHazard -> dropHazardPin()
+            is VoiceAction.MarkHazard -> dropHazardPin(action.tag)
             VoiceAction.EnableDaylight -> viewModelScope.launch {
                 prefsRepo.setAutoDaylight(false)
                 prefsRepo.setDaylight(true)
@@ -2420,6 +2475,12 @@ class CockpitViewModel @Inject constructor(
             imuEngine.stop()
         }
     }
+
+    fun setMapHeadingConeEnabled(value: Boolean) = viewModelScope.launch { prefsRepo.setMapHeadingCone(value) }
+    fun setMapRangeRingsEnabled(value: Boolean) = viewModelScope.launch { prefsRepo.setMapRangeRings(value) }
+    fun setMapLeanHorizonEnabled(value: Boolean) = viewModelScope.launch { prefsRepo.setMapLeanHorizon(value) }
+    fun setMapCompassRoseEnabled(value: Boolean) = viewModelScope.launch { prefsRepo.setMapCompassRose(value) }
+    fun setHorizonLyricsFxMode(mode: String) = viewModelScope.launch { prefsRepo.setHorizonLyricsFxMode(mode) }
 
     override fun onCleared() {
         imuIdleStopJob?.cancel()

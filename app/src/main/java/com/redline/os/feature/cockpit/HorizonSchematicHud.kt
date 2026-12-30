@@ -142,6 +142,8 @@ import com.redline.os.feature.media.LocalPlayerState
 import com.redline.os.feature.media.LyricsResult
 import com.redline.os.feature.navigation.FuelStop
 import com.redline.os.feature.navigation.GeoPoint
+import com.redline.os.feature.navigation.MapCompassRoseOverlay
+import com.redline.os.feature.navigation.MapLeanHorizonOverlay
 import com.redline.os.feature.navigation.MapLibreMapView
 import com.redline.os.feature.navigation.MapTimeOfDayAtmosphereOverlay
 import com.redline.os.feature.navigation.OfflineCacheSummary
@@ -346,6 +348,8 @@ fun HorizonSchematicHud(
             orientationMode = prefs.mapOrientation,
             riderMarkerStyle = prefs.riderMarker,
             trafficOverlayEnabled = prefs.trafficOverlayEnabled,
+            headingConeEnabled = prefs.mapHeadingConeEnabled,
+            rangeRingsEnabled = prefs.mapRangeRingsEnabled,
             riderLocation = GeoPoint(telemetry.latitude, telemetry.longitude),
             gpsLocked = telemetry.gpsLocked,
             riderBearingDeg = telemetry.bearingDeg,
@@ -364,6 +368,17 @@ fun HorizonSchematicHud(
 
         // Subtle time-of-day atmospheric horizon wash (golden hour dawn/dusk, indigo night)
         MapTimeOfDayAtmosphereOverlay(modifier = Modifier.fillMaxSize())
+
+        // Lean-Responsive Bank Horizon Tilt arc mirroring live motorcycle corner lean angle
+        if (prefs.mapLeanHorizonEnabled) {
+            MapLeanHorizonOverlay(
+                leanDeg = telemetry.leanDeg,
+                accentColor = pal.warn,
+                isHorizonStyle = true,
+                isDaylight = pal.isDay,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         // Subtle low-opacity edge vignette so roads & satellite stay vivid while cards stay legible
         Box(
@@ -460,6 +475,7 @@ fun HorizonSchematicHud(
                     localPlayerState = localPlayerState,
                     lyrics = lyrics,
                     showLyricsInCard = showLyricsInCard,
+                    savedLyricsFxModeName = prefs.horizonLyricsFxMode,
                     onToggleLyrics = { showLyricsInCard = !showLyricsInCard },
                     onMediaPlayPause = onMediaPlayPause,
                     onMediaNext = onMediaNext,
@@ -1037,6 +1053,16 @@ private fun HorizonCenterNavStage(
         AnimatedVisibility(visible = showStepsDrawer && activeRoute != null && activeRoute.steps.isNotEmpty(), enter = fadeIn(tween(180)), exit = fadeOut(tween(140)), modifier = Modifier.align(Alignment.TopCenter).padding(top = 60.dp)) {
             activeRoute?.let { HorizonStepsDrawer(it, palette, onOpenRouteLauncher, onCloseSteps) }
         }
+        // Sleek rotating Mini Compass Rose in open bottom-left of the Horizon center nav stage
+        if (prefs.mapCompassRoseEnabled) {
+            MapCompassRoseOverlay(
+                bearingDeg = telemetry.bearingDeg,
+                accentColor = palette.warn,
+                isHorizonStyle = true,
+                isDaylight = palette.isDay,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 2.dp),
+            )
+        }
         val totalPins = hazardPins.size + memoPins.size + (if (parkingPin != null) 1 else 0)
         AnimatedVisibility(visible = showCachePopover, enter = fadeIn(tween(180)), exit = fadeOut(tween(140)), modifier = Modifier.align(Alignment.CenterEnd).padding(end = 42.dp)) {
             HorizonOfflineCacheCard(palette, prefs.mapStyle, activeRoute, onCloseCache)
@@ -1305,6 +1331,7 @@ private fun HorizonRightDeckColumn(
     localPlayerState: LocalPlayerState,
     lyrics: LyricsResult,
     showLyricsInCard: Boolean,
+    savedLyricsFxModeName: String = "MORPH_INFLATE",
     onToggleLyrics: () -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
@@ -1333,7 +1360,10 @@ private fun HorizonRightDeckColumn(
     val effPlayPause = if (useLocal) onLocalTogglePlayPause else onMediaPlayPause
     val effNext = if (useLocal) onLocalNext else onMediaNext
     val effPrev = if (useLocal) onLocalPrev else onMediaPrev
-    var lyricsFxMode by remember { mutableStateOf(HorizonLyricsFxMode.MORPH_INFLATE) }
+    val extraActions = LocalCockpitExtraActions.current
+    val lyricsFxMode = remember(savedLyricsFxModeName) {
+        runCatching { HorizonLyricsFxMode.valueOf(savedLyricsFxModeName) }.getOrDefault(HorizonLyricsFxMode.MORPH_INFLATE)
+    }
     val accentColor = palette.warn
 
     LaunchedEffect(showLyricsInCard, effTitle, effArtist) {
@@ -1360,7 +1390,7 @@ private fun HorizonRightDeckColumn(
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(accentColor.copy(alpha = 0.16f))
                                     .border(0.8.dp, accentColor.copy(alpha = 0.72f), RoundedCornerShape(999.dp))
-                                    .clickable { lyricsFxMode = lyricsFxMode.next() }
+                                    .clickable { extraActions.onSelectHorizonLyricsFxMode(lyricsFxMode.next().name) }
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                             ) {
                                 Text(lyricsFxMode.shortLabel, color = accentColor, fontSize = 7.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)

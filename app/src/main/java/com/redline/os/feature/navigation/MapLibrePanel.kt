@@ -46,6 +46,7 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -58,6 +59,7 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
+import org.maplibre.geojson.Polygon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.abs
@@ -84,6 +86,8 @@ fun MapLibreMapView(
     orientationMode: MapOrientationMode,
     riderMarkerStyle: RiderMarkerStyle = RiderMarkerStyle.DELTA,
     trafficOverlayEnabled: Boolean = false,
+    headingConeEnabled: Boolean = true,
+    rangeRingsEnabled: Boolean = true,
     riderLocation: GeoPoint,
     gpsLocked: Boolean = false,
     riderBearingDeg: Float = 0f,
@@ -596,6 +600,120 @@ fun MapLibreMapView(
         }
     }
 
+    // 3D Heading Compass Cone: translucent forward FOV headlight beam projecting along GPS bearing
+    LaunchedEffect(loadedStyle, riderLocation, riderBearingDeg, riderSpeedKmh, brandAccent, gpsLocked, headingConeEnabled) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        if (!style.isFullyLoaded) return@LaunchedEffect
+        if (!gpsLocked || !headingConeEnabled) {
+            style.removeLayer(HEADING_CONE_EDGE_LAYER)
+            style.removeLayer(HEADING_CONE_FILL_LAYER)
+            style.removeSource(HEADING_CONE_SRC)
+            return@LaunchedEffect
+        }
+        val reachM = 110.0 + (riderSpeedKmh.coerceIn(0f, 120f) / 120.0) * 210.0
+        val halfFovDeg = 26.0
+        val ringPts = buildList {
+            add(Point.fromLngLat(riderLocation.lng, riderLocation.lat))
+            val steps = 10
+            for (s in 0..steps) {
+                val brg = riderBearingDeg - halfFovDeg + (halfFovDeg * 2.0 * s / steps)
+                val edge = projectAhead(riderLocation.lat, riderLocation.lng, brg.toFloat(), reachM)
+                add(Point.fromLngLat(edge.lng, edge.lat))
+            }
+            add(Point.fromLngLat(riderLocation.lng, riderLocation.lat))
+        }
+        val coneFeat = Feature.fromGeometry(Polygon.fromLngLats(listOf(ringPts)))
+        val coneSrc = style.getSourceAs<GeoJsonSource>(HEADING_CONE_SRC)
+        if (coneSrc != null) {
+            coneSrc.setGeoJson(coneFeat)
+        } else {
+            style.addSource(GeoJsonSource(HEADING_CONE_SRC, coneFeat))
+        }
+        val accentInt = (0xFF000000L or (0xFFFFFFL and brandAccent.hex)).toInt()
+        if (style.getLayer(HEADING_CONE_FILL_LAYER) == null) {
+            val fill = FillLayer(HEADING_CONE_FILL_LAYER, HEADING_CONE_SRC).withProperties(
+                PropertyFactory.fillColor(accentInt),
+                PropertyFactory.fillOpacity(0.14f),
+            )
+            val edge = LineLayer(HEADING_CONE_EDGE_LAYER, HEADING_CONE_SRC).withProperties(
+                PropertyFactory.lineColor(accentInt),
+                PropertyFactory.lineWidth(1.2f),
+                PropertyFactory.lineOpacity(0.38f),
+            )
+            if (style.getLayer(RIDER_HALO_LAYER) != null) {
+                style.addLayerBelow(fill, RIDER_HALO_LAYER)
+                style.addLayerBelow(edge, RIDER_HALO_LAYER)
+            } else {
+                style.addLayer(fill)
+                style.addLayer(edge)
+            }
+        } else {
+            style.getLayer(HEADING_CONE_FILL_LAYER)?.setProperties(PropertyFactory.fillColor(accentInt))
+            style.getLayer(HEADING_CONE_EDGE_LAYER)?.setProperties(PropertyFactory.lineColor(accentInt))
+        }
+    }
+
+    // Concentric Tactical Distance Range Rings (500m / 1km / 2km) re-projected only on >=20m movement
+    var lastRingsAnchor by remember { mutableStateOf<GeoPoint?>(null) }
+    LaunchedEffect(loadedStyle, riderLocation, gpsLocked, styleOption, rangeRingsEnabled) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        if (!style.isFullyLoaded) return@LaunchedEffect
+        if (!gpsLocked || !rangeRingsEnabled) {
+            style.removeLayer(RANGE_RINGS_LAYER)
+            style.removeSource(RANGE_RINGS_SRC)
+            lastRingsAnchor = null
+            return@LaunchedEffect
+        }
+        val prev = lastRingsAnchor
+        val movedM = if (prev != null) {
+            val dLat = (riderLocation.lat - prev.lat) * 111_320.0
+            val dLng = (riderLocation.lng - prev.lng) * 111_320.0 * cos(Math.toRadians(riderLocation.lat))
+            kotlin.math.sqrt(dLat * dLat + dLng * dLng)
+        } else Double.MAX_VALUE
+        if (movedM < 20.0 && style.getLayer(RANGE_RINGS_LAYER) != null) {
+            return@LaunchedEffect
+        }
+        lastRingsAnchor = riderLocation
+        val radii = listOf(500.0, 1000.0, 2000.0)
+        val ringFeatures = radii.map { rad ->
+            val pts = buildList {
+                val segs = 48
+                for (i in 0..segs) {
+                    val p = projectAhead(riderLocation.lat, riderLocation.lng, ((360.0 * i) / segs).toFloat(), rad)
+                    add(Point.fromLngLat(p.lng, p.lat))
+                }
+            }
+            Feature.fromGeometry(LineString.fromLngLats(pts))
+        }
+        val fc = FeatureCollection.fromFeatures(ringFeatures)
+        val src = style.getSourceAs<GeoJsonSource>(RANGE_RINGS_SRC)
+        if (src != null) {
+            src.setGeoJson(fc)
+        } else {
+            style.addSource(GeoJsonSource(RANGE_RINGS_SRC, fc))
+        }
+        val ringColor = if (styleOption == MapStyleOption.DAYLIGHT) {
+            AndroidColor.parseColor("#334155")
+        } else {
+            AndroidColor.parseColor("#E2E8F0")
+        }
+        if (style.getLayer(RANGE_RINGS_LAYER) == null) {
+            val layer = LineLayer(RANGE_RINGS_LAYER, RANGE_RINGS_SRC).withProperties(
+                PropertyFactory.lineColor(ringColor),
+                PropertyFactory.lineWidth(1.0f),
+                PropertyFactory.lineOpacity(0.24f),
+                PropertyFactory.lineDasharray(arrayOf(3f, 3f)),
+            )
+            if (style.getLayer(RIDER_HALO_LAYER) != null) {
+                style.addLayerBelow(layer, RIDER_HALO_LAYER)
+            } else {
+                style.addLayer(layer)
+            }
+        } else {
+            style.getLayer(RANGE_RINGS_LAYER)?.setProperties(PropertyFactory.lineColor(ringColor))
+        }
+    }
+
     // Animated Turn Target Beacon (visible softly on upcoming turn, urgent pulsing sonar <300m without phase resets)
     val hasNextTurn = nextTurnPoint != null
     LaunchedEffect(loadedStyle, hasNextTurn) {
@@ -840,6 +958,11 @@ private const val SPEED_TRAIL_CORE_LAYER = "redline-speed-trail-core"
 private const val RADAR_PULSE_LAYER = "redline-radar-pulse"
 private const val ALERT_SONAR_SRC = "redline-alert-sonar-src"
 private const val ALERT_SONAR_LAYER = "redline-alert-sonar"
+private const val HEADING_CONE_SRC = "redline-heading-cone-src"
+private const val HEADING_CONE_FILL_LAYER = "redline-heading-cone-fill"
+private const val HEADING_CONE_EDGE_LAYER = "redline-heading-cone-edge"
+private const val RANGE_RINGS_SRC = "redline-range-rings-src"
+private const val RANGE_RINGS_LAYER = "redline-range-rings"
 private const val ROUTE_DONE_SRC = "redline-route-done-src"
 private const val ROUTE_DONE_LAYER = "redline-route-done"
 private const val TRAFFIC_SRC = "redline-traffic-src"

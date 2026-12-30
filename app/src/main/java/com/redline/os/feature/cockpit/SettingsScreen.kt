@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -635,6 +636,44 @@ fun SettingsOverlay(
                                                 modifier = Modifier.weight(1f),
                                                 leadingIcon = Icons.Rounded.Speed,
                                                 onToggle = onToggleRoadAlerts
+                                            )
+                                        }
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            val extra = LocalCockpitExtraActions.current
+                                            SettingToggleTile(
+                                                title = "3D Heading Cone",
+                                                subtitle = "Forward FOV beam along GPS bearing",
+                                                checked = prefs.mapHeadingConeEnabled,
+                                                modifier = Modifier.weight(1f),
+                                                leadingIcon = Icons.Rounded.Navigation,
+                                                onToggle = { extra.onSetMapHeadingCone(!prefs.mapHeadingConeEnabled) }
+                                            )
+                                            SettingToggleTile(
+                                                title = "Range Rings",
+                                                subtitle = "500m / 1km / 2km scale rings",
+                                                checked = prefs.mapRangeRingsEnabled,
+                                                modifier = Modifier.weight(1f),
+                                                leadingIcon = Icons.Rounded.Explore,
+                                                onToggle = { extra.onSetMapRangeRings(!prefs.mapRangeRingsEnabled) }
+                                            )
+                                        }
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            val extra = LocalCockpitExtraActions.current
+                                            SettingToggleTile(
+                                                title = "Bank Horizon Tilt",
+                                                subtitle = "Live corner lean horizon line",
+                                                checked = prefs.mapLeanHorizonEnabled,
+                                                modifier = Modifier.weight(1f),
+                                                leadingIcon = Icons.Rounded.Speed,
+                                                onToggle = { extra.onSetMapLeanHorizon(!prefs.mapLeanHorizonEnabled) }
+                                            )
+                                            SettingToggleTile(
+                                                title = "Mini Compass Rose",
+                                                subtitle = "Rotating N/E/S/W heading ring",
+                                                checked = prefs.mapCompassRoseEnabled,
+                                                modifier = Modifier.weight(1f),
+                                                leadingIcon = Icons.Rounded.Explore,
+                                                onToggle = { extra.onSetMapCompassRose(!prefs.mapCompassRoseEnabled) }
                                             )
                                         }
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

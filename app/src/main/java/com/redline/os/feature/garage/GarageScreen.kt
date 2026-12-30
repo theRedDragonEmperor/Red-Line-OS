@@ -646,6 +646,17 @@ fun GarageScreen(
                                                         .clickable { onExportRideGpx(r) }
                                                         .padding(horizontal = 8.dp, vertical = 3.dp)
                                                 )
+                                                val extra = com.redline.os.feature.cockpit.LocalCockpitExtraActions.current
+                                                Text(
+                                                    "PDF",
+                                                    color = c.warning,
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    modifier = Modifier
+                                                        .redLineGlassChip(accentColor = c.warning)
+                                                        .clickable { extra.onExportRidePdf(r) }
+                                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
                                                 Text(
                                                     "Delete",
                                                     color = c.danger,

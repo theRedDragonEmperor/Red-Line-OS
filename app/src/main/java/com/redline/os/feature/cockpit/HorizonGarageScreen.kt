@@ -401,6 +401,15 @@ internal fun HorizonGarageScreen(
                                             fontFamily = FontFamily.Monospace,
                                             modifier = Modifier.clickable { onExportRideGpx(r) }.padding(horizontal = 4.dp),
                                         )
+                                        val extra = LocalCockpitExtraActions.current
+                                        Text(
+                                            "PDF",
+                                            color = pal.warn,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Black,
+                                            fontFamily = FontFamily.Monospace,
+                                            modifier = Modifier.clickable { extra.onExportRidePdf(r) }.padding(horizontal = 4.dp),
+                                        )
                                         Text(
                                             "CARD",
                                             color = pal.ok,
