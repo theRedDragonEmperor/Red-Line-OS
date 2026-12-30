@@ -36,22 +36,22 @@ data class DevicePerfProfile(
             val profile = if (lowEnd) {
                 DevicePerfProfile(
                     isLowEnd = true,
-                    mapPulseIntervalMs = 110L,     // ~9 Hz while moving (vs 18 Hz)
-                    mapPulseIdleIntervalMs = 220L, // ~4.5 Hz when stopped
-                    allowMapComet = false,         // skips 20 Hz GeoJSON polyline rebuilding
-                    mapCometIntervalMs = 160L,
-                    allowLyricsBlur = false,       // skips expensive multi-row offscreen RenderEffect blurs
-                    maxMapTiltDeg = 32.0           // reduces tile overdraw on budget GPUs
+                    mapPulseIntervalMs = 150L,     // ~6.6 Hz moving (massive JNI savings on budget phones)
+                    mapPulseIdleIntervalMs = 360L, // ~2.8 Hz when stopped
+                    allowMapComet = false,         // skips GeoJSON polyline rebuilding
+                    mapCometIntervalMs = 200L,
+                    allowLyricsBlur = false,       // skips expensive offscreen RenderEffect blurs
+                    maxMapTiltDeg = 30.0           // reduces tile overdraw on budget GPUs
                 )
             } else {
                 DevicePerfProfile(
                     isLowEnd = false,
-                    mapPulseIntervalMs = 60L,      // smooth ~16.5 Hz while moving
-                    mapPulseIdleIntervalMs = 120L, // saves battery when stopped at lights
+                    mapPulseIntervalMs = 95L,      // smooth ~10.5 Hz while moving (vs 16+ Hz x 5 loops!)
+                    mapPulseIdleIntervalMs = 260L, // calm ~3.8 Hz when stopped at lights
                     allowMapComet = true,
-                    mapCometIntervalMs = 65L,      // smooth ~15 Hz comet sweep
-                    allowLyricsBlur = true,
-                    maxMapTiltDeg = 50.0
+                    mapCometIntervalMs = 110L,     // smooth ~9 Hz comet sweep
+                    allowLyricsBlur = false,       // keep lyrics silky fast (no expensive RenderEffect stalls)
+                    maxMapTiltDeg = 46.0
                 )
             }
             cached = profile

@@ -348,6 +348,7 @@ class CockpitViewModel @Inject constructor(
         }
         viewModelScope.launch {
             var lastIntLean = Int.MIN_VALUE
+            var lastEmitMs = 0L
             imuEngine.imu.collect { snap ->
                 val l = snap.leanDeg
                 val intLean = l.toInt()
@@ -359,8 +360,12 @@ class CockpitViewModel @Inject constructor(
                     peakLeanRightDeg = l
                     peakChanged = true
                 }
-                if (intLean != lastIntLean || peakChanged) {
+                val nowMs = System.currentTimeMillis()
+                // Throttle UI telemetry emissions (~10 Hz max, 2° deadband) to stop root recomposition storms
+                val leanMovedEnough = kotlin.math.abs(intLean - lastIntLean) >= 2
+                if (peakChanged || (leanMovedEnough && nowMs - lastEmitMs >= 100L)) {
                     lastIntLean = intLean
+                    lastEmitMs = nowMs
                     _telemetry.update {
                         it.copy(
                             leanDeg = l,
