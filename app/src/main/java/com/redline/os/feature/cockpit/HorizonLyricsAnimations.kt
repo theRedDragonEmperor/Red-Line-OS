@@ -316,7 +316,6 @@ internal fun NeonWipeLyricLineText(
 @Composable
 internal fun BeatPulseLyricLineText(
     text: String,
-    activeKey: Any,
     color: Color,
     accentColor: Color,
     fontSize: TextUnit,
@@ -400,6 +399,6 @@ internal fun RenderHorizonAnimatedLyric(
         HorizonLyricsFxMode.SCRAMBLE -> ScrambleLyricLineText(text, activeKey, color, accentColor, fontSize)
         HorizonLyricsFxMode.GLITCH -> GlitchLyricLineText(text, activeKey, color, fontSize)
         HorizonLyricsFxMode.WIPE -> NeonWipeLyricLineText(text, activeKey, color, accentColor, fontSize)
-        HorizonLyricsFxMode.BEAT_PULSE -> BeatPulseLyricLineText(text, activeKey, color, accentColor, fontSize)
+        HorizonLyricsFxMode.BEAT_PULSE -> BeatPulseLyricLineText(text, color, accentColor, fontSize)
     }
 }

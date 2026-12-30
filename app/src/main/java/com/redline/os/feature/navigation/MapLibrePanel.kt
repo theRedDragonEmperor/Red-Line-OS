@@ -381,17 +381,18 @@ fun MapLibreMapView(
             }
             return@LaunchedEffect
         }
-        val accentInt = AndroidColor.parseColor(String.format("#%06X", (0xFFFFFF and brandAccent.hex.toInt())))
+        val accentInt = (0xFF000000L or (0xFFFFFFL and brandAccent.hex)).toInt()
         if (style.isFullyLoaded && style.getImage(ROUTE_CHEVRON_ICON_ID) == null) {
             style.addImage(ROUTE_CHEVRON_ICON_ID, createRouteChevronBitmap())
         }
+        val coords = route.coordinates
+        val splitIdx = routeProgressIndex.coerceIn(0, coords.lastIndex)
+        val ahead = if (splitIdx < coords.lastIndex) coords.subList(splitIdx, coords.size) else emptyList()
+        if (ahead.size < 2) return@LaunchedEffect
         var progress = 0f
         while (isActive) {
             if (style.isFullyLoaded) {
-                val coords = route.coordinates
-                val splitIdx = routeProgressIndex.coerceIn(0, coords.lastIndex)
-                val ahead = if (splitIdx < coords.lastIndex) coords.subList(splitIdx, coords.size) else emptyList()
-                if (ahead.size >= 2) {
+                run {
                     val segCount = ahead.size - 1
                     val windowSpan = (segCount * 0.20f).coerceIn(1.2f, 14f)
                     val head = progress * (segCount + windowSpan)
