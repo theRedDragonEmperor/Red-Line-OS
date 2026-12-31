@@ -36,22 +36,22 @@ data class DevicePerfProfile(
             val profile = if (lowEnd) {
                 DevicePerfProfile(
                     isLowEnd = true,
-                    mapPulseIntervalMs = 150L,     // ~6.6 Hz moving (massive JNI savings on budget phones)
-                    mapPulseIdleIntervalMs = 360L, // ~2.8 Hz when stopped
+                    mapPulseIntervalMs = 200L,     // ~5 Hz moving (massive JNI & thermal savings)
+                    mapPulseIdleIntervalMs = 550L, // ~1.8 Hz when stopped
                     allowMapComet = false,         // skips GeoJSON polyline rebuilding
-                    mapCometIntervalMs = 200L,
+                    mapCometIntervalMs = 280L,
                     allowLyricsBlur = false,       // skips expensive offscreen RenderEffect blurs
-                    maxMapTiltDeg = 30.0           // reduces tile overdraw on budget GPUs
+                    maxMapTiltDeg = 28.0           // reduces tile overdraw on budget GPUs
                 )
             } else {
                 DevicePerfProfile(
                     isLowEnd = false,
-                    mapPulseIntervalMs = 95L,      // smooth ~10.5 Hz while moving (vs 16+ Hz x 5 loops!)
-                    mapPulseIdleIntervalMs = 260L, // calm ~3.8 Hz when stopped at lights
+                    mapPulseIntervalMs = 150L,     // smooth ~6.6 Hz while moving (cooler & lag-free)
+                    mapPulseIdleIntervalMs = 450L, // calm ~2.2 Hz when stopped at lights
                     allowMapComet = true,
-                    mapCometIntervalMs = 110L,     // smooth ~9 Hz comet sweep
-                    allowLyricsBlur = false,       // keep lyrics silky fast (no expensive RenderEffect stalls)
-                    maxMapTiltDeg = 46.0
+                    mapCometIntervalMs = 220L,     // fluid comet sweep without GPU heat
+                    allowLyricsBlur = false,       // keep lyrics silky fast (no RenderEffect stalls)
+                    maxMapTiltDeg = 42.0
                 )
             }
             cached = profile

@@ -164,16 +164,23 @@ class GeocodingRepository @Inject constructor() {
         val trimmed = raw.trim()
         GEO_URI_REGEX.find(trimmed)?.let { return trimmed.substring(it.range.first) }
         URL_IN_TEXT_REGEX.find(trimmed)?.let { match ->
-            val u = match.value.trimEnd('.', ',', ';', ')', ']', '"', '\'')
+            val u = match.value.trimEnd('.', ',', ';', ')', ']', '"', '\'', '>')
             if (looksLikeMapsUrl(u)) return u
         }
-        return if (looksLikeMapsUrl(trimmed)) trimmed else null
+        BARE_MAPS_URL_REGEX.find(trimmed)?.let { match ->
+            val bare = match.value.trimEnd('.', ',', ';', ')', ']', '"', '\'')
+            return "https://$bare"
+        }
+        return if (looksLikeMapsUrl(trimmed)) {
+            if (trimmed.startsWith("http", true) || trimmed.startsWith("geo:", true)) trimmed else "https://$trimmed"
+        } else null
     }
 
     private fun looksLikeMapsUrl(raw: String): Boolean {
         val low = raw.lowercase(Locale.US)
         return low.contains("maps.app.goo.gl") ||
             low.contains("goo.gl/maps") ||
+            low.contains("g.co/maps") ||
             low.contains("google.com/maps") ||
             low.contains("google.co.in/maps") ||
             low.contains("maps.google.") ||
@@ -185,30 +192,40 @@ class GeocodingRepository @Inject constructor() {
 
     private fun upgradeToHttps(rawUrl: String): String {
         val trimmed = rawUrl.trim()
-        return if (trimmed.startsWith("http://", ignoreCase = true)) {
-            "https://" + trimmed.substring(7)
-        } else trimmed
+        return when {
+            trimmed.startsWith("http://", ignoreCase = true) -> "https://" + trimmed.substring(7)
+            trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+            else -> "https://$trimmed"
+        }
+    }
+
+    private fun unwrapConsentUrl(url: String): String {
+        if (!url.contains("consent.google.", ignoreCase = true)) return url
+        val m = CONSENT_CONTINUE_REGEX.find(url) ?: return url
+        val rawCont = m.groupValues[1]
+        return runCatching { java.net.URLDecoder.decode(rawCont, "UTF-8") }.getOrDefault(url)
     }
 
     private fun resolveMapLink(raw: String, bias: GeoPoint): PlaceSuggestion? {
+        val normalizedRaw = unwrapConsentUrl(raw)
         // 1. Direct coordinates already present in link / geo: URI
-        extractCoordsFromUrl(raw)?.let { return it }
+        extractCoordsFromUrl(normalizedRaw)?.let { return it }
 
         // 2. Mappls eLoc short-link direct check (e.g. https://mappls.com/mmi000 or mmi.in/ABC123)
-        if (raw.contains("mappls", ignoreCase = true) || raw.contains("mmi.in", ignoreCase = true) || raw.contains("mapmyindia", ignoreCase = true)) {
-            resolveMapplsLink(raw)?.let { return it }
+        if (normalizedRaw.contains("mappls", ignoreCase = true) || normalizedRaw.contains("mmi.in", ignoreCase = true) || normalizedRaw.contains("mapmyindia", ignoreCase = true)) {
+            resolveMapplsLink(normalizedRaw)?.let { return it }
         }
 
-        // 3. Follow up to 6 HTTP redirects safely (HTTPS-upgraded) and inspect HTML fallback
-        var currentUrl = if (raw.startsWith("geo:", ignoreCase = true)) return null else upgradeToHttps(raw)
+        // 3. Follow up to 8 HTTP redirects safely (HTTPS-upgraded, consent-unwrapped) and inspect HTML fallback
+        var currentUrl = if (normalizedRaw.startsWith("geo:", ignoreCase = true)) return null else upgradeToHttps(normalizedRaw)
         var lastHtmlBody: String? = null
         var lastLocationHeader: String? = null
 
         var hops = 0
-        while (hops++ < 6) {
+        while (hops++ < 8) {
             val res = fetchRedirectOrBody(currentUrl) ?: break
             if (res.location != null) {
-                val next = resolveRelativeUrl(currentUrl, res.location)
+                val next = unwrapConsentUrl(resolveRelativeUrl(currentUrl, res.location))
                 lastLocationHeader = next
                 extractCoordsFromUrl(next)?.let { return it }
                 if (next.contains("mappls", ignoreCase = true) || next.contains("mmi.in", ignoreCase = true) || next.contains("mapmyindia", ignoreCase = true)) {
@@ -225,16 +242,29 @@ class GeocodingRepository @Inject constructor() {
             }
         }
 
-        // 4. Inspect HTML body (meta refresh, canonical/og:url, embedded !3d!4d or lat/lng JSON)
+        // 4. Inspect HTML body (meta refresh, canonical/og:url, staticmap, escaped !3d!4d or lat/lng JSON)
         if (!lastHtmlBody.isNullOrBlank()) {
-            extractCoordsFromUrl(lastHtmlBody)?.let { return it }
-            val metaUrl = META_REFRESH_URL_REGEX.find(lastHtmlBody)?.groupValues?.get(1)
-                ?: OG_URL_REGEX.find(lastHtmlBody)?.groupValues?.get(1)
+            val unescaped = lastHtmlBody
+                .replace("&amp;", "&")
+                .replace("\\u0026", "&")
+                .replace("\\u003d", "=")
+                .replace("\\u002f", "/")
+                .replace("\\/", "/")
+            extractCoordsFromUrl(unescaped)?.let { return it }
+            val metaUrl = META_REFRESH_URL_REGEX.find(unescaped)?.groupValues?.get(1)
+                ?: CANONICAL_URL_REGEX.find(unescaped)?.groupValues?.get(1)
+                ?: OG_URL_REGEX.find(unescaped)?.groupValues?.get(1)
             if (!metaUrl.isNullOrBlank()) {
-                val decoded = metaUrl.replace("&amp;", "&")
+                val decoded = unwrapConsentUrl(metaUrl)
                 extractCoordsFromUrl(decoded)?.let { return it }
+                extractPlaceQueryFromUrl(decoded)?.let { placeName ->
+                    val hit = searchArcGis(placeName, bias).firstOrNull()
+                        ?: searchPhoton(placeName, bias).firstOrNull()
+                        ?: searchNominatim(placeName, bias).firstOrNull()
+                    if (hit != null) return hit
+                }
             }
-            MAPPLS_JSON_LAT_LNG_REGEX.find(lastHtmlBody)?.let { m ->
+            MAPPLS_JSON_LAT_LNG_REGEX.find(unescaped)?.let { m ->
                 val lat = m.groupValues[1].toDoubleOrNull()
                 val lng = m.groupValues[2].toDoubleOrNull()
                 if (lat != null && lng != null && lat in -90.0..90.0 && lng in -180.0..180.0) {
@@ -273,10 +303,12 @@ class GeocodingRepository @Inject constructor() {
     private fun fetchRedirectOrBody(urlStr: String): HopResult? = runCatching {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
-            connectTimeout = 5000
-            readTimeout = 5500
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36")
+            connectTimeout = 4500
+            readTimeout = 4500
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36")
             setRequestProperty("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+            setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+            setRequestProperty("Cookie", "CONSENT=YES+cb; SOCS=CAI")
         }
         try {
             val code = conn.responseCode
@@ -284,7 +316,7 @@ class GeocodingRepository @Inject constructor() {
                 val loc = conn.getHeaderField("Location")
                 if (!loc.isNullOrBlank()) HopResult(location = loc) else null
             } else if (code in 200..299) {
-                // Read capped body (<= 256 KB) to scan for meta refresh / embedded coordinates safely
+                // Read capped body (<= 256 KB) to scan for meta refresh / canonical / embedded coordinates safely
                 val buf = CharArray(8192)
                 val sb = StringBuilder()
                 conn.inputStream.bufferedReader().use { reader ->
@@ -313,25 +345,30 @@ class GeocodingRepository @Inject constructor() {
             ?: GMAPS_Q_TEXT_REGEX.find(url)?.groupValues?.get(1)
             ?: MAPPLS_PLACE_NAME_REGEX.find(url)?.groupValues?.get(1)
             ?: return null
-        return runCatching { java.net.URLDecoder.decode(raw.replace('+', ' ').replace('-', ' '), "UTF-8") }
+        val decoded = runCatching { java.net.URLDecoder.decode(raw.replace('+', ' '), "UTF-8") }
             .getOrNull()
             ?.trim()
-            ?.takeIf { it.length in 3..80 && !it.startsWith("0x") }
+            ?.removePrefix("loc:")
+            ?.trim()
+        return decoded?.takeIf { it.length in 3..80 && !it.startsWith("0x") && !it.equals("api=1", true) }
     }
 
-    private fun extractCoordsFromUrl(url: String): PlaceSuggestion? {
+    internal fun extractCoordsFromUrl(url: String): PlaceSuggestion? {
         val patterns = listOf(
-            GMAPS_3D_4D_REGEX,
-            GMAPS_AT_REGEX,
-            GMAPS_Q_REGEX,
-            GMAPS_DIR_DEST_REGEX,
-            GMAPS_CENTER_REGEX,
-            GEO_URI_REGEX
+            GMAPS_3D_4D_REGEX to false,
+            GMAPS_2D_3D_REGEX to true,
+            GMAPS_Q_REGEX to false,
+            GMAPS_DIR_DEST_REGEX to false,
+            GMAPS_CENTER_REGEX to false,
+            GMAPS_AT_REGEX to false,
+            GEO_URI_REGEX to false
         )
-        for (re in patterns) {
+        for ((re, swapped) in patterns) {
             val m = re.find(url) ?: continue
-            val lat = m.groupValues[1].toDoubleOrNull() ?: continue
-            val lng = m.groupValues[2].toDoubleOrNull() ?: continue
+            val g1 = m.groupValues[1].toDoubleOrNull() ?: continue
+            val g2 = m.groupValues[2].toDoubleOrNull() ?: continue
+            val lat = if (swapped) g2 else g1
+            val lng = if (swapped) g1 else g2
             if (lat in -90.0..90.0 && lng in -180.0..180.0) {
                 val placeName = GMAPS_PLACE_REGEX.find(url)?.groupValues?.get(1)
                     ?.let { runCatching { java.net.URLDecoder.decode(it.replace('+', ' '), "UTF-8") }.getOrNull() }
@@ -763,11 +800,14 @@ class GeocodingRepository @Inject constructor() {
         private const val SEARCH_CACHE_TTL_MS = 15 * 60_000L
         private val COORD_REGEX = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$""")
         private val URL_IN_TEXT_REGEX = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
-        private val GMAPS_3D_4D_REGEX = Regex("""!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)""")
-        private val GMAPS_AT_REGEX = Regex("""@(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)""")
-        private val GMAPS_Q_REGEX = Regex("""[?&](?:q|query|ll|destination|daddr)=(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)""", RegexOption.IGNORE_CASE)
-        private val GMAPS_DIR_DEST_REGEX = Regex("""/maps/dir/[^/]*/(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)""", RegexOption.IGNORE_CASE)
-        private val GMAPS_CENTER_REGEX = Regex("""[?&]center=(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)""", RegexOption.IGNORE_CASE)
+        private val BARE_MAPS_URL_REGEX = Regex("""(?:maps\.app\.goo\.gl|goo\.gl/maps|g\.co/maps|maps\.google\.[a-z.]+|www\.google\.[a-z.]+/maps)\S*""", RegexOption.IGNORE_CASE)
+        private val CONSENT_CONTINUE_REGEX = Regex("""[?&]continue=([^&]+)""", RegexOption.IGNORE_CASE)
+        private val GMAPS_3D_4D_REGEX = Regex("""(?:!|%21)3d(-?\d+\.\d+)(?:!|%21)4d(-?\d+\.\d+)""", RegexOption.IGNORE_CASE)
+        private val GMAPS_2D_3D_REGEX = Regex("""(?:!|%21)2d(-?\d+\.\d+)(?:!|%21)3d(-?\d+\.\d+)""", RegexOption.IGNORE_CASE)
+        private val GMAPS_AT_REGEX = Regex("""@(-?\d+\.\d+)(?:%2C|,)\s*(?:\+|%20)*(-?\d+\.\d+)""", RegexOption.IGNORE_CASE)
+        private val GMAPS_Q_REGEX = Regex("""[?&](?:q|query|ll|destination|daddr|saddr)=(?:loc:)?(-?\d+\.\d+)(?:%2C|,)\s*(?:\+|%20)*(-?\d+\.\d+)""", RegexOption.IGNORE_CASE)
+        private val GMAPS_DIR_DEST_REGEX = Regex("""/maps/dir/[^/]*/(-?\d+\.\d+)(?:%2C|,)\s*(?:\+|%20)*(-?\d+\.\d+)""", RegexOption.IGNORE_CASE)
+        private val GMAPS_CENTER_REGEX = Regex("""[?&]center=(-?\d+\.\d+)(?:%2C|,)\s*(?:\+|%20)*(-?\d+\.\d+)""", RegexOption.IGNORE_CASE)
         private val GEO_URI_REGEX = Regex("""geo:(-?\d+\.\d+),(-?\d+\.\d+)""", RegexOption.IGNORE_CASE)
         private val GMAPS_PLACE_REGEX = Regex("""/maps/place/([^/?@]+)""")
         private val GMAPS_Q_TEXT_REGEX = Regex("""[?&](?:q|query|destination)=([^&]+)""", RegexOption.IGNORE_CASE)
@@ -775,6 +815,7 @@ class GeocodingRepository @Inject constructor() {
         private val MAPPLS_PLACE_NAME_REGEX = Regex("""mappls\.com/place-([^/?#@]+)""", RegexOption.IGNORE_CASE)
         private val MAPPLS_JSON_LAT_LNG_REGEX = Regex("""["']lat(?:itude)?["']\s*:\s*(-?\d+\.\d+).*?["'](?:lng|lon|longitude)["']\s*:\s*(-?\d+\.\d+)""", RegexOption.IGNORE_CASE)
         private val META_REFRESH_URL_REGEX = Regex("""content\s*=\s*["']\d+;\s*url=([^"']+)["']""", RegexOption.IGNORE_CASE)
+        private val CANONICAL_URL_REGEX = Regex("""rel\s*=\s*["']canonical["']\s+href\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
         private val OG_URL_REGEX = Regex("""property\s*=\s*["']og:url["']\s+content\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
     }
 }

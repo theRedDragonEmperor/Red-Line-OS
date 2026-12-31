@@ -222,9 +222,14 @@ import com.redline.os.feature.media.LibraryScreen
 import com.redline.os.feature.media.ReactiveVisualizerHalo
 import com.redline.os.feature.media.LyricsResult
 import com.redline.os.feature.navigation.GeoPoint
+import com.redline.os.feature.navigation.MapArrivalEtaPill
 import com.redline.os.feature.navigation.MapCompassRoseOverlay
+import com.redline.os.feature.navigation.MapContentPadding
+import com.redline.os.feature.navigation.MapHorizonCompassTape
 import com.redline.os.feature.navigation.MapLeanHorizonOverlay
 import com.redline.os.feature.navigation.MapLibreMapView
+import com.redline.os.feature.navigation.MapNextTurnEdgeSweep
+import com.redline.os.feature.navigation.MapRainAtmosphereOverlay
 import com.redline.os.feature.navigation.MapTimeOfDayAtmosphereOverlay
 import com.redline.os.feature.navigation.OpenMeteoWeatherRepository
 import com.redline.os.feature.navigation.PlaceSuggestion
@@ -555,7 +560,9 @@ fun CockpitScreen(
                                     onClearParkingPin = onClearParkingPin,
                                     onClearAllPins = onClearAllPins,
                                     onDismissHydration = onDismissHydration,
-                                    onRecenter = onRecenter
+                                    onRecenter = onRecenter,
+                                    renderMap = !prefs.horizonHudEnabled,
+                                    isMapActive = !prefs.horizonHudEnabled && !showSettings && !showRouteLauncher && !showExpandedMedia && !showOledHud && activeTab == ActiveTab.NAV && completedRideBanner == null
                                 )
                             }
                             val mediaPanel: @Composable (Modifier) -> Unit = { mod ->
@@ -997,24 +1004,7 @@ fun CockpitScreen(
             }
         }
 
-        // Full-screen Ride Complete Celebration Popup (checkered flag, confetti burst, count-up stats, 15s auto-dismiss)
-        AnimatedVisibility(
-            visible = completedRideBanner != null && activeSosImpactG == null,
-            enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                scaleIn(initialScale = 0.90f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)),
-            exit = fadeOut(tween(190)) + scaleOut(targetScale = 0.94f)
-        ) {
-            completedRideBanner?.let { b ->
-                RideCompleteOverlay(
-                    banner = b,
-                    onShareCard = onShareCompletedRide,
-                    onShareGpx = onShareCompletedRideGpx,
-                    onSaveParkingPin = onSaveArrivalParkingPin,
-                    onRenameRide = onRenameCompletedRide,
-                    onDismiss = onDismissCompletedRide
-                )
-            }
-        }
+        // (RideCompleteOverlay hoisted above HorizonSchematicHud so BOTH UI styles render cleanly!)
 
         // Full-Screen Expanded Now Playing Theater (visualizer + lyrics + color sync + gestures)
         AnimatedVisibility(
@@ -1156,6 +1146,7 @@ fun CockpitScreen(
                 onTriggerSos = onTriggerTestSos,
                 onOpenRouteLauncher = onOpenRouteLauncher,
                 onSwitchToLiquidGlass = { onSetHorizonHudEnabled(false) },
+                isMapActive = showHorizonShell && !showSettings && !showRouteLauncher && !showExpandedMedia && !showOledHud && completedRideBanner == null,
             )
         }
 
@@ -1282,6 +1273,38 @@ fun CockpitScreen(
 
         // Whisper-soft radial iris wash smoothing Dark ↔ Light transitions across the entire viewport
         ThemeIrisOverlay(isDaylight = prefs.isDaylight)
+
+        // Ride Complete Debrief Overlay — hoisted ABOVE BOTH Liquid Glass & Horizon Blueprint OS
+        AnimatedVisibility(
+            visible = completedRideBanner != null && activeSosImpactG == null,
+            enter = fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                scaleIn(initialScale = 0.92f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)),
+            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.95f)
+        ) {
+            completedRideBanner?.let { b ->
+                if (prefs.horizonHudEnabled) {
+                    HorizonRideCompleteOverlay(
+                        banner = b,
+                        isDaylight = prefs.isDaylight,
+                        accentColor = c.accent,
+                        onShareCard = onShareCompletedRide,
+                        onShareGpx = onShareCompletedRideGpx,
+                        onSaveParkingPin = onSaveArrivalParkingPin,
+                        onRenameRide = onRenameCompletedRide,
+                        onDismiss = onDismissCompletedRide
+                    )
+                } else {
+                    RideCompleteOverlay(
+                        banner = b,
+                        onShareCard = onShareCompletedRide,
+                        onShareGpx = onShareCompletedRideGpx,
+                        onSaveParkingPin = onSaveArrivalParkingPin,
+                        onRenameRide = onRenameCompletedRide,
+                        onDismiss = onDismissCompletedRide
+                    )
+                }
+            }
+        }
 
         // GitHub Auto-Update Popup — hoisted above BOTH Liquid Glass and Horizon Blueprint OS
         val showUpdatePopup = updateState is UpdateUiState.Checking ||
@@ -1540,7 +1563,9 @@ private fun MapPanelContainer(
     onClearParkingPin: () -> Unit,
     onClearAllPins: () -> Unit,
     onDismissHydration: () -> Unit,
-    onRecenter: () -> Unit
+    onRecenter: () -> Unit,
+    renderMap: Boolean = true,
+    isMapActive: Boolean = true
 ) {
     val c = LocalRedLineColors.current
     var showPinManager by remember { mutableStateOf(false) }
@@ -1588,33 +1613,55 @@ private fun MapPanelContainer(
             .background(mapBg)
             .border(1.dp, c.borderHairline)
     ) {
-        MapLibreMapView(
-            modifier = Modifier.fillMaxSize(),
-            styleOption = prefs.mapStyle,
-            brandAccent = prefs.brandAccent,
-            orientationMode = prefs.mapOrientation,
-            riderMarkerStyle = prefs.riderMarker,
-            trafficOverlayEnabled = prefs.trafficOverlayEnabled,
-            headingConeEnabled = prefs.mapHeadingConeEnabled,
-            rangeRingsEnabled = prefs.mapRangeRingsEnabled,
-            riderLocation = GeoPoint(telemetry.latitude, telemetry.longitude),
-            gpsLocked = telemetry.gpsLocked,
-            riderBearingDeg = telemetry.bearingDeg,
-            riderSpeedKmh = telemetry.speedKmh,
-            speedLimitKmh = prefs.overspeedLimitKmh,
-            activeRoute = activeRoute,
-            routeProgressIndex = routeProgressIndex,
-            nextTurnDistMeters = nextTurnHint?.first,
-            nextTurnPoint = nextTurnHint?.second,
-            hazardPins = hazardPins,
-            parkingPin = parkingPin,
-            roadAlertNodes = roadAlertNodes,
-            fuelStops = fuelStops,
-            recenterNonce = recenterNonce
-        )
+        if (renderMap) {
+            MapLibreMapView(
+                modifier = Modifier.fillMaxSize(),
+                styleOption = prefs.mapStyle,
+                brandAccent = prefs.brandAccent,
+                orientationMode = prefs.mapOrientation,
+                riderMarkerStyle = prefs.riderMarker,
+                trafficOverlayEnabled = prefs.trafficOverlayEnabled,
+                headingConeEnabled = prefs.mapHeadingConeEnabled,
+                rangeRingsEnabled = prefs.mapRangeRingsEnabled,
+                contentPadding = MapContentPadding(topFrac = 0.10f, bottomFrac = 0.09f),
+                isActive = isMapActive,
+                riderLocation = GeoPoint(telemetry.latitude, telemetry.longitude),
+                gpsLocked = telemetry.gpsLocked,
+                riderBearingDeg = telemetry.bearingDeg,
+                riderSpeedKmh = telemetry.speedKmh,
+                speedLimitKmh = prefs.overspeedLimitKmh,
+                activeRoute = activeRoute,
+                routeProgressIndex = routeProgressIndex,
+                nextTurnDistMeters = nextTurnHint?.first,
+                nextTurnPoint = nextTurnHint?.second,
+                hazardPins = hazardPins,
+                parkingPin = parkingPin,
+                roadAlertNodes = roadAlertNodes,
+                fuelStops = fuelStops,
+                recenterNonce = recenterNonce
+            )
+        }
 
         // Subtle time-of-day atmospheric edge tint (dawn/dusk golden hour, indigo night)
         MapTimeOfDayAtmosphereOverlay(modifier = Modifier.fillMaxSize())
+
+        // Live Rain / Storm diagonal streaks when weather API reports precipitation (zero cost when dry)
+        val isStormWx = remember(routeWeatherAlert, telemetry.weatherText) {
+            routeWeatherAlert?.kind == WeatherHazardKind.STORM ||
+                telemetry.weatherText.contains("storm", ignoreCase = true)
+        }
+        val isRainWx = remember(isStormWx, routeWeatherAlert, telemetry.weatherText) {
+            isStormWx ||
+                routeWeatherAlert?.kind == WeatherHazardKind.RAIN ||
+                telemetry.weatherText.contains("rain", ignoreCase = true) ||
+                telemetry.weatherText.contains("shower", ignoreCase = true)
+        }
+        MapRainAtmosphereOverlay(
+            isRaining = isRainWx,
+            isStorm = isStormWx,
+            isDaylight = prefs.isDaylight,
+            modifier = Modifier.fillMaxSize(),
+        )
 
         // Lean-Responsive Bank Horizon Tilt arc mirroring live motorcycle corner lean angle
         if (prefs.mapLeanHorizonEnabled) {
@@ -1636,7 +1683,44 @@ private fun MapPanelContainer(
             accentColor = c.accent
         )
 
+        // Next-Turn Directional Edge Sweep within 120m of a left/right turn
+        if (telemetry.isRouteActive) {
+            MapNextTurnEdgeSweep(
+                turnDirectionText = telemetry.nextTurnStreet,
+                turnDistMeters = nextTurnHint?.first,
+                accentColor = c.accent,
+                isHorizonStyle = false,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
         Box(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+            // Sleek scrolling Horizon Compass Tape centered below the top turn bar
+            if (prefs.mapCompassRoseEnabled) {
+                MapHorizonCompassTape(
+                    bearingDeg = telemetry.bearingDeg,
+                    accentColor = c.accent,
+                    isHorizonStyle = false,
+                    isDaylight = prefs.isDaylight,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 60.dp),
+                )
+            }
+            // Live Arrival Clock & Traffic Delay Pill along bottom center when routing
+            if (activeRoute != null && telemetry.isRouteActive) {
+                val remainMins = remember(telemetry.distLeftKm, activeRoute) {
+                    val ratio = if (activeRoute.distanceKm > 0.1) (telemetry.distLeftKm / activeRoute.distanceKm).coerceIn(0.0, 1.0) else 0.0
+                    (activeRoute.durationMinutes * ratio).toInt().coerceAtLeast(1)
+                }
+                MapArrivalEtaPill(
+                    remainingKm = telemetry.distLeftKm,
+                    durationMinutes = remainMins,
+                    trafficDelayMinutes = activeRoute.trafficDelayMinutes,
+                    accentColor = c.accent,
+                    isHorizonStyle = false,
+                    isDaylight = prefs.isDaylight,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp),
+                )
+            }
             // Sleek rotating Mini Compass Rose anchored cleanly along the open left edge
             if (prefs.mapCompassRoseEnabled) {
                 MapCompassRoseOverlay(

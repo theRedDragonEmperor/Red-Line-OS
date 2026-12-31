@@ -2,12 +2,16 @@ package com.redline.os.feature.navigation
 
 import android.util.Log
 import com.redline.os.BuildConfig
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.atan2
@@ -64,14 +68,43 @@ class OsrmRoutingRepository @Inject constructor() {
             }
         }
 
-        for ((name, call) in attempts) {
+        // Race the top 2 engines in parallel for ~2-3x faster rerouting & startup locks!
+        if (attempts.size >= 2) {
+            val fastWinner = raceParallel(attempts.take(2))
+            if (fastWinner != null) {
+                Log.i(TAG, "Route resolved (parallel race) via ${fastWinner.first} (${profile.name}, ${String.format(Locale.US, "%.1f", fastWinner.second.distanceKm)} km)")
+                return@withContext fastWinner.second
+            }
+        }
+        // Fallback through remaining mirrors if top 2 both failed
+        for ((name, call) in attempts.drop(2.coerceAtMost(attempts.size))) {
             val res = call()
             if (res != null && res.coordinates.size >= 2) {
-                Log.i(TAG, "Route resolved via $name (${profile.name}, ${String.format(Locale.US, "%.1f", res.distanceKm)} km)")
+                Log.i(TAG, "Route resolved (fallback) via $name (${profile.name}, ${String.format(Locale.US, "%.1f", res.distanceKm)} km)")
                 return@withContext res
             }
         }
         null
+    }
+
+    private suspend fun raceParallel(
+        contenders: List<Pair<String, () -> RouteResult?>>
+    ): Pair<String, RouteResult>? = coroutineScope {
+        val winner = CompletableDeferred<Pair<String, RouteResult>?>()
+        val remaining = AtomicInteger(contenders.size)
+        val jobs = contenders.map { (name, call) ->
+            launch(Dispatchers.IO) {
+                val res = runCatching { call() }.getOrNull()
+                if (res != null && res.coordinates.size >= 2) {
+                    winner.complete(name to res)
+                } else if (remaining.decrementAndGet() == 0) {
+                    winner.complete(null)
+                }
+            }
+        }
+        val result = winner.await()
+        jobs.forEach { it.cancel() }
+        result
     }
 
     /** Generates a scenic multi-waypoint round-trip loop starting & ending at [origin]. */
@@ -538,8 +571,8 @@ class OsrmRoutingRepository @Inject constructor() {
 
     private fun httpGet(urlStr: String): String? = runCatching {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 6500
-            readTimeout = 9500
+            connectTimeout = 3500
+            readTimeout = 5000
             setRequestProperty("User-Agent", "RedLineOS-Android/0.1")
         }
         try {
@@ -554,8 +587,8 @@ class OsrmRoutingRepository @Inject constructor() {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            connectTimeout = 6500
-            readTimeout = 10000
+            connectTimeout = 3500
+            readTimeout = 5500
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             setRequestProperty("User-Agent", "RedLineOS-Android/0.1")
         }

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,7 +63,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,14 +92,11 @@ private data class ConfettiParticle(
 private val QUICK_RIDE_TAGS = listOf("Commute", "Tour", "Twisties", "Night Ride")
 
 /**
- * Redesigned Liquid Glass Ride Complete Trophy Popup:
- * - Deeper frosted backdrop so satellite/taskbar never bleeds through
- * - Checkered flag bar cleanly clipped INSIDE the 26.dp rounded glass card corners
- * - Achievement insight badge (Long Haul / Mountain Goat / Night Rider / Highway Cruiser / etc.)
- * - Uniform 74.dp height across ALL 5 stat tiles (Distance, Duration, Max Spd, Avg Spd, Climb — no Peak Lean!)
- * - Glowing mini Route Silhouette preview when GPS coordinates exist
- * - Smart Arrival "Save Parking Pin" 1-tap prompt + quick ride tag chips
- * - 15s auto-dismiss countdown strip (pauses when rider taps card)
+ * Redesigned Liquid Glass Ride Complete Trophy Debrief:
+ * - Sleeker frosted card with clipped finish ribbon & top specular highlight
+ * - Split Hero Distance + 2x2 stat matrix beside a glowing route silhouette
+ * - Uniform spacing, 1-tap Save Parking Pin, quick ride tags & pill action dock
+ * - 15s auto-dismiss countdown (pauses on any tap)
  */
 @Composable
 fun RideCompleteOverlay(
@@ -115,19 +112,19 @@ fun RideCompleteOverlay(
 
     val burstProgress = remember(banner.completedAtMs) { Animatable(0f) }
     val countProgress = remember(banner.completedAtMs) { Animatable(0f) }
-    val trophyScale = remember(banner.completedAtMs) { Animatable(0.35f) }
+    val trophyScale = remember(banner.completedAtMs) { Animatable(0.4f) }
     var timerPaused by remember(banner.completedAtMs) { mutableStateOf(false) }
     val remainingFrac = remember(banner.completedAtMs) { Animatable(1f) }
 
     val particles = remember(banner.completedAtMs) {
         val rng = Random(banner.completedAtMs)
-        List(40) { idx ->
+        List(28) { idx ->
             val deg = -165f + (rng.nextFloat() * 150f)
             ConfettiParticle(
                 angleRad = Math.toRadians(deg.toDouble()).toFloat(),
-                speedPx = 220f + rng.nextFloat() * 360f,
-                sizeDp = 5f + rng.nextFloat() * 7f,
-                spinDeg = (rng.nextFloat() - 0.5f) * 720f,
+                speedPx = 200f + rng.nextFloat() * 320f,
+                sizeDp = 5f + rng.nextFloat() * 6f,
+                spinDeg = (rng.nextFloat() - 0.5f) * 640f,
                 colorIndex = idx % 5,
                 isSpark = idx % 3 == 0,
             )
@@ -139,9 +136,9 @@ fun RideCompleteOverlay(
 
     val glowTransition = rememberInfiniteTransition(label = "rideCompleteGlow")
     val glowPulse by glowTransition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 0.92f,
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = 0.42f,
+        targetValue = 0.88f,
+        animationSpec = infiniteRepeatable(tween(950, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "rideCompletePulse",
     )
 
@@ -149,15 +146,15 @@ fun RideCompleteOverlay(
         trophyScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
     }
     LaunchedEffect(banner.completedAtMs) {
-        countProgress.animateTo(1f, tween(920, easing = FastOutSlowInEasing))
+        countProgress.animateTo(1f, tween(820, easing = FastOutSlowInEasing))
     }
     LaunchedEffect(banner.completedAtMs) {
-        burstProgress.animateTo(1f, tween(2400, easing = LinearEasing))
+        burstProgress.animateTo(1f, tween(1900, easing = LinearEasing))
     }
     LaunchedEffect(banner.completedAtMs, timerPaused) {
         if (timerPaused) return@LaunchedEffect
         val totalMs = 15_000L
-        val stepMs = 80L
+        val stepMs = 100L
         var elapsed = ((1f - remainingFrac.value) * totalMs).toLong()
         while (elapsed < totalMs) {
             delay(stepMs)
@@ -191,8 +188,8 @@ fun RideCompleteOverlay(
         if (h > 0L) String.format(Locale.US, "%dh %02dm", h, m)
         else String.format(Locale.US, "%d:%02d", m, s)
     }
-    val cardShape = RoundedCornerShape(26.dp)
-    val deepScrimAlpha = 0.84f + (0.04f * brushes.daylightProgress)
+    val cardShape = RoundedCornerShape(28.dp)
+    val deepScrimAlpha = 0.85f + (0.04f * brushes.daylightProgress)
 
     Box(
         modifier = Modifier
@@ -206,13 +203,12 @@ fun RideCompleteOverlay(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        // Confetti burst layer
         if (burstProgress.value < 0.99f) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val origin = Offset(size.width / 2f, size.height * 0.25f)
+                val origin = Offset(size.width / 2f, size.height * 0.24f)
                 val t = burstProgress.value
                 val alpha = (1f - (t * t)).coerceIn(0f, 1f)
-                val gravity = 520f * t * t
+                val gravity = 460f * t * t
                 for (p in particles) {
                     val dist = p.speedPx * t * (1f - t * 0.25f)
                     val x = origin.x + cos(p.angleRad) * dist
@@ -230,19 +226,19 @@ fun RideCompleteOverlay(
             }
         }
 
-        // Main Liquid Glass Celebration Card (clipped BEFORE drawing top checkered bar!)
         Column(
             modifier = Modifier
-                .width(580.dp)
+                .widthIn(min = 500.dp, max = 620.dp)
+                .fillMaxWidth(0.82f)
                 .clip(cardShape)
                 .background(brushes.cardFill)
                 .border(
-                    width = 1.6.dp,
+                    width = 1.4.dp,
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.70f),
+                            Color.White.copy(alpha = 0.65f),
                             c.success.copy(alpha = glowPulse),
-                            c.accent.copy(alpha = glowPulse * 0.85f),
+                            c.accent.copy(alpha = glowPulse * 0.8f),
                         ),
                     ),
                     shape = cardShape,
@@ -254,20 +250,19 @@ fun RideCompleteOverlay(
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Cleanly clipped Checkered Flag Header Strip inside rounded corners
+            // Subtle Checkered Ribbon Clipped Inside Rounded Card
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(11.dp)
+                    .height(8.dp)
                     .background(Color(0xFF0A0D14)),
             ) {
                 val cell = size.height / 2f
                 val cols = (size.width / cell).toInt() + 1
                 for (row in 0..1) {
                     for (col in 0 until cols) {
-                        val isLight = (row + col) % 2 == 0
                         drawRect(
-                            color = if (isLight) Color.White.copy(alpha = 0.90f) else Color(0xFF0F172A),
+                            color = if ((row + col) % 2 == 0) Color.White.copy(alpha = 0.88f) else Color(0xFF0F172A),
                             topLeft = Offset(col * cell, row * cell),
                             size = Size(cell, cell),
                         )
@@ -281,10 +276,9 @@ fun RideCompleteOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 22.dp, vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(11.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // Header: Trophy + Title + Achievement Pill + Bike Badge
+                // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -292,14 +286,14 @@ fun RideCompleteOverlay(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(50.dp)
+                            .size(46.dp)
                             .scale(trophyScale.value)
                             .clip(CircleShape)
-                            .background(Brush.radialGradient(listOf(c.success.copy(alpha = 0.34f), c.accent.copy(alpha = 0.14f))))
-                            .border(1.5.dp, c.success.copy(alpha = 0.85f), CircleShape),
+                            .background(Brush.radialGradient(listOf(c.success.copy(alpha = 0.30f), c.accent.copy(alpha = 0.14f))))
+                            .border(1.4.dp, c.success.copy(alpha = 0.80f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.EmojiEvents, contentDescription = "Ride Complete", tint = Color(0xFFF59E0B), modifier = Modifier.size(28.dp))
+                        Icon(Icons.Rounded.EmojiEvents, contentDescription = "Ride Complete", tint = Color(0xFFF59E0B), modifier = Modifier.size(25.dp))
                     }
 
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -310,7 +304,6 @@ fun RideCompleteOverlay(
                                 color = Color(0xFFF59E0B),
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.Black,
-                                letterSpacing = 0.8.sp,
                                 modifier = Modifier
                                     .redLineGlassChip(accentColor = Color(0xFFF59E0B))
                                     .padding(horizontal = 7.dp, vertical = 2.dp),
@@ -328,7 +321,6 @@ fun RideCompleteOverlay(
                             text = if (timerPaused) "$timestampLabel • Paused" else timestampLabel,
                             color = c.textSecondary,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
                         )
                     }
 
@@ -336,66 +328,64 @@ fun RideCompleteOverlay(
                         Row(
                             modifier = Modifier
                                 .redLineGlassChip()
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Icon(Icons.Rounded.TwoWheeler, contentDescription = null, tint = c.accent, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Rounded.TwoWheeler, contentDescription = null, tint = c.accent, modifier = Modifier.size(13.dp))
                             Text(banner.bikeLabel, color = c.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
 
-                // Equal-height 5-Tile Stats Row (Distance, Duration, Max Spd, Avg Spd, Climb — no Peak Lean!)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CelebrationStatTile("DISTANCE", String.format(Locale.US, "%.1f", dispDist), "km", c.accent, Modifier.weight(1.05f))
-                    CelebrationStatTile("DURATION", elapsedText, "time", c.textPrimary, Modifier.weight(1f))
-                    CelebrationStatTile("MAX SPD", String.format(Locale.US, "%.0f", dispMax), "km/h", Color(0xFFF59E0B), Modifier.weight(1f))
-                    CelebrationStatTile("AVG SPD", String.format(Locale.US, "%.0f", dispAvg), "km/h", Color(0xFF38BDF8), Modifier.weight(1f))
-                    CelebrationStatTile("CLIMB", String.format(Locale.US, "+%.0f", dispClimb), "m", c.success, Modifier.weight(1f))
-                }
-
-                // Mini Route Silhouette Preview + Quick Tags & Parking Pin Prompt
+                // Split Summary Row: Hero Distance + 2x2 Stats (Left) | Route Silhouette + Parking Pin (Right)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (banner.routePoints.size >= 2) {
-                        MiniRouteSilhouette(
-                            points = banner.routePoints,
-                            accent = c.accent,
-                            modifier = Modifier.width(126.dp).height(52.dp),
-                        )
-                    }
-
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(modifier = Modifier.weight(0.62f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .redLineInsetCard(cornerOverride = 16.dp)
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            QUICK_RIDE_TAGS.forEach { tag ->
-                                val isActive = banner.routeLabel.equals(tag, ignoreCase = true)
+                            Text("DISTANCE", color = c.textSecondary, fontSize = 9.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    tag,
-                                    color = if (isActive) Color.White else c.textPrimary,
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier
-                                        .redLineGlassChip(active = isActive)
-                                        .clickable {
-                                            timerPaused = true
-                                            onRenameRide(tag)
-                                        }
-                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                    String.format(Locale.US, "%.1f", dispDist),
+                                    color = c.accent,
+                                    fontSize = 28.sp,
+                                    fontWeight = FontWeight.Black,
+                                    style = TextStyle(fontFeatureSettings = "tnum"),
                                 )
+                                Text("km", color = c.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
                             }
                         }
 
-                        // Smart Arrival Parking Pin 1-Tap Prompt
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CelebrationStatTile("DURATION", elapsedText, "", c.textPrimary, Modifier.weight(1f))
+                            CelebrationStatTile("MAX SPD", String.format(Locale.US, "%.0f", dispMax), "km/h", Color(0xFFF59E0B), Modifier.weight(1f))
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CelebrationStatTile("AVG SPD", String.format(Locale.US, "%.0f", dispAvg), "km/h", Color(0xFF38BDF8), Modifier.weight(1f))
+                            CelebrationStatTile("CLIMB", String.format(Locale.US, "+%.0f", dispClimb), "m", c.success, Modifier.weight(1f))
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(0.38f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MiniRouteSilhouette(
+                            points = banner.routePoints,
+                            accent = c.accent,
+                            modifier = Modifier.fillMaxWidth().height(128.dp),
+                        )
+
                         Row(
                             modifier = Modifier
+                                .fillMaxWidth()
                                 .redLineGlassChip(
                                     active = banner.parkingSaved,
                                     accentColor = if (banner.parkingSaved) c.success else Color(0xFF38BDF8),
@@ -404,48 +394,75 @@ fun RideCompleteOverlay(
                                     timerPaused = true
                                     onSaveParkingPin()
                                 }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            horizontalArrangement = Arrangement.Center,
                         ) {
                             Icon(
                                 Icons.Rounded.LocalParking,
                                 contentDescription = "Save parking pin",
                                 tint = if (banner.parkingSaved) Color.White else Color(0xFF38BDF8),
-                                modifier = Modifier.size(13.dp),
+                                modifier = Modifier.size(14.dp),
                             )
+                            Spacer(Modifier.width(5.dp))
                             Text(
-                                if (banner.parkingSaved) "Parking Pin Saved" else "Save Parking Pin Here",
+                                if (banner.parkingSaved) "Parking Saved" else "Save Parking Pin",
                                 color = if (banner.parkingSaved) Color.White else c.textPrimary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
                             )
                         }
                     }
                 }
 
-                // Action Buttons Row
+                // Quick Ride Tags
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Tag:", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    QUICK_RIDE_TAGS.forEach { tag ->
+                        val isActive = banner.routeLabel.equals(tag, ignoreCase = true)
+                        Text(
+                            tag,
+                            color = if (isActive) Color.White else c.textPrimary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .redLineGlassChip(active = isActive)
+                                .clickable {
+                                    timerPaused = true
+                                    onRenameRide(tag)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+
+                // Action Pill Dock
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(
                         onClick = { timerPaused = true; onShareCard() },
                         colors = ButtonDefaults.buttonColors(containerColor = c.accent),
                         shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier.weight(1.15f).height(44.dp),
+                        modifier = Modifier.weight(1.15f).height(42.dp),
                     ) {
-                        Icon(Icons.Rounded.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Share Card", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp)
                     }
                     Button(
                         onClick = { timerPaused = true; onShareGpx() },
-                        colors = ButtonDefaults.buttonColors(containerColor = c.success.copy(alpha = 0.22f)),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.success.copy(alpha = 0.20f)),
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier
                             .weight(1.15f)
-                            .height(44.dp)
+                            .height(42.dp)
                             .border(1.2.dp, c.success.copy(alpha = 0.72f), RoundedCornerShape(999.dp)),
                     ) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = c.success, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = c.success, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Share .GPX", color = c.success, fontWeight = FontWeight.Black, fontSize = 12.sp)
                     }
@@ -453,7 +470,7 @@ fun RideCompleteOverlay(
                         onClick = onDismiss,
                         colors = ButtonDefaults.buttonColors(containerColor = c.surfaceElevated),
                         shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier.weight(0.8f).height(44.dp),
+                        modifier = Modifier.weight(0.75f).height(42.dp),
                     ) {
                         Text("Done", color = c.textPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
@@ -461,7 +478,7 @@ fun RideCompleteOverlay(
             }
 
             // 15s Auto-Dismiss Strip
-            Box(modifier = Modifier.fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.14f))) {
+            Box(modifier = Modifier.fillMaxWidth().height(3.5.dp).background(Color.White.copy(alpha = 0.14f))) {
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -482,10 +499,15 @@ private fun MiniRouteSilhouette(
     val path = remember { Path() }
     Box(
         modifier = modifier
-            .redLineInsetCard(cornerOverride = 14.dp)
-            .padding(6.dp),
+            .redLineInsetCard(cornerOverride = 16.dp)
+            .padding(10.dp),
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            if (points.size < 2) {
+                drawCircle(accent.copy(alpha = 0.18f), radius = size.minDimension * 0.36f, style = Stroke(width = 2.dp.toPx()))
+                drawCircle(accent, radius = 5.dp.toPx(), center = center)
+                return@Canvas
+            }
             var minLat = Double.MAX_VALUE
             var maxLat = -Double.MAX_VALUE
             var minLng = Double.MAX_VALUE
@@ -498,7 +520,8 @@ private fun MiniRouteSilhouette(
             }
             val latSpan = (maxLat - minLat).coerceAtLeast(0.0001)
             val lngSpan = (maxLng - minLng).coerceAtLeast(0.0001)
-            val scale = minOf(size.width / lngSpan.toFloat(), size.height / latSpan.toFloat())
+            val padPx = 6.dp.toPx()
+            val scale = minOf((size.width - padPx * 2) / lngSpan.toFloat(), (size.height - padPx * 2) / latSpan.toFloat())
             val offX = (size.width - lngSpan.toFloat() * scale) / 2f
             val offY = (size.height - latSpan.toFloat() * scale) / 2f
             fun map(pt: Pair<Double, Double>): Offset = Offset(
@@ -510,10 +533,10 @@ private fun MiniRouteSilhouette(
                 val o = map(pt)
                 if (idx == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y)
             }
-            drawPath(path, color = accent.copy(alpha = 0.32f), style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(path, color = accent, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawCircle(Color(0xFF34D399), radius = 3.dp.toPx(), center = map(points.first()))
-            drawCircle(Color.White, radius = 3.dp.toPx(), center = map(points.last()))
+            drawPath(path, color = accent.copy(alpha = 0.30f), style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(path, color = accent, style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawCircle(Color(0xFF34D399), radius = 3.5.dp.toPx(), center = map(points.first()))
+            drawCircle(Color.White, radius = 3.5.dp.toPx(), center = map(points.last()))
         }
     }
 }
@@ -529,22 +552,23 @@ private fun CelebrationStatTile(
     val c = LocalRedLineColors.current
     Column(
         modifier = modifier
-            .height(74.dp)
-            .redLineInsetCard()
-            .padding(horizontal = 8.dp, vertical = 9.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
+            .redLineInsetCard(cornerOverride = 14.dp)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(label, color = c.textSecondary, fontSize = 8.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp, maxLines = 1)
-        Text(
-            text = value,
-            color = accent,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Black,
-            textAlign = TextAlign.Center,
-            style = TextStyle(fontFeatureSettings = "tnum"),
-            maxLines = 1,
-        )
-        Text(unit, color = c.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = value,
+                color = accent,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Black,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+            )
+            if (unit.isNotEmpty()) {
+                Text(unit, color = c.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 1.dp))
+            }
+        }
     }
 }

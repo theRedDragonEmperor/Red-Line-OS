@@ -1249,20 +1249,20 @@ class CockpitViewModel @Inject constructor(
                 return
             }
 
-            // Automatic Off-Route Re-Routing:
-            // Computes true perpendicular distance to nearby route segments; confirms across
-            // 3 consecutive GPS ticks (>65m moving or >110m stationary) with 12s cooldown.
+            // Fast Automatic Off-Route Re-Routing:
+            // Triggers in ~1-2 GPS ticks (>45m moving or >95m stationary), or instantly on >1.8x deviation.
             val nowMs = System.currentTimeMillis()
             val offRouteM = distanceToRouteMeters(route.coordinates, riderPt, nearIdx)
-            val isOffThreshold = if (state.speedKmh > 6f) 65.0 else 110.0
-            val cooldownOk = (nowMs - routeStartedAtMs > 10_000L) && (nowMs - lastRerouteAtMs > 12_000L)
-            if (state.gpsLocked && !isRerouting && cooldownOk && distToDestM > 70.0 && offRouteM > isOffThreshold) {
+            val isOffThreshold = if (state.speedKmh > 6f) 45.0 else 95.0
+            val cooldownOk = (nowMs - routeStartedAtMs > 4_000L) && (nowMs - lastRerouteAtMs > 5_000L)
+            if (state.gpsLocked && !isRerouting && cooldownOk && distToDestM > 60.0 && offRouteM > isOffThreshold) {
                 offRouteFixCount++
-                if (offRouteFixCount >= 3) {
+                val instantOff = offRouteM > isOffThreshold * 1.8
+                if (instantOff || offRouteFixCount >= 2) {
                     offRouteFixCount = 0
                     triggerAutoReroute(riderPt, destPt, activeDestinationLabel.ifBlank { route.destinationLabel })
                 }
-            } else if (offRouteM <= isOffThreshold * 0.75) {
+            } else if (offRouteM <= isOffThreshold * 0.72) {
                 offRouteFixCount = 0
             }
 
@@ -1581,8 +1581,43 @@ class CockpitViewModel @Inject constructor(
         _routeError.value = null
         selectedDestinationPoint = null
         searchDebounceJob?.cancel()
-        if (query.trim().length < 2) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
             _suggestions.value = emptyList()
+            return
+        }
+        val low = trimmed.lowercase(Locale.US)
+        val looksLikeLink = low.contains("maps.app.goo.gl") ||
+            low.contains("goo.gl/maps") ||
+            low.contains("g.co/maps") ||
+            low.contains("google.com/maps") ||
+            low.contains("google.co.in/maps") ||
+            low.contains("maps.google.") ||
+            low.contains("mappls.com") ||
+            low.contains("mmi.in") ||
+            low.startsWith("geo:")
+        if (looksLikeLink) {
+            searchDebounceJob = viewModelScope.launch {
+                delay(120L)
+                _isRouting.value = true
+                val bias = GeoPoint(_telemetry.value.latitude, _telemetry.value.longitude)
+                val resolved = geocodingRepo.resolveMapLinkPublic(trimmed, bias)
+                _isRouting.value = false
+                if (resolved != null) {
+                    selectedDestinationPoint = resolved.point
+                    selectedDestinationAddress = resolved.displayLabel
+                    _suggestions.value = listOf(resolved)
+                    _searchQuery.value = resolved.shortName
+                    if (_telemetry.value.gpsLocked) {
+                        startRoute()
+                    } else {
+                        showAlert("LINK READY", "Destination loaded: ${resolved.shortName}", AlertSeverity.SUCCESS)
+                    }
+                } else {
+                    _routeError.value = "Could not extract coordinates from Maps link. Check internet or paste lat, lng."
+                    _suggestions.value = emptyList()
+                }
+            }
             return
         }
         searchDebounceJob = viewModelScope.launch {

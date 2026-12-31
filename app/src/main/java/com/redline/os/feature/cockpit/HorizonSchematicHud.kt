@@ -142,9 +142,14 @@ import com.redline.os.feature.media.LocalPlayerState
 import com.redline.os.feature.media.LyricsResult
 import com.redline.os.feature.navigation.FuelStop
 import com.redline.os.feature.navigation.GeoPoint
+import com.redline.os.feature.navigation.MapArrivalEtaPill
 import com.redline.os.feature.navigation.MapCompassRoseOverlay
+import com.redline.os.feature.navigation.MapContentPadding
+import com.redline.os.feature.navigation.MapHorizonCompassTape
 import com.redline.os.feature.navigation.MapLeanHorizonOverlay
 import com.redline.os.feature.navigation.MapLibreMapView
+import com.redline.os.feature.navigation.MapNextTurnEdgeSweep
+import com.redline.os.feature.navigation.MapRainAtmosphereOverlay
 import com.redline.os.feature.navigation.MapTimeOfDayAtmosphereOverlay
 import com.redline.os.feature.navigation.OfflineCacheSummary
 import com.redline.os.feature.navigation.OfflineRouteTileCache
@@ -155,7 +160,6 @@ import com.redline.os.feature.navigation.RouteResult
 import com.redline.os.feature.navigation.RouteWeatherAlert
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
@@ -260,6 +264,7 @@ fun HorizonSchematicHud(
     onTriggerSos: () -> Unit,
     onOpenRouteLauncher: () -> Unit,
     onSwitchToLiquidGlass: () -> Unit,
+    isMapActive: Boolean = true,
 ) {
     val isDay = prefs.isDaylight
     // Single synchronized 620ms optical clock eliminates abrupt snaps during Dark ↔ Light morph
@@ -350,6 +355,8 @@ fun HorizonSchematicHud(
             trafficOverlayEnabled = prefs.trafficOverlayEnabled,
             headingConeEnabled = prefs.mapHeadingConeEnabled,
             rangeRingsEnabled = prefs.mapRangeRingsEnabled,
+            contentPadding = MapContentPadding(leftFrac = 0.26f, topFrac = 0.09f, rightFrac = 0.27f, bottomFrac = 0.11f),
+            isActive = isMapActive,
             riderLocation = GeoPoint(telemetry.latitude, telemetry.longitude),
             gpsLocked = telemetry.gpsLocked,
             riderBearingDeg = telemetry.bearingDeg,
@@ -368,6 +375,24 @@ fun HorizonSchematicHud(
 
         // Subtle time-of-day atmospheric horizon wash (golden hour dawn/dusk, indigo night)
         MapTimeOfDayAtmosphereOverlay(modifier = Modifier.fillMaxSize())
+
+        // Live Rain / Storm diagonal streaks when weather API reports precipitation (zero cost when dry)
+        val isStormWx = remember(routeWeatherAlert, telemetry.weatherText) {
+            routeWeatherAlert?.kind == com.redline.os.feature.navigation.WeatherHazardKind.STORM ||
+                telemetry.weatherText.contains("storm", ignoreCase = true)
+        }
+        val isRainWx = remember(isStormWx, routeWeatherAlert, telemetry.weatherText) {
+            isStormWx ||
+                routeWeatherAlert?.kind == com.redline.os.feature.navigation.WeatherHazardKind.RAIN ||
+                telemetry.weatherText.contains("rain", ignoreCase = true) ||
+                telemetry.weatherText.contains("shower", ignoreCase = true)
+        }
+        MapRainAtmosphereOverlay(
+            isRaining = isRainWx,
+            isStorm = isStormWx,
+            isDaylight = pal.isDay,
+            modifier = Modifier.fillMaxSize(),
+        )
 
         // Lean-Responsive Bank Horizon Tilt arc mirroring live motorcycle corner lean angle
         if (prefs.mapLeanHorizonEnabled) {
@@ -433,7 +458,6 @@ fun HorizonSchematicHud(
                     palette = pal,
                     prefs = prefs,
                     telemetry = telemetry,
-                    nowMs = nowMs,
                     activeAlert = activeAlert,
                     routeWeatherAlert = routeWeatherAlert,
                     activeRoute = activeRoute,
@@ -909,7 +933,6 @@ private fun HorizonCenterNavStage(
     palette: HorizonPalette,
     prefs: UserPrefs,
     telemetry: CockpitTelemetryState,
-    nowMs: Long,
     activeAlert: CockpitAlert?,
     routeWeatherAlert: RouteWeatherAlert?,
     activeRoute: RouteResult?,
@@ -945,12 +968,8 @@ private fun HorizonCenterNavStage(
     val routeProgFrac = if (activeRoute != null && activeRoute.coordinates.size >= 2) {
         (routeProgressIndex.toFloat() / activeRoute.coordinates.lastIndex).coerceIn(0f, 1f)
     } else 0f
-    val arrivalLabel = remember(telemetry.etaText, nowMs) {
-        val remMin = parseEtaMinutes(telemetry.etaText)
-        if (remMin != null && remMin > 0) {
-            val cal = Calendar.getInstance().apply { timeInMillis = nowMs; add(Calendar.MINUTE, remMin) }
-            SimpleDateFormat("hh:mm a", Locale.US).format(cal.time)
-        } else "--"
+    val nextTurnDistM = remember(activeRoute, routeProgressIndex) {
+        findNextRouteTurnHint(activeRoute, routeProgressIndex)?.first
     }
     val bannerSpec: HorizonAlertSpec? = when {
         activeAlert != null -> HorizonAlertSpec(
@@ -993,6 +1012,16 @@ private fun HorizonCenterNavStage(
     } else 0f
 
     Box(modifier = modifier) {
+        // Next-Turn Directional Edge Sweep inside the Horizon center map stage (within 120m of turn)
+        if (telemetry.isRouteActive) {
+            MapNextTurnEdgeSweep(
+                turnDirectionText = telemetry.nextTurnStreet,
+                turnDistMeters = nextTurnDistM,
+                accentColor = palette.warn,
+                isHorizonStyle = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
             val turnIcon = resolveCockpitTurnIcon(telemetry.nextTurnStreet, telemetry.isRouteActive)
             Column(
@@ -1021,31 +1050,59 @@ private fun HorizonCenterNavStage(
                     }
                 }
             }
+            if (prefs.mapCompassRoseEnabled) {
+                MapHorizonCompassTape(
+                    bearingDeg = telemetry.bearingDeg,
+                    accentColor = palette.warn,
+                    isHorizonStyle = true,
+                    isDaylight = palette.isDay,
+                    modifier = Modifier.padding(top = 5.dp),
+                )
+            }
             Spacer(modifier = Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (bannerSpec != null) HorizonAlertBanner(bannerSpec, palette)
-                Row(
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(palette.panel).border(1.dp, palette.line.copy(alpha = 0.78f), RoundedCornerShape(10.dp)).clickable(onClick = onOpenRouteLauncher).padding(horizontal = 11.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Icon(Icons.Rounded.Flag, null, tint = palette.ink, modifier = Modifier.size(12.dp))
-                        Text(if (telemetry.isRouteActive) String.format(Locale.US, "%.1f km", telemetry.distLeftKm) else String.format(Locale.US, "%.1f km", telemetry.coveredKm), color = palette.ink, fontSize = 10.sp, fontWeight = FontWeight.Bold, style = HorizonTnum)
+                if (activeRoute != null && telemetry.isRouteActive) {
+                    val remainMins = remember(telemetry.distLeftKm, activeRoute) {
+                        val ratio = if (activeRoute.distanceKm > 0.1) (telemetry.distLeftKm / activeRoute.distanceKm).coerceIn(0.0, 1.0) else 0.0
+                        (activeRoute.durationMinutes * ratio).toInt().coerceAtLeast(1)
                     }
-                    Text("|", color = palette.lineSoft, fontSize = 10.sp)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Icon(Icons.Rounded.HourglassBottom, null, tint = palette.ink, modifier = Modifier.size(12.dp))
-                        Text(if (telemetry.isRouteActive) telemetry.etaText.ifBlank { "--" } else "FREE", color = palette.ink, fontSize = 10.sp, fontWeight = FontWeight.Bold, style = HorizonTnum)
-                    }
-                    Text("|", color = palette.lineSoft, fontSize = 10.sp)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Icon(Icons.Rounded.Schedule, null, tint = palette.ink, modifier = Modifier.size(12.dp))
-                        Text(if (telemetry.isRouteActive) arrivalLabel else "${telemetry.altitudeM}m", color = palette.ink, fontSize = 10.sp, fontWeight = FontWeight.Bold, style = HorizonTnum)
-                    }
+                    MapArrivalEtaPill(
+                        remainingKm = telemetry.distLeftKm,
+                        durationMinutes = remainMins,
+                        trafficDelayMinutes = activeRoute.trafficDelayMinutes,
+                        accentColor = palette.warn,
+                        isHorizonStyle = true,
+                        isDaylight = palette.isDay,
+                        modifier = Modifier.clickable(onClick = onOpenRouteLauncher),
+                    )
                     if (elevationProfile != null) {
-                        Text("|", color = palette.lineSoft, fontSize = 10.sp)
                         HorizonElevationMiniSpark(elevationProfile, routeProgFrac, palette)
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(palette.panel).border(1.dp, palette.line.copy(alpha = 0.78f), RoundedCornerShape(10.dp)).clickable(onClick = onOpenRouteLauncher).padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Icon(Icons.Rounded.Flag, null, tint = palette.ink, modifier = Modifier.size(12.dp))
+                            Text(String.format(Locale.US, "%.1f km", telemetry.coveredKm), color = palette.ink, fontSize = 10.sp, fontWeight = FontWeight.Bold, style = HorizonTnum)
+                        }
+                        Text("|", color = palette.lineSoft, fontSize = 10.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Icon(Icons.Rounded.HourglassBottom, null, tint = palette.ink, modifier = Modifier.size(12.dp))
+                            Text("FREE", color = palette.ink, fontSize = 10.sp, fontWeight = FontWeight.Bold, style = HorizonTnum)
+                        }
+                        Text("|", color = palette.lineSoft, fontSize = 10.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Icon(Icons.Rounded.Schedule, null, tint = palette.ink, modifier = Modifier.size(12.dp))
+                            Text("${telemetry.altitudeM}m", color = palette.ink, fontSize = 10.sp, fontWeight = FontWeight.Bold, style = HorizonTnum)
+                        }
+                        if (elevationProfile != null) {
+                            Text("|", color = palette.lineSoft, fontSize = 10.sp)
+                            HorizonElevationMiniSpark(elevationProfile, routeProgFrac, palette)
+                        }
                     }
                 }
             }

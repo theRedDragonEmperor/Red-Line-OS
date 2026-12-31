@@ -77,4 +77,21 @@ class CurveAndMonthlyStatsTest {
         assertEquals(98f, stats.topSpeedKmh, 0.01f)
         assertEquals(1370f, stats.fuelSpendInr, 0.01f)
     }
+
+    @Test
+    fun detectAllMarkers_returnsSpacedCurvesForRoutePlotting() {
+        val route = listOf(
+            GeoPoint(18.5000, 73.8500),
+            GeoPoint(18.5008, 73.8500),
+            GeoPoint(18.5016, 73.8500),
+            GeoPoint(18.5016, 73.8510),
+            GeoPoint(18.5016, 73.8520),
+            GeoPoint(18.5008, 73.8520),
+            GeoPoint(18.5000, 73.8520),
+        )
+        val markers = CurveWarningHelper.detectAllMarkers(route, minSpacingMeters = 80.0, maxCount = 20)
+        assertEquals(2, markers.size)
+        assertEquals(CurveSeverity.SHARP_CURVE, markers[0].severity)
+        assertEquals(CurveSeverity.SHARP_CURVE, markers[1].severity)
+    }
 }

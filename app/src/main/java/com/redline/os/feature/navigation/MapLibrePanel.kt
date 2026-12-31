@@ -61,7 +61,6 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
@@ -78,6 +77,14 @@ import kotlin.math.sin
  * - In-place GeoJSON updates for split route (zero flicker while riding).
  * - Optional TomTom Live Traffic Flow raster layer & Room-persisted Hazard/Parking pins.
  */
+/** Fractional insets defining the visible open map pane so the rider marker centers cleanly. */
+data class MapContentPadding(
+    val leftFrac: Float = 0f,
+    val topFrac: Float = 0f,
+    val rightFrac: Float = 0f,
+    val bottomFrac: Float = 0f,
+)
+
 @Composable
 fun MapLibreMapView(
     modifier: Modifier = Modifier,
@@ -88,6 +95,8 @@ fun MapLibreMapView(
     trafficOverlayEnabled: Boolean = false,
     headingConeEnabled: Boolean = true,
     rangeRingsEnabled: Boolean = true,
+    contentPadding: MapContentPadding = MapContentPadding(),
+    isActive: Boolean = true,
     riderLocation: GeoPoint,
     gpsLocked: Boolean = false,
     riderBearingDeg: Float = 0f,
@@ -110,6 +119,17 @@ fun MapLibreMapView(
     val latestSpeedLimitKmh by rememberUpdatedState(speedLimitKmh)
     val latestBrandAccent by rememberUpdatedState(brandAccent)
     val latestTurnDistMeters by rememberUpdatedState(nextTurnDistMeters)
+    val latestHasAlerts by rememberUpdatedState(hazardPins.isNotEmpty() || roadAlertNodes.isNotEmpty())
+    val latestHasTurnPoint by rememberUpdatedState(nextTurnPoint != null)
+    val latestContentPadding by rememberUpdatedState(contentPadding)
+    val destDistMeters = remember(activeRoute, riderLocation) {
+        val end = activeRoute?.coordinates?.lastOrNull() ?: return@remember Double.MAX_VALUE
+        val dLat = (end.lat - riderLocation.lat) * 111_320.0
+        val dLng = (end.lng - riderLocation.lng) * 111_320.0 * cos(Math.toRadians(riderLocation.lat))
+        kotlin.math.sqrt(dLat * dLat + dLng * dLng)
+    }
+    val latestDestNear by rememberUpdatedState(destDistMeters <= 500.0)
+    val latestHasDest by rememberUpdatedState(activeRoute != null && activeRoute.coordinates.size >= 2)
 
     remember(context) {
         MapLibre.getInstance(context)
@@ -130,14 +150,44 @@ fun MapLibreMapView(
     var followUser by remember { mutableStateOf(true) }
     var panTimeoutNonce by remember { mutableIntStateOf(0) }
     var hasInitialGpsCenter by remember { mutableStateOf(false) }
-    // Automatically re-lock onto the rider 8s after manual pan/zoom gesture
+    var lastFittedRouteKey by remember { mutableStateOf<String?>(null) }
+    var stableBearing by remember { mutableFloatStateOf(riderBearingDeg) }
+    var lastAppliedBearing by remember { mutableFloatStateOf(Float.NaN) }
+    // Automatically re-lock onto the rider 6s after manual pan/zoom gesture
     LaunchedEffect(panTimeoutNonce) {
         if (panTimeoutNonce == 0) return@LaunchedEffect
-        delay(8_000L)
+        delay(6_000L)
         followUser = true
     }
 
-    // Interpolated marker state (prevents snapping jumps every 1s GPS tick)
+    // Apply fractional content padding ONLY when pixel dimensions or fractions actually change
+    var lastAppliedPadKey by remember { mutableStateOf("") }
+    LaunchedEffect(mapInstance, contentPadding, mapView.width, mapView.height) {
+        val map = mapInstance ?: return@LaunchedEffect
+        if (mapView.width > 0 && mapView.height > 0) {
+            val l = (mapView.width * contentPadding.leftFrac.coerceIn(0f, 0.45f)).toInt()
+            val t = (mapView.height * contentPadding.topFrac.coerceIn(0f, 0.45f)).toInt()
+            val r = (mapView.width * contentPadding.rightFrac.coerceIn(0f, 0.45f)).toInt()
+            val b = (mapView.height * contentPadding.bottomFrac.coerceIn(0f, 0.45f)).toInt()
+            val key = "$l,$t,$r,$b"
+            if (key != lastAppliedPadKey) {
+                lastAppliedPadKey = key
+                @Suppress("DEPRECATION")
+                map.setPadding(l, t, r, b)
+            }
+        }
+    }
+
+    // Smooth bearing deadband to eliminate compass/GPS jitter when stationary or creeping
+    LaunchedEffect(riderBearingDeg, riderSpeedKmh) {
+        if (riderSpeedKmh >= 4f && abs(shortestAngleDelta(stableBearing, riderBearingDeg)) >= 2.5f) {
+            stableBearing = riderBearingDeg
+        } else if (!hasInitialGpsCenter) {
+            stableBearing = riderBearingDeg
+        }
+    }
+
+    // Interpolated marker state (synced to camera easing for rock-steady center tracking)
     var renderedLat by remember { mutableDoubleStateOf(riderLocation.lat) }
     var renderedLng by remember { mutableDoubleStateOf(riderLocation.lng) }
     var renderedBearing by remember { mutableFloatStateOf(riderBearingDeg) }
@@ -186,12 +236,15 @@ fun MapLibreMapView(
         applyTrafficLayer(style, trafficOverlayEnabled)
     }
 
-    // Update active route overlay + fit bounds when a new route is loaded or accent changes
+    // Update active route overlay + fit bounds ONLY once per newly loaded destination route
     LaunchedEffect(mapInstance, loadedStyle, activeRoute, brandAccent) {
         val map = mapInstance ?: return@LaunchedEffect
         val style = loadedStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
-        val shouldFit = activeRoute != null
+        val routeKey = activeRoute?.let { "${it.destinationLabel}|${it.coordinates.size}|${it.coordinates.lastOrNull()}" }
+        val isNewRoute = routeKey != null && routeKey != lastFittedRouteKey
+        val shouldFit = isNewRoute && riderSpeedKmh < 8f
+        if (routeKey == null) lastFittedRouteKey = null else if (isNewRoute) lastFittedRouteKey = routeKey
         if (shouldFit) followUser = false
         applyRouteOverlay(map, style, activeRoute, routeProgressIndex, brandAccent, fitCamera = shouldFit)
     }
@@ -248,8 +301,8 @@ fun MapLibreMapView(
         }
 
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 680L
-            interpolator = DecelerateInterpolator(1.35f)
+            duration = 420L
+            interpolator = DecelerateInterpolator(1.2f)
             addUpdateListener { va ->
                 val f = va.animatedValue as Float
                 val curLat = startLat + (targetLat - startLat) * f
@@ -267,16 +320,19 @@ fun MapLibreMapView(
         markerAnimator = animator
     }
 
-    // SINGLE unified MapLibre pulse scheduler (replaces 4 separate JNI loops -> ~80% less GL churn!)
-    LaunchedEffect(loadedStyle, gpsLocked) {
+    // SINGLE unified MapLibre pulse scheduler (pauses completely when hidden to kill heat & GPU churn!)
+    LaunchedEffect(loadedStyle, gpsLocked, isActive) {
         val style = loadedStyle ?: return@LaunchedEffect
+        if (!isActive) return@LaunchedEffect
         var haloPhase = 0f
         var radarPhase = 0.5f
         var alertPhase = 0f
         var turnPhase = 0f
+        var destPhase = 0f
         var tick = 0
         val colorRed = 0xFFEF4444.toInt()
         val colorAmber = 0xFFF59E0B.toInt()
+        val colorEmerald = 0xFF10B981.toInt()
         while (isActive) {
             val spd = latestSpeedKmh
             val lim = latestSpeedLimitKmh
@@ -329,11 +385,11 @@ fun MapLibreMapView(
                     }
                 }
 
-                // 3. Hazard / Speed Camera / Toll sonar rings (half cadence — zero idle GeoJSON upload)
-                if (tick % 2 == 1) {
+                // 3. Hazard / Speed Camera / Toll sonar rings (skipped when no alerts on map)
+                if (latestHasAlerts && tick % 2 == 1) {
                     val alertLayer = style.getLayer(ALERT_SONAR_LAYER)
                     if (alertLayer != null) {
-                        alertPhase = (alertPhase + 0.12f) % 1f
+                        alertPhase = (alertPhase + 0.14f) % 1f
                         alertLayer.setProperties(
                             PropertyFactory.circleRadius(9f + alertPhase * 22f),
                             PropertyFactory.circleOpacity(((1f - alertPhase) * 0.14f).coerceIn(0f, 0.14f)),
@@ -342,24 +398,43 @@ fun MapLibreMapView(
                     }
                 }
 
-                // 4. Turn Target Beacon pulse (only updates layer paint; GeoJSON uploaded strictly on turn change!)
-                val turnLayer = style.getLayer(TURN_RIPPLE_LAYER)
-                if (turnLayer != null) {
-                    val dist = latestTurnDistMeters
-                    val near = dist != null && dist in 0..300
-                    val urgency = if (dist != null && dist in 0..300) (1f - (dist / 300f)).coerceIn(0f, 1f) else 0.15f
-                    turnPhase = (turnPhase + 0.08f + urgency * 0.06f) % 1f
-                    val beaconCol = if (dist != null && dist in 0..100) colorAmber else accentInt
-                    turnLayer.setProperties(
-                        PropertyFactory.circleRadius(10f + turnPhase * (22f + urgency * 24f)),
-                        PropertyFactory.circleOpacity(((1f - turnPhase) * (0.16f + urgency * 0.12f)).coerceIn(0f, 0.28f)),
-                        PropertyFactory.circleStrokeOpacity(((1f - turnPhase) * 0.88f).coerceIn(0f, 0.88f)),
-                        PropertyFactory.circleColor(beaconCol),
-                    )
-                    style.getLayer(TURN_BEACON_CORE_LAYER)?.setProperties(
-                        PropertyFactory.circleStrokeColor(beaconCol),
-                        PropertyFactory.circleRadius(5f + (if (near) 1.5f * sin(turnPhase * 3.14159f) else 0f)),
-                    )
+                // 4. Turn Target Beacon pulse (skipped when no turn point active)
+                if (latestHasTurnPoint) {
+                    val turnLayer = style.getLayer(TURN_RIPPLE_LAYER)
+                    if (turnLayer != null) {
+                        val dist = latestTurnDistMeters
+                        val near = dist != null && dist in 0..300
+                        val urgency = if (dist != null && dist in 0..300) (1f - (dist / 300f)).coerceIn(0f, 1f) else 0.15f
+                        turnPhase = (turnPhase + 0.09f + urgency * 0.06f) % 1f
+                        val beaconCol = if (dist != null && dist in 0..100) colorAmber else accentInt
+                        turnLayer.setProperties(
+                            PropertyFactory.circleRadius(10f + turnPhase * (22f + urgency * 24f)),
+                            PropertyFactory.circleOpacity(((1f - turnPhase) * (0.16f + urgency * 0.12f)).coerceIn(0f, 0.28f)),
+                            PropertyFactory.circleStrokeOpacity(((1f - turnPhase) * 0.88f).coerceIn(0f, 0.88f)),
+                            PropertyFactory.circleColor(beaconCol),
+                        )
+                        style.getLayer(TURN_BEACON_CORE_LAYER)?.setProperties(
+                            PropertyFactory.circleStrokeColor(beaconCol),
+                            PropertyFactory.circleRadius(5f + (if (near) 1.5f * sin(turnPhase * 3.14159f) else 0f)),
+                        )
+                    }
+                }
+
+                // 5. Destination Arrival Beacon pulse (pulses boldly within 500m of finish!)
+                if (latestHasDest && (latestDestNear || tick % 2 == 0)) {
+                    val destPulseLayer = style.getLayer(DEST_PULSE_LAYER)
+                    if (destPulseLayer != null) {
+                        val isNearFinish = latestDestNear
+                        destPhase = (destPhase + (if (isNearFinish) 0.14f else 0.06f)) % 1f
+                        val maxR = if (isNearFinish) 34f else 18f
+                        destPulseLayer.setProperties(
+                            PropertyFactory.circleRadius(8f + destPhase * maxR),
+                            PropertyFactory.circleColor(colorEmerald),
+                            PropertyFactory.circleOpacity(((1f - destPhase) * (if (isNearFinish) 0.28f else 0.14f)).coerceIn(0f, 0.28f)),
+                            PropertyFactory.circleStrokeColor(AndroidColor.WHITE),
+                            PropertyFactory.circleStrokeOpacity(((1f - destPhase) * (if (isNearFinish) 0.90f else 0.45f)).coerceIn(0f, 0.90f)),
+                        )
+                    }
                 }
             }
             tick++
@@ -367,9 +442,8 @@ fun MapLibreMapView(
         }
     }
 
-    // Animated glowing comet pulse traveling forward along active route ahead (disabled on low-RAM devices)
-    // Animated glowing comet pulse + flowing directional chevrons marching forward along active route ahead
-    LaunchedEffect(loadedStyle, activeRoute, routeProgressIndex, brandAccent, perf.allowMapComet) {
+    // Animated glowing comet pulse + directional chevrons along route ahead (paused when hidden or stopped)
+    LaunchedEffect(loadedStyle, activeRoute, routeProgressIndex, brandAccent, perf.allowMapComet, isActive) {
         val style = loadedStyle ?: return@LaunchedEffect
         val route = activeRoute
         if (!perf.allowMapComet || route == null || route.coordinates.size < 2) {
@@ -381,6 +455,7 @@ fun MapLibreMapView(
             }
             return@LaunchedEffect
         }
+        if (!isActive) return@LaunchedEffect
         val accentInt = (0xFF000000L or (0xFFFFFFL and brandAccent.hex)).toInt()
         if (style.isFullyLoaded && style.getImage(ROUTE_CHEVRON_ICON_ID) == null) {
             style.addImage(ROUTE_CHEVRON_ICON_ID, createRouteChevronBitmap())
@@ -391,6 +466,10 @@ fun MapLibreMapView(
         if (ahead.size < 2) return@LaunchedEffect
         var progress = 0f
         while (isActive) {
+            if (latestSpeedKmh < 3f) {
+                delay(500L)
+                continue
+            }
             if (style.isFullyLoaded) {
                 run {
                     val segCount = ahead.size - 1
@@ -786,6 +865,85 @@ fun MapLibreMapView(
         }
     }
 
+    // Destination Arrival Beacon & Route Curve / Hairpin Marker Dots (uploaded strictly once per route!)
+    LaunchedEffect(loadedStyle, activeRoute) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        if (!style.isFullyLoaded) return@LaunchedEffect
+        val route = activeRoute
+        if (route == null || route.coordinates.size < 2) {
+            style.removeLayer(DEST_CORE_LAYER)
+            style.removeLayer(DEST_PULSE_LAYER)
+            style.removeSource(DEST_BEACON_SRC)
+            style.removeLayer(CURVE_MARKER_LAYER)
+            style.removeSource(CURVE_MARKER_SRC)
+            return@LaunchedEffect
+        }
+        val destPt = route.coordinates.last()
+        val destFeat = Feature.fromGeometry(Point.fromLngLat(destPt.lng, destPt.lat))
+        val dSrc = style.getSourceAs<GeoJsonSource>(DEST_BEACON_SRC)
+        if (dSrc != null) {
+            dSrc.setGeoJson(destFeat)
+        } else {
+            style.addSource(GeoJsonSource(DEST_BEACON_SRC, destFeat))
+            val dPulse = CircleLayer(DEST_PULSE_LAYER, DEST_BEACON_SRC).withProperties(
+                PropertyFactory.circleRadius(14f),
+                PropertyFactory.circleColor(AndroidColor.parseColor("#10B981")),
+                PropertyFactory.circleOpacity(0.18f),
+                PropertyFactory.circleStrokeWidth(2.4f),
+                PropertyFactory.circleStrokeColor(AndroidColor.WHITE),
+                PropertyFactory.circleStrokeOpacity(0.75f),
+            )
+            val dCore = CircleLayer(DEST_CORE_LAYER, DEST_BEACON_SRC).withProperties(
+                PropertyFactory.circleRadius(6.5f),
+                PropertyFactory.circleColor(AndroidColor.parseColor("#10B981")),
+                PropertyFactory.circleStrokeWidth(2.5f),
+                PropertyFactory.circleStrokeColor(AndroidColor.WHITE),
+            )
+            if (style.getLayer(RIDER_HALO_LAYER) != null) {
+                style.addLayerBelow(dPulse, RIDER_HALO_LAYER)
+                style.addLayerBelow(dCore, RIDER_HALO_LAYER)
+            } else {
+                style.addLayer(dPulse)
+                style.addLayer(dCore)
+            }
+        }
+
+        // Precompute hairpin & sharp-curve warning markers strictly once per route
+        val curveMarkers = CurveWarningHelper.detectAllMarkers(route.coordinates)
+        if (curveMarkers.isNotEmpty()) {
+            val curveFc = FeatureCollection.fromFeatures(
+                curveMarkers.map { m ->
+                    Feature.fromGeometry(Point.fromLngLat(m.point.lng, m.point.lat)).apply {
+                        val isHairpin = m.severity == CurveSeverity.HAIRPIN
+                        addStringProperty("color", if (isHairpin) "#EF4444" else "#F59E0B")
+                        addNumberProperty("radius", if (isHairpin) 6.5 else 5.0)
+                    }
+                },
+            )
+            val cSrc = style.getSourceAs<GeoJsonSource>(CURVE_MARKER_SRC)
+            if (cSrc != null) {
+                cSrc.setGeoJson(curveFc)
+            } else {
+                style.addSource(GeoJsonSource(CURVE_MARKER_SRC, curveFc))
+                val cLayer = CircleLayer(CURVE_MARKER_LAYER, CURVE_MARKER_SRC).withProperties(
+                    PropertyFactory.circleRadius(org.maplibre.android.style.expressions.Expression.get("radius")),
+                    PropertyFactory.circleColor(org.maplibre.android.style.expressions.Expression.toColor(org.maplibre.android.style.expressions.Expression.get("color"))),
+                    PropertyFactory.circleStrokeWidth(1.6f),
+                    PropertyFactory.circleStrokeColor(AndroidColor.WHITE),
+                    PropertyFactory.circleOpacity(0.95f),
+                )
+                if (style.getLayer(RIDER_HALO_LAYER) != null) {
+                    style.addLayerBelow(cLayer, RIDER_HALO_LAYER)
+                } else {
+                    style.addLayer(cLayer)
+                }
+            }
+        } else {
+            style.removeLayer(CURVE_MARKER_LAYER)
+            style.removeSource(CURVE_MARKER_SRC)
+        }
+    }
+
     // AUTO-RECENTER by default on first real GPS fix (even while stationary!)
     LaunchedEffect(mapInstance, gpsLocked, riderLocation) {
         val map = mapInstance ?: return@LaunchedEffect
@@ -823,8 +981,8 @@ fun MapLibreMapView(
         map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 520)
     }
 
-    // Dynamic speed-dependent camera follow (also relocates smoothly while stationary if drifted >=25m!)
-    LaunchedEffect(mapInstance, riderLocation, riderBearingDeg, orientationMode, riderSpeedKmh, activeRoute, nextTurnDistMeters) {
+    // Dynamic speed-dependent camera follow synchronized with marker animation for rock-solid center pin
+    LaunchedEffect(mapInstance, riderLocation, stableBearing, orientationMode, riderSpeedKmh, activeRoute, nextTurnDistMeters, followUser) {
         val map = mapInstance ?: return@LaunchedEffect
         if (!followUser || !gpsLocked || !hasInitialGpsCenter) return@LaunchedEffect
         val curTarget = map.cameraPosition.target
@@ -833,14 +991,17 @@ fun MapLibreMapView(
             val dLng = (riderLocation.lng - curTarget.longitude) * 111_320.0 * cos(Math.toRadians(riderLocation.lat))
             kotlin.math.sqrt(dLat * dLat + dLng * dLng)
         } else Double.MAX_VALUE
-        if (riderSpeedKmh <= 2f && nextTurnDistMeters == null && driftM < 25.0) return@LaunchedEffect
-
         val isAuto = orientationMode == MapOrientationMode.AUTO
-        val targetBearing = if (isAuto) riderBearingDeg.toDouble() else 0.0
+        val targetBearing = if (isAuto) stableBearing.toDouble() else 0.0
+        val brgChanged = lastAppliedBearing.isNaN() || abs(shortestAngleDelta(lastAppliedBearing, targetBearing.toFloat())) >= 2.5f
+        val driftThreshold = if (riderSpeedKmh > 3f) 3.0 else 6.0
+        if (driftM < driftThreshold && !brgChanged && nextTurnDistMeters == null) return@LaunchedEffect
+        lastAppliedBearing = targetBearing.toFloat()
+
         val targetZoom = computeSpeedZoom(riderSpeedKmh, nextTurnDistMeters)
-        val targetTilt = if (isAuto && riderSpeedKmh > 5f) computeSpeedTilt(riderSpeedKmh, nextTurnDistMeters, perf.maxMapTiltDeg) else 0.0
-        val lookAheadM = if (isAuto && riderSpeedKmh > 5f) computeLookAheadMeters(riderSpeedKmh, activeRoute != null) else 0.0
-        val targetPt = if (lookAheadM > 0.0) projectAhead(riderLocation.lat, riderLocation.lng, riderBearingDeg, lookAheadM) else riderLocation
+        val targetTilt = if (isAuto && riderSpeedKmh > 6f) computeSpeedTilt(riderSpeedKmh, nextTurnDistMeters, perf.maxMapTiltDeg) else 0.0
+        val lookAheadM = if (isAuto && riderSpeedKmh > 8f) computeLookAheadMeters(riderSpeedKmh, activeRoute != null) else 0.0
+        val targetPt = if (lookAheadM > 0.0) projectAhead(riderLocation.lat, riderLocation.lng, stableBearing, lookAheadM) else riderLocation
 
         val cam = CameraPosition.Builder()
             .target(LatLng(targetPt.lat, targetPt.lng))
@@ -848,17 +1009,43 @@ fun MapLibreMapView(
             .bearing(targetBearing)
             .tilt(targetTilt)
             .build()
-        map.easeCamera(CameraUpdateFactory.newCameraPosition(cam), if (driftM > 120.0) 520 else 800)
+        map.easeCamera(CameraUpdateFactory.newCameraPosition(cam), if (driftM > 120.0) 320 else 420)
     }
 
     AndroidView(
         modifier = modifier,
         factory = {
             mapView.apply {
+                addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                    val map = mapInstance ?: return@addOnLayoutChangeListener
+                    if (width > 0 && height > 0) {
+                        val p = latestContentPadding
+                        val l = (width * p.leftFrac.coerceIn(0f, 0.45f)).toInt()
+                        val t = (height * p.topFrac.coerceIn(0f, 0.45f)).toInt()
+                        val r = (width * p.rightFrac.coerceIn(0f, 0.45f)).toInt()
+                        val b = (height * p.bottomFrac.coerceIn(0f, 0.45f)).toInt()
+                        val key = "$l,$t,$r,$b"
+                        if (key != lastAppliedPadKey) {
+                            lastAppliedPadKey = key
+                            @Suppress("DEPRECATION")
+                            map.setPadding(l, t, r, b)
+                        }
+                    }
+                }
                 getMapAsync { map ->
                     map.uiSettings.isAttributionEnabled = false
                     map.uiSettings.isLogoEnabled = false
                     map.uiSettings.isCompassEnabled = false
+                    if (width > 0 && height > 0) {
+                        val p = latestContentPadding
+                        val l = (width * p.leftFrac.coerceIn(0f, 0.45f)).toInt()
+                        val t = (height * p.topFrac.coerceIn(0f, 0.45f)).toInt()
+                        val r = (width * p.rightFrac.coerceIn(0f, 0.45f)).toInt()
+                        val b = (height * p.bottomFrac.coerceIn(0f, 0.45f)).toInt()
+                        lastAppliedPadKey = "$l,$t,$r,$b"
+                        @Suppress("DEPRECATION")
+                        map.setPadding(l, t, r, b)
+                    }
                     map.addOnCameraMoveStartedListener { reason ->
                         if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                             followUser = false
@@ -984,6 +1171,13 @@ private const val TOLL_SRC = "redline-toll-src"
 private const val TOLL_LAYER = "redline-toll-layer"
 private const val FUEL_SRC = "redline-fuel-src"
 private const val FUEL_LAYER = "redline-fuel-layer"
+private const val BREAKER_SRC = "redline-breaker-src"
+private const val BREAKER_LAYER = "redline-breaker-layer"
+private const val CURVE_MARKER_SRC = "redline-curve-marker-src"
+private const val CURVE_MARKER_LAYER = "redline-curve-marker-layer"
+private const val DEST_BEACON_SRC = "redline-dest-beacon-src"
+private const val DEST_PULSE_LAYER = "redline-dest-pulse-layer"
+private const val DEST_CORE_LAYER = "redline-dest-core-layer"
 private const val RIDER_SRC = "redline-rider-src"
 private const val RIDER_HALO_LAYER = "redline-rider-halo"
 private const val RIDER_LAYER = "redline-rider-layer"
@@ -1326,6 +1520,30 @@ private fun applyPinsOverlay(
     } else {
         style.removeLayer(FUEL_LAYER)
         style.removeSource(FUEL_SRC)
+    }
+
+    val breakers = roadAlertNodes.filter { it.kind == RoadAlertKind.SPEED_BREAKER }
+    if (breakers.isNotEmpty()) {
+        val feats = FeatureCollection.fromFeatures(
+            breakers.map { Feature.fromGeometry(Point.fromLngLat(it.lng, it.lat)) }
+        )
+        val existing = style.getSourceAs<GeoJsonSource>(BREAKER_SRC)
+        if (existing != null) {
+            existing.setGeoJson(feats)
+        } else {
+            style.addSource(GeoJsonSource(BREAKER_SRC, feats))
+            style.addLayer(
+                CircleLayer(BREAKER_LAYER, BREAKER_SRC).withProperties(
+                    PropertyFactory.circleRadius(5.5f),
+                    PropertyFactory.circleColor(AndroidColor.parseColor("#38BDF8")),
+                    PropertyFactory.circleStrokeWidth(1.6f),
+                    PropertyFactory.circleStrokeColor(AndroidColor.WHITE)
+                )
+            )
+        }
+    } else {
+        style.removeLayer(BREAKER_LAYER)
+        style.removeSource(BREAKER_SRC)
     }
 }
 

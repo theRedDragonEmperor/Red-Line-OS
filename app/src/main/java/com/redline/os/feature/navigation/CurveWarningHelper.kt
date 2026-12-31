@@ -29,12 +29,56 @@ data class CurveWarning(
         else "SHARP ${turnSide.uppercase()}"
 }
 
+data class RouteCurveMarker(
+    val point: GeoPoint,
+    val severity: CurveSeverity,
+)
+
 /**
  * Pure-Kotlin geometric curve & hairpin detector for active route polylines.
  * Measures signed bearing deflection across ~35m chords ahead of the rider so
  * Indian ghats, switchbacks, and blind curves warn well before entry.
  */
 object CurveWarningHelper {
+
+    /** Scans the entire route once to return spaced hairpin & sharp-curve pin markers for map plotting. */
+    fun detectAllMarkers(
+        coords: List<GeoPoint>,
+        minSpacingMeters: Double = 110.0,
+        maxCount: Int = 36,
+    ): List<RouteCurveMarker> {
+        if (coords.size < 5) return emptyList()
+        val out = ArrayList<RouteCurveMarker>(maxCount.coerceAtMost(24))
+        var lastMarkerPt: GeoPoint? = null
+        var i = 1
+        while (i < coords.lastIndex && out.size < maxCount) {
+            val prev = lastMarkerPt
+            if (prev != null && haversineMeters(prev, coords[i]) < minSpacingMeters) {
+                i++
+                continue
+            }
+            val backIdx = walkByDistance(coords, i, targetMeters = 32.0, step = -1)
+            val fwdIdx = walkByDistance(coords, i, targetMeters = 32.0, step = 1)
+            if (backIdx == null || fwdIdx == null) {
+                i++
+                continue
+            }
+            val inBrg = bearingDeg(coords[backIdx], coords[i])
+            val outBrg = bearingDeg(coords[i], coords[fwdIdx])
+            val absDelta = abs(signedDeltaDeg(inBrg, outBrg))
+            val severity = when {
+                absDelta >= 112.0 -> CurveSeverity.HAIRPIN
+                absDelta >= 58.0 -> CurveSeverity.SHARP_CURVE
+                else -> null
+            }
+            if (severity != null) {
+                out.add(RouteCurveMarker(coords[i], severity))
+                lastMarkerPt = coords[i]
+            }
+            i++
+        }
+        return out
+    }
 
     fun detectAhead(
         coords: List<GeoPoint>,

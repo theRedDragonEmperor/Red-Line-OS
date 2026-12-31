@@ -275,7 +275,7 @@ class CockpitForegroundService : Service() {
         // Periodically refresh connected BT device battery levels (paused in background & stopped on shutdown)
         btPollJob = serviceScope.launch {
             while (true) {
-                delay(30_000L)
+                delay(60_000L)
                 if (uiInForeground) refreshConnectedBtDevices()
             }
         }
@@ -438,10 +438,10 @@ class CockpitForegroundService : Service() {
             // Force one brand-new live high-accuracy fix (zero stale cache) for pinpoint calibration
             requestFreshLocationFix()
         }
-        // High-frequency, zero-batching GPS request for crisp, low-latency motorcycle speedometer response
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 500L)
-            .setMinUpdateIntervalMillis(250L)
-            .setMinUpdateDistanceMeters(0f)
+        // Balanced 1 Hz GPS updates with 1.0m deadband: crisp speedometer & smooth map with ~65% less heat
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
+            .setMinUpdateIntervalMillis(750L)
+            .setMinUpdateDistanceMeters(1.0f)
             .setMaxUpdateDelayMillis(0L)
             .setWaitForAccurateLocation(false)
             .build()

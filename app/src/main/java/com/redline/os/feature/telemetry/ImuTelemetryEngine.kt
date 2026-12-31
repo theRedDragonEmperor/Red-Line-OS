@@ -87,8 +87,8 @@ class ImuTelemetryEngine @Inject constructor(
         syncDisplayRotation(forceReset = true)
         lastEmitMs = 0L
         displayManager.registerDisplayListener(displayListener, mainHandler)
-        accel?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
-        gyro?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        accel?.let { sensorManager.registerListener(this, it, 25_000, 0) }
+        gyro?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
     }
 
     fun stop() {
@@ -168,10 +168,15 @@ class ImuTelemetryEngine @Inject constructor(
                         onImpactDetected?.invoke(g)
                     }
                 }
+                if (phoneNearlyFlat && filteredLeanDeg == 0f) return
                 maybeEmitUiSnapshot()
             }
             Sensor.TYPE_GYROSCOPE -> {
-                if (!phoneNearlyFlat && hasValidAccelRoll && lastGyroTsNs != 0L) {
+                if (phoneNearlyFlat || !hasValidAccelRoll) {
+                    lastGyroTsNs = event.timestamp
+                    return
+                }
+                if (lastGyroTsNs != 0L) {
                     val dt = ((event.timestamp - lastGyroTsNs) / 1_000_000_000f).coerceIn(0f, 0.1f)
                     // +Z points out of screen toward rider in all 4 rotations; CW right lean = negative gz
                     val rollRateDegPerSec = -Math.toDegrees(event.values[2].toDouble()).toFloat()
@@ -204,9 +209,9 @@ class ImuTelemetryEngine @Inject constructor(
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     companion object {
-        private const val EMIT_INTERVAL_MS = 125L // <=8 Hz to Compose (down from ~100 Hz)
-        private const val LEAN_DELTA_DEG = 0.8f
-        private const val G_DELTA = 0.2f
+        private const val EMIT_INTERVAL_MS = 140L // <=7 Hz to Compose (minimal recomposition & heat)
+        private const val LEAN_DELTA_DEG = 1.2f
+        private const val G_DELTA = 0.25f
         private const val FLAT_IN_PLANE_MIN = 1.8f // m/s² — below this, phone is nearly flat on a surface
         private const val FLAT_IN_PLANE_FULL = 3.5f // m/s² — full roll authority above ~70° mount tilt
 

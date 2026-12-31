@@ -280,7 +280,11 @@ internal fun HorizonRouteLauncherScreen(
                 keyboardActions = KeyboardActions(onSearch = {
                     keyboardController?.hide()
                     focusManager.clearFocus()
-                    suggestions.firstOrNull()?.let(onSelectSuggestion)
+                    if (suggestions.isNotEmpty()) {
+                        onSelectSuggestion(suggestions.first())
+                    } else if (searchQuery.isNotBlank()) {
+                        onStartRoute()
+                    }
                 }),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = accentColor,
