@@ -149,10 +149,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -4220,38 +4222,46 @@ private fun MapSpeedAndLeanEdgeGlow(
         speedKmh >= 75f -> ((speedKmh - 75f) / 60f).coerceIn(0f, 1f) * 0.28f
         else -> 0f
     }
-    val smoothSpeedAlpha by animateFloatAsState(
+    val smoothSpeedAlphaState = animateFloatAsState(
         targetValue = targetSpeedAlpha,
         animationSpec = tween(durationMillis = 360),
         label = "mapSpeedGlow"
     )
-    val smoothLean by animateFloatAsState(
+    val smoothLeanState = animateFloatAsState(
         targetValue = leanDeg.coerceIn(-55f, 55f),
         animationSpec = tween(durationMillis = 160),
         label = "mapLeanGlow"
     )
 
-    val pulseInf = rememberInfiniteTransition(label = "overspeedEdgePulse")
-    val pulseMul by pulseInf.animateFloat(
-        initialValue = 0.72f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 480, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "overspeedEdgeMul"
-    )
+    // Gate 60 FPS infinite pulse strictly on actual overspeed — zero idle animation heat!
+    val pulseMulState = if (isOverspeed) {
+        val pulseInf = rememberInfiniteTransition(label = "overspeedEdgePulse")
+        pulseInf.animateFloat(
+            initialValue = 0.72f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "overspeedEdgeMul"
+        )
+    } else null
 
-    val hasLeanGlow = kotlin.math.abs(smoothLean) > 10f
-    if (smoothSpeedAlpha <= 0.01f && !hasLeanGlow) return
+    // Fast path: unmount Canvas completely when cruising below 75 km/h and upright
+    if (targetSpeedAlpha <= 0.01f && kotlin.math.abs(leanDeg) <= 10f) return
 
     Canvas(modifier = modifier) {
+        val smoothSpeedAlpha = smoothSpeedAlphaState.value
+        val smoothLean = smoothLeanState.value
+        val hasLeanGlow = kotlin.math.abs(smoothLean) > 10f
+        if (smoothSpeedAlpha <= 0.01f && !hasLeanGlow) return@Canvas
+
         val w = size.width
         val h = size.height
 
         if (smoothSpeedAlpha > 0.01f) {
             val glowColor = if (isOverspeed) Color(0xFFEF4444) else accentColor
-            val alpha = if (isOverspeed) smoothSpeedAlpha * pulseMul else smoothSpeedAlpha
+            val alpha = if (isOverspeed) smoothSpeedAlpha * (pulseMulState?.value ?: 1f) else smoothSpeedAlpha
             val edgeW = w * 0.14f
             val edgeH = h * 0.14f
 
@@ -4977,7 +4987,7 @@ private fun OverspeedFlashOverlay(
         }
     }
 
-    val perimeterPulse = rememberInfiniteTransition(label = "overspeedBorderPulse")
+    val perimeterPulseState = rememberInfiniteTransition(label = "overspeedBorderPulse")
         .animateFloat(
             initialValue = 0.42f,
             targetValue = 0.92f,
@@ -4991,7 +5001,13 @@ private fun OverspeedFlashOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .border(6.dp, Color(0xFFEF4444).copy(alpha = perimeterPulse.value))
+            .drawBehind {
+                val strokePx = 6.dp.toPx()
+                drawRect(
+                    color = Color(0xFFEF4444).copy(alpha = perimeterPulseState.value),
+                    style = Stroke(width = strokePx)
+                )
+            }
     ) {
         // Dramatic full-screen flash layer
         val f = flashAlpha.value

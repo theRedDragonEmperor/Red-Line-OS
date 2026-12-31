@@ -1005,11 +1005,11 @@ private fun HorizonCenterNavStage(
         )
         else -> null
     }
-    val pulseFrac = if (telemetry.isRouteActive) {
+    // Read animated pulse strictly in Draw phase so HorizonCenterNavStage never recomposes at 60 FPS
+    val pulseState = if (telemetry.isRouteActive) {
         val inf = rememberInfiniteTransition(label = "hRoutePulse")
-        val p by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "hPulseX")
-        p
-    } else 0f
+        inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "hPulseX")
+    } else null
 
     Box(modifier = modifier) {
         // Next-Turn Directional Edge Sweep inside the Horizon center map stage (within 120m of turn)
@@ -1046,7 +1046,8 @@ private fun HorizonCenterNavStage(
                         drawRect(palette.lineDim, size = size)
                         val fillW = size.width * routeProgFrac.coerceIn(0.03f, 1f)
                         drawRect(palette.ok, size = Size(fillW, size.height))
-                        drawCircle(palette.ink, radius = 3.2.dp.toPx(), center = Offset(fillW * pulseFrac, size.height / 2f))
+                        val p = pulseState?.value ?: 0f
+                        drawCircle(palette.ink, radius = 3.2.dp.toPx(), center = Offset(fillW * p, size.height / 2f))
                     }
                 }
             }
