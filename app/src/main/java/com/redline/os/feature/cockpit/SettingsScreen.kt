@@ -641,14 +641,6 @@ fun SettingsOverlay(
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                             val extra = LocalCockpitExtraActions.current
                                             SettingToggleTile(
-                                                title = "3D Heading Cone",
-                                                subtitle = "Forward FOV beam along GPS bearing",
-                                                checked = prefs.mapHeadingConeEnabled,
-                                                modifier = Modifier.weight(1f),
-                                                leadingIcon = Icons.Rounded.Navigation,
-                                                onToggle = { extra.onSetMapHeadingCone(!prefs.mapHeadingConeEnabled) }
-                                            )
-                                            SettingToggleTile(
                                                 title = "Range Rings",
                                                 subtitle = "500m / 1km / 2km scale rings",
                                                 checked = prefs.mapRangeRingsEnabled,
@@ -656,9 +648,6 @@ fun SettingsOverlay(
                                                 leadingIcon = Icons.Rounded.Explore,
                                                 onToggle = { extra.onSetMapRangeRings(!prefs.mapRangeRingsEnabled) }
                                             )
-                                        }
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            val extra = LocalCockpitExtraActions.current
                                             SettingToggleTile(
                                                 title = "Bank Horizon Tilt",
                                                 subtitle = "Live corner lean horizon line",
@@ -667,9 +656,12 @@ fun SettingsOverlay(
                                                 leadingIcon = Icons.Rounded.Speed,
                                                 onToggle = { extra.onSetMapLeanHorizon(!prefs.mapLeanHorizonEnabled) }
                                             )
+                                        }
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            val extra = LocalCockpitExtraActions.current
                                             SettingToggleTile(
-                                                title = "Mini Compass Rose",
-                                                subtitle = "Rotating N/E/S/W heading ring",
+                                                title = "Compass Tape",
+                                                subtitle = "Top scrolling N/E/S/W heading bar",
                                                 checked = prefs.mapCompassRoseEnabled,
                                                 modifier = Modifier.weight(1f),
                                                 leadingIcon = Icons.Rounded.Explore,
@@ -1155,11 +1147,11 @@ private fun SettingToggleTile(
                     .padding(end = 9.dp)
                     .size(30.dp)
                     .clip(RoundedCornerShape(9.dp))
-                    .background(Color.Black.copy(alpha = 0.34f))
-                    .border(0.9.dp, if (checked) c.accent.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.22f), RoundedCornerShape(9.dp)),
+                    .background(if (checked) c.accent.copy(alpha = 0.16f) else c.textPrimary.copy(alpha = 0.08f))
+                    .border(0.9.dp, if (checked) c.accent.copy(alpha = 0.72f) else c.borderHairline.copy(alpha = 0.50f), RoundedCornerShape(9.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(leadingIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(leadingIcon, contentDescription = null, tint = if (checked) c.accent else c.textPrimary, modifier = Modifier.size(16.dp))
             }
         }
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {

@@ -139,7 +139,7 @@ class UserPreferencesRepository @Inject constructor(
             lyricsFontSize = runCatching { LyricsFontSize.valueOf(p[Keys.LYRICS_FONT_SIZE] ?: "") }.getOrDefault(LyricsFontSize.NORMAL),
             roadAlertsEnabled = p[Keys.ROAD_ALERTS] ?: true,
             trafficOverlayEnabled = p[Keys.TRAFFIC_OVERLAY] ?: false,
-            mapHeadingConeEnabled = p[Keys.MAP_HEADING_CONE] ?: true,
+            mapHeadingConeEnabled = p[Keys.MAP_HEADING_CONE] ?: false,
             mapRangeRingsEnabled = p[Keys.MAP_RANGE_RINGS] ?: true,
             mapLeanHorizonEnabled = p[Keys.MAP_LEAN_HORIZON] ?: true,
             mapCompassRoseEnabled = p[Keys.MAP_COMPASS_ROSE] ?: true,

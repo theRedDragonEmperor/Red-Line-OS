@@ -445,6 +445,119 @@ class TtsEngine @Inject constructor(
         }
     }
 
+    /**
+     * Synthesizes a catchy, cinematic ~2.0s startup signature with zero external audio assets.
+     * - Liquid Glass (`isHorizon = false`): warm turbine sub-swell -> 4-note D-major pentatonic
+     *   bell pluck arpeggio (D4, F#4, A4, D5) -> lush Dmaj9 resolve chord & sub drop.
+     * - Horizon Blueprint (`isHorizon = true`): relay power thump -> futuristic A-major synth
+     *   arpeggio (A4, C#5, E5, A5) with FM shimmer -> Amaj7 lock-on chord & crystalline HUD ping.
+     */
+    fun playCinematicBootSound(isHorizon: Boolean) {
+        scope.launch {
+            val sr = SAMPLE_RATE
+            val durMs = 2050
+            val totalSamples = (sr * durMs) / 1000
+            val pcm = ShortArray(totalSamples)
+
+            val notes = if (isHorizon) {
+                doubleArrayOf(440.0, 554.37, 659.25, 880.0) // A4, C#5, E5, A5
+            } else {
+                doubleArrayOf(293.66, 369.99, 440.0, 587.33) // D4, F#4, A4, D5
+            }
+            val chord = if (isHorizon) {
+                doubleArrayOf(220.0, 329.63, 415.30, 554.37, 659.25) // Amaj7
+            } else {
+                doubleArrayOf(146.83, 220.0, 293.66, 369.99, 554.37, 659.25) // Dmaj9
+            }
+            val noteTimes = doubleArrayOf(0.36, 0.56, 0.76, 0.96)
+            var swellPhase = 0.0
+
+            for (i in 0 until totalSamples) {
+                val t = i.toDouble() / sr
+                val u = i.toDouble() / totalSamples.toDouble()
+                val fadeOut = if (u > 0.80) ((1.0 - u) / 0.20).coerceIn(0.0, 1.0) else 1.0
+                val fadeIn = (t / 0.03).coerceIn(0.0, 1.0)
+                var mix = 0.0
+
+                // 1. Opening swell / relay thump (0.0 -> 0.55s)
+                if (t < 0.58) {
+                    if (isHorizon) {
+                        val thumpEnv = exp(-t * 14.0)
+                        val tf = 98.0 - 46.0 * min(1.0, t / 0.18)
+                        mix += sin(2.0 * PI * tf * t) * thumpEnv * 0.50
+                        // Subtle rising radar sweep
+                        val rf = 220.0 + 480.0 * (t / 0.58)
+                        swellPhase += 2.0 * PI * rf / sr
+                        val rEnv = sin(PI * (t / 0.58)).coerceAtLeast(0.0) * 0.14
+                        mix += sin(swellPhase) * rEnv
+                    } else {
+                        val sU = (t / 0.58).coerceIn(0.0, 1.0)
+                        val sFreq = 52.0 + 62.0 * (sU * sU)
+                        swellPhase += 2.0 * PI * sFreq / sr
+                        val sEnv = sin(PI * sU).coerceAtLeast(0.0) * 0.36
+                        mix += (sin(swellPhase) + 0.32 * sin(swellPhase * 2.0)) * sEnv
+                    }
+                }
+
+                // 2. Catchy 4-note rising synth arpeggio (0.36s .. 1.55s)
+                for (n in notes.indices) {
+                    val dt = t - noteTimes[n]
+                    if (dt in 0.0..0.65) {
+                        val freq = notes[n]
+                        val env = (dt / 0.008).coerceIn(0.0, 1.0) * exp(-dt * if (isHorizon) 5.8 else 4.2)
+                        val body = if (isHorizon) {
+                            val mod = sin(2.0 * PI * freq * 2.0 * dt) * 0.55 * exp(-dt * 12.0)
+                            sin(2.0 * PI * freq * dt + mod) + 0.30 * sin(2.0 * PI * freq * 1.003 * dt)
+                        } else {
+                            sin(2.0 * PI * freq * dt) +
+                                0.36 * sin(2.0 * PI * freq * 2.0 * dt) * exp(-dt * 9.0) +
+                                0.25 * sin(2.0 * PI * freq * 1.004 * dt)
+                        }
+                        mix += body * env * 0.24
+                    }
+                }
+
+                // 3. Dramatic ignition bass drop + lush shimmer resolve chord (1.20s -> 2.05s)
+                val ct = t - 1.20
+                if (ct >= 0.0) {
+                    val bassFreq = if (isHorizon) 55.0 else 73.42 // A1 vs D2
+                    val dropEnv = exp(-ct * 4.5) * 0.44
+                    mix += sin(2.0 * PI * bassFreq * ct) * dropEnv
+
+                    val cAttack = (ct / 0.045).coerceIn(0.0, 1.0)
+                    val cDecay = exp(-ct * 2.15)
+                    var cSum = 0.0
+                    for (cf in chord) {
+                        cSum += sin(2.0 * PI * cf * ct) + 0.16 * sin(2.0 * PI * cf * 1.003 * ct)
+                    }
+                    mix += (cSum / chord.size) * cAttack * cDecay * 0.56
+
+                    // Sparkling high lock-on bell (Horizon double ping / Glass halo chime)
+                    if (isHorizon) {
+                        if (ct in 0.05..0.55) {
+                            val p1 = ct - 0.05
+                            mix += sin(2.0 * PI * 1318.51 * p1) * exp(-p1 * 8.0) * 0.22 // E6
+                        }
+                        if (ct in 0.18..0.80) {
+                            val p2 = ct - 0.18
+                            mix += sin(2.0 * PI * 1760.0 * p2) * exp(-p2 * 6.0) * 0.24 // A6
+                        }
+                    } else if (ct in 0.02..0.85) {
+                        mix += sin(2.0 * PI * 1174.66 * ct) * exp(-ct * 4.5) * 0.18 // D6 halo
+                    }
+                }
+
+                val limited = tanh(mix * 1.15) * fadeIn * fadeOut * 0.80
+                pcm[i] = (limited * Short.MAX_VALUE)
+                    .toInt()
+                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                    .toShort()
+            }
+
+            playPcmBuffer(pcm, durMs.toLong(), duckMusic = false, tag = "cinematic_boot_sfx")
+        }
+    }
+
     /** Warm melodic pit-radio double chime (C6 -> E6 glass/marimba rise). */
     private suspend fun playPitRadioDoubleBeep() = playRichSequence(
         listOf(

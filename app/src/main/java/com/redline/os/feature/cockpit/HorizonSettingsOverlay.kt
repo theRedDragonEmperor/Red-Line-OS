@@ -103,17 +103,17 @@ internal fun rememberHorizonPalette(isDay: Boolean): HorizonPalette {
     )
     val textT = ((dayT - 0.14f) / 0.72f).coerceIn(0f, 1f).let { (it * it) * (3f - (2f * it)) }
     return remember(dayT, textT, isDay) {
-        val lineCol = androidx.compose.ui.graphics.lerp(Color(0xFFE6EEF7), Color(0xFF18314A), dayT)
+        val lineCol = androidx.compose.ui.graphics.lerp(Color(0xFFE6EEF7), Color(0xFF1E3A5F), dayT)
         HorizonPalette(
-            bg = androidx.compose.ui.graphics.lerp(Color(0xFF0E161F), Color(0xFFEAF1F8), dayT),
-            panel = androidx.compose.ui.graphics.lerp(Color(0xE8101821), Color(0xF2F7FAFE), dayT),
-            disc = androidx.compose.ui.graphics.lerp(Color(0xDC0C131B), Color(0xEAEDF4FB), dayT),
-            ink = androidx.compose.ui.graphics.lerp(Color(0xFFFFFFFF), Color(0xFF0F1E2E), textT),
+            bg = androidx.compose.ui.graphics.lerp(Color(0xFF0E161F), Color(0xFFEFF4FA), dayT),
+            panel = androidx.compose.ui.graphics.lerp(Color(0xE8101821), Color(0xF7FFFFFF), dayT),
+            disc = androidx.compose.ui.graphics.lerp(Color(0xDC0C131B), Color(0xF0EDF4FB), dayT),
+            ink = androidx.compose.ui.graphics.lerp(Color(0xFFFFFFFF), Color(0xFF0B1726), textT),
             line = lineCol,
-            lineSoft = lineCol.copy(alpha = 0.34f + 0.14f * dayT),
-            lineDim = lineCol.copy(alpha = 0.16f + 0.05f * dayT),
+            lineSoft = lineCol.copy(alpha = 0.34f + 0.16f * dayT),
+            lineDim = lineCol.copy(alpha = 0.16f + 0.08f * dayT),
             warn = androidx.compose.ui.graphics.lerp(Color(0xFFF59E0B), Color(0xFFB45309), dayT),
-            danger = androidx.compose.ui.graphics.lerp(Color(0xFFEF4444), Color(0xFFDC2626), dayT),
+            danger = androidx.compose.ui.graphics.lerp(Color(0xFFEF4444), Color(0xFFB91C1C), dayT),
             ok = androidx.compose.ui.graphics.lerp(Color(0xFF34D399), Color(0xFF047857), dayT),
             isDay = isDay,
         )
@@ -440,13 +440,10 @@ private fun HorizonMapTab(
     val extra = LocalCockpitExtraActions.current
     HorizonWireSection("TACTICAL MAP FX", palette) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HorizonWireToggle("Heading Cone", "Forward 3D FOV beam on arrow", prefs.mapHeadingConeEnabled, palette, Modifier.weight(1f)) { extra.onSetMapHeadingCone(!prefs.mapHeadingConeEnabled) }
             HorizonWireToggle("Range Rings", "500m / 1km / 2km scale rings", prefs.mapRangeRingsEnabled, palette, Modifier.weight(1f)) { extra.onSetMapRangeRings(!prefs.mapRangeRingsEnabled) }
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HorizonWireToggle("Lean Horizon Tilt", "Corner bank horizon wing arc", prefs.mapLeanHorizonEnabled, palette, Modifier.weight(1f)) { extra.onSetMapLeanHorizon(!prefs.mapLeanHorizonEnabled) }
-            HorizonWireToggle("Compass Rose", "Rotating N/E/S/W heading ring", prefs.mapCompassRoseEnabled, palette, Modifier.weight(1f)) { extra.onSetMapCompassRose(!prefs.mapCompassRoseEnabled) }
         }
+        HorizonWireToggle("Compass Tape", "Top scrolling N/E/S/W heading bar", prefs.mapCompassRoseEnabled, palette, Modifier.fillMaxWidth()) { extra.onSetMapCompassRose(!prefs.mapCompassRoseEnabled) }
     }
     HorizonWireSection("OFFLINE MAP CACHE", palette) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

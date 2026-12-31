@@ -219,7 +219,7 @@ data class UserPrefs(
     val lyricsFontSize: LyricsFontSize = LyricsFontSize.NORMAL,
     val roadAlertsEnabled: Boolean = true,
     val trafficOverlayEnabled: Boolean = false,
-    val mapHeadingConeEnabled: Boolean = true,
+    val mapHeadingConeEnabled: Boolean = false,
     val mapRangeRingsEnabled: Boolean = true,
     val mapLeanHorizonEnabled: Boolean = true,
     val mapCompassRoseEnabled: Boolean = true,

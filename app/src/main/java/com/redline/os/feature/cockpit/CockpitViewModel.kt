@@ -500,6 +500,7 @@ class CockpitViewModel @Inject constructor(
 
     fun playBootGantryBeep(step: Int) = ttsEngine.playBootGantryBeep(step)
     fun playLightsOutChime() = ttsEngine.playLightsOutChime()
+    fun playCinematicBootSound(isHorizon: Boolean) = ttsEngine.playCinematicBootSound(isHorizon)
     fun playSosBeep() = ttsEngine.playSosBeep()
 
     fun triggerCrashSos(impactG: Float) {

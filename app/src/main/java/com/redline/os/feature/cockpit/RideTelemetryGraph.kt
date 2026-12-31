@@ -142,7 +142,7 @@ fun RideTelemetryGraph(
 
                 // Dashed 0° lean reference line
                 drawLine(
-                    color = Color.White.copy(alpha = 0.14f),
+                    color = c.textPrimary.copy(alpha = 0.16f),
                     start = Offset(0f, midY),
                     end = Offset(w, midY),
                     strokeWidth = 1.dp.toPx(),

@@ -225,7 +225,6 @@ import com.redline.os.feature.media.ReactiveVisualizerHalo
 import com.redline.os.feature.media.LyricsResult
 import com.redline.os.feature.navigation.GeoPoint
 import com.redline.os.feature.navigation.MapArrivalEtaPill
-import com.redline.os.feature.navigation.MapCompassRoseOverlay
 import com.redline.os.feature.navigation.MapContentPadding
 import com.redline.os.feature.navigation.MapHorizonCompassTape
 import com.redline.os.feature.navigation.MapLeanHorizonOverlay
@@ -1623,7 +1622,7 @@ private fun MapPanelContainer(
                 orientationMode = prefs.mapOrientation,
                 riderMarkerStyle = prefs.riderMarker,
                 trafficOverlayEnabled = prefs.trafficOverlayEnabled,
-                headingConeEnabled = prefs.mapHeadingConeEnabled,
+                headingConeEnabled = false,
                 rangeRingsEnabled = prefs.mapRangeRingsEnabled,
                 contentPadding = MapContentPadding(topFrac = 0.10f, bottomFrac = 0.09f),
                 isActive = isMapActive,
@@ -1721,16 +1720,6 @@ private fun MapPanelContainer(
                     isHorizonStyle = false,
                     isDaylight = prefs.isDaylight,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp),
-                )
-            }
-            // Sleek rotating Mini Compass Rose anchored cleanly along the open left edge
-            if (prefs.mapCompassRoseEnabled) {
-                MapCompassRoseOverlay(
-                    bearingDeg = telemetry.bearingDeg,
-                    accentColor = c.accent,
-                    isHorizonStyle = false,
-                    isDaylight = prefs.isDaylight,
-                    modifier = Modifier.align(Alignment.CenterStart),
                 )
             }
             // Top HUD Strip: Turn Banner + Route / GPX + Speed Sign + Compass (balanced center axis)
@@ -2952,7 +2941,7 @@ private fun MediaDeckPanel(
                                     TacticalSlider(
                                         value = smoothVolFrac.coerceIn(0f, 1f),
                                         accentColor = smoothGlow,
-                                        trackColor = Color.White.copy(alpha = 0.16f),
+                                        trackColor = c.textPrimary.copy(alpha = 0.16f),
                                         onValueChange = { frac ->
                                             val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                                             val target = (frac * max).toInt().coerceIn(0, max)
@@ -2993,7 +2982,7 @@ private fun MediaDeckPanel(
                 TacticalSlider(
                     value = if (draggingSeek) dragFraction else smoothProgress,
                     accentColor = if (showArt) smoothGlow else c.accent,
-                    trackColor = Color.White.copy(alpha = 0.12f),
+                    trackColor = c.textPrimary.copy(alpha = 0.14f),
                     onValueChange = {
                         draggingSeek = true
                         dragFraction = it
@@ -3027,7 +3016,7 @@ private fun MediaDeckPanel(
                 modifier = Modifier.weight(1f).height(46.dp),
                 icon = Icons.Rounded.SkipPrevious,
                 label = if (media.isPodcast) "-15s" else null,
-                bg = Color.White.copy(alpha = 0.08f),
+                bg = c.textPrimary.copy(alpha = 0.08f),
                 tint = c.textPrimary,
                 isPrimary = false,
                 onClick = { if (media.isPodcast) onSeekBy(-15_000L) else onPrev() }
@@ -3045,7 +3034,7 @@ private fun MediaDeckPanel(
                 modifier = Modifier.weight(1f).height(46.dp),
                 icon = Icons.Rounded.SkipNext,
                 label = if (media.isPodcast) "+15s" else null,
-                bg = Color.White.copy(alpha = 0.08f),
+                bg = c.textPrimary.copy(alpha = 0.08f),
                 tint = c.textPrimary,
                 isPrimary = false,
                 onClick = { if (media.isPodcast) onSeekBy(15_000L) else onNext() }
@@ -3080,6 +3069,7 @@ private fun MediaDeckPanel(
 /** Animated 7-bar MotoGP VU Equalizer — allocates zero infinite frame animations while paused! */
 @Composable
 private fun CyberEqualizerBars(isPlaying: Boolean, accent: Color) {
+    val c = LocalRedLineColors.current
     Row(
         modifier = Modifier.height(14.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -3091,7 +3081,7 @@ private fun CyberEqualizerBars(isPlaying: Boolean, accent: Color) {
                     modifier = Modifier
                         .width(2.5.dp)
                         .fillMaxHeight(0.22f)
-                        .background(if (idx % 2 == 0) accent.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.45f))
+                        .background(if (idx % 2 == 0) accent.copy(alpha = 0.65f) else c.textPrimary.copy(alpha = 0.40f))
                 )
             }
         } else {
@@ -3111,7 +3101,7 @@ private fun CyberEqualizerBars(isPlaying: Boolean, accent: Color) {
                     modifier = Modifier
                         .width(2.5.dp)
                         .fillMaxHeight(anim)
-                        .background(if (idx % 2 == 0) accent else Color.White.copy(alpha = 0.78f))
+                        .background(if (idx % 2 == 0) accent else c.textPrimary.copy(alpha = 0.72f))
                 )
             }
         }
@@ -3565,8 +3555,8 @@ private fun SyncedLyricsStage(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(0.9.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                                .background(c.textPrimary.copy(alpha = 0.08f))
+                                .border(0.9.dp, c.borderHairline.copy(alpha = 0.48f), CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(Icons.Rounded.Subtitles, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(18.dp))
@@ -4479,7 +4469,7 @@ private fun LiveRouteMiniCard(
                 .fillMaxWidth()
                 .height(4.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.14f)),
+                .background(c.textPrimary.copy(alpha = 0.14f)),
         ) {
             Box(
                 modifier = Modifier

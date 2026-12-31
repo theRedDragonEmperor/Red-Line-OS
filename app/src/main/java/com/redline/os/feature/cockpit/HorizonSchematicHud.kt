@@ -143,7 +143,6 @@ import com.redline.os.feature.media.LyricsResult
 import com.redline.os.feature.navigation.FuelStop
 import com.redline.os.feature.navigation.GeoPoint
 import com.redline.os.feature.navigation.MapArrivalEtaPill
-import com.redline.os.feature.navigation.MapCompassRoseOverlay
 import com.redline.os.feature.navigation.MapContentPadding
 import com.redline.os.feature.navigation.MapHorizonCompassTape
 import com.redline.os.feature.navigation.MapLeanHorizonOverlay
@@ -275,17 +274,17 @@ fun HorizonSchematicHud(
     )
     val textT = ((dayT - 0.14f) / 0.72f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
     val pal = remember(dayT, textT, isDay) {
-        val lineCol = lerp(Color(0xFFE6EEF7), Color(0xFF18314A), dayT)
+        val lineCol = lerp(Color(0xFFE6EEF7), Color(0xFF1E3A5F), dayT)
         HorizonPalette(
-            bg = lerp(Color(0xFF141D26), Color(0xFFE7EFF7), dayT),
-            panel = lerp(Color(0xC2101821), Color(0xECF5F9FD), dayT),
-            disc = lerp(Color(0xC20E161F), Color(0xE6EEF5FC), dayT),
-            ink = lerp(Color(0xFFFFFFFF), Color(0xFF0F1E2E), textT),
+            bg = lerp(Color(0xFF141D26), Color(0xFFEFF4FA), dayT),
+            panel = lerp(Color(0xC2101821), Color(0xF5FFFFFF), dayT),
+            disc = lerp(Color(0xC20E161F), Color(0xEEEDF4FB), dayT),
+            ink = lerp(Color(0xFFFFFFFF), Color(0xFF0B1726), textT),
             line = lineCol,
-            lineSoft = lineCol.copy(alpha = 0.34f + 0.14f * dayT),
-            lineDim = lineCol.copy(alpha = 0.17f + 0.05f * dayT),
+            lineSoft = lineCol.copy(alpha = 0.34f + 0.16f * dayT),
+            lineDim = lineCol.copy(alpha = 0.17f + 0.08f * dayT),
             warn = lerp(Color(0xFFF59E0B), Color(0xFFB45309), dayT),
-            danger = lerp(Color(0xFFEF4444), Color(0xFFDC2626), dayT),
+            danger = lerp(Color(0xFFEF4444), Color(0xFFB91C1C), dayT),
             ok = lerp(Color(0xFF34D399), Color(0xFF047857), dayT),
             isDay = isDay,
         )
@@ -353,7 +352,7 @@ fun HorizonSchematicHud(
             orientationMode = prefs.mapOrientation,
             riderMarkerStyle = prefs.riderMarker,
             trafficOverlayEnabled = prefs.trafficOverlayEnabled,
-            headingConeEnabled = prefs.mapHeadingConeEnabled,
+            headingConeEnabled = false,
             rangeRingsEnabled = prefs.mapRangeRingsEnabled,
             contentPadding = MapContentPadding(leftFrac = 0.26f, topFrac = 0.09f, rightFrac = 0.27f, bottomFrac = 0.11f),
             isActive = isMapActive,
@@ -1110,16 +1109,6 @@ private fun HorizonCenterNavStage(
         }
         AnimatedVisibility(visible = showStepsDrawer && activeRoute != null && activeRoute.steps.isNotEmpty(), enter = fadeIn(tween(180)), exit = fadeOut(tween(140)), modifier = Modifier.align(Alignment.TopCenter).padding(top = 60.dp)) {
             activeRoute?.let { HorizonStepsDrawer(it, palette, onOpenRouteLauncher, onCloseSteps) }
-        }
-        // Sleek rotating Mini Compass Rose in open bottom-left of the Horizon center nav stage
-        if (prefs.mapCompassRoseEnabled) {
-            MapCompassRoseOverlay(
-                bearingDeg = telemetry.bearingDeg,
-                accentColor = palette.warn,
-                isHorizonStyle = true,
-                isDaylight = palette.isDay,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 2.dp),
-            )
         }
         val totalPins = hazardPins.size + memoPins.size + (if (parkingPin != null) 1 else 0)
         AnimatedVisibility(visible = showCachePopover, enter = fadeIn(tween(180)), exit = fadeOut(tween(140)), modifier = Modifier.align(Alignment.CenterEnd).padding(end = 42.dp)) {

@@ -164,23 +164,23 @@ private fun buildInsetBorderBrush(
 }
 
 private fun buildCardFillBrush(c: RedLineColors, daylightT: Float, horizonT: Float): Brush {
-    val flatHorizon = lerp(Color(0xEC101821), Color(0xF0F5F9FD), daylightT)
+    val flatHorizon = lerp(Color(0xEC101821), Color(0xF6FAFCFF), daylightT)
     return Brush.verticalGradient(
         colors = listOf(
-            lerp(lerp(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.84f), daylightT), flatHorizon, horizonT),
-            lerp(lerp(c.surfaceCard.copy(alpha = 0.56f), c.surfaceCard.copy(alpha = 0.70f), daylightT), flatHorizon, horizonT),
-            lerp(lerp(c.bgPanel.copy(alpha = 0.72f), Color(0xFFEAF2FC).copy(alpha = 0.78f), daylightT), flatHorizon, horizonT),
+            lerp(lerp(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.94f), daylightT), flatHorizon, horizonT),
+            lerp(lerp(c.surfaceCard.copy(alpha = 0.56f), c.surfaceCard.copy(alpha = 0.86f), daylightT), flatHorizon, horizonT),
+            lerp(lerp(c.bgPanel.copy(alpha = 0.72f), Color(0xFFEEF4FB).copy(alpha = 0.90f), daylightT), flatHorizon, horizonT),
         ),
     )
 }
 
 private fun buildInsetCardFillBrush(c: RedLineColors, daylightT: Float, horizonT: Float): Brush {
-    val flatHorizon = lerp(Color(0xD60D151D), Color(0xE8EAF2FA), daylightT)
+    val flatHorizon = lerp(Color(0xD60D151D), Color(0xEEF1F6FC), daylightT)
     return Brush.verticalGradient(
         colors = listOf(
-            lerp(lerp(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.72f), daylightT), flatHorizon, horizonT),
-            lerp(lerp(c.surfaceCard.copy(alpha = 0.46f), Color(0xFFF1F6FD).copy(alpha = 0.62f), daylightT), flatHorizon, horizonT),
-            lerp(lerp(c.bgPanel.copy(alpha = 0.58f), Color(0xFFE2ECF8).copy(alpha = 0.68f), daylightT), flatHorizon, horizonT),
+            lerp(lerp(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.84f), daylightT), flatHorizon, horizonT),
+            lerp(lerp(c.surfaceCard.copy(alpha = 0.46f), Color(0xFFF4F8FD).copy(alpha = 0.78f), daylightT), flatHorizon, horizonT),
+            lerp(lerp(c.bgPanel.copy(alpha = 0.58f), Color(0xFFE7EFF9).copy(alpha = 0.82f), daylightT), flatHorizon, horizonT),
         ),
     )
 }
@@ -337,21 +337,21 @@ private val LiquidGlassDark = RedLineColors(
     danger = Color(0xFFFB7185),
 )
 
-// Apple Liquid Glass Daylight: airy crystal white frost with crisp sunlight legibility
+// Apple Liquid Glass Daylight: luminous porcelain frost with crisp sunlight legibility
 private val LiquidGlassDaylight = RedLineColors(
-    bgVoid = Color(0xFF000000),
-    bgCockpit = Color(0xFFDCE8F7),
-    bgPanel = Color(0xB8FFFFFF),          // ~72% frosted white glass for sunlight contrast
-    surfaceCard = Color(0xB0FFFFFF),      // ~69% crisp frosted card
-    surfaceElevated = Color(0xD4FFFFFF),  // ~83% raised glossy pill
-    borderHairline = Color(0xEB94A3B8),   // legible cool-slate glass edge in bright light
-    textPrimary = Color(0xFF0F172A),
-    textSecondary = Color(0xFF1E293B),
+    bgVoid = Color(0xFFE2EBF6),
+    bgCockpit = Color(0xFFE6EEF8),
+    bgPanel = Color(0xDBFFFFFF),          // ~86% crisp porcelain frost for bright sunlight
+    surfaceCard = Color(0xD4FFFFFF),      // ~83% luminous frosted card
+    surfaceElevated = Color(0xECFFFFFF),  // ~92% raised glossy pill
+    borderHairline = Color(0xC894A3B8),   // clean cool-slate hairline edge
+    textPrimary = Color(0xFF0B1220),
+    textSecondary = Color(0xFF334155),
     accent = Color(0xFFDC2626),
     secondaryGlow = Color(0xFF0284C7),
-    success = Color(0xFF059669),
-    warning = Color(0xFFD97706),
-    danger = Color(0xFFE11D48),
+    success = Color(0xFF047857),
+    warning = Color(0xFFB45309),
+    danger = Color(0xFFBE123C),
 )
 
 // Horizon Blueprint Dark: matte architectural slate + crisp monochrome wireframe rims

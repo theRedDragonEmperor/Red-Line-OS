@@ -89,7 +89,7 @@ object ReleaseNotes {
             filtered.add(
                 WhatsNewEntry(
                     tagLabel = u.tagLabel.trim().take(12).ifBlank { "update" },
-                    title = cleanTitle.take(90),
+                    title = if (cleanTitle.length > 140) cleanTitle.take(140).substringBeforeLast(' ').ifBlank { cleanTitle.take(140) } else cleanTitle,
                     highlights = u.highlights.take(3),
                 )
             )

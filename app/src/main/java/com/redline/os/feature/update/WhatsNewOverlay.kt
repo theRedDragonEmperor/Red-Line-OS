@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -19,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -26,8 +26,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.redline.os.core.ui.theme.GlassTopReflection
@@ -39,8 +41,8 @@ import com.redline.os.core.ui.theme.redLineInsetCard
 
 /**
  * Compact one-time Liquid Glass overview popup shown once after installing an update.
- * - Single update: crisp 3–5 bullet list.
- * - 2+ distinct updates installed together: clean grouped update cards inside the same popup.
+ * Uses a weighted scrollable body so the header and bottom "Got It" button ALWAYS
+ * stay completely visible on short landscape phones, foldables, and tablets.
  */
 @Composable
 fun WhatsNewOverlay(
@@ -48,19 +50,21 @@ fun WhatsNewOverlay(
     onDismiss: () -> Unit,
 ) {
     val c = LocalRedLineColors.current
+    val scrollState = rememberScrollState()
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.62f))
+            .background(Color.Black.copy(alpha = 0.66f))
             .clickable(onClick = onDismiss)
-            .padding(horizontal = 24.dp, vertical = 18.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .widthIn(max = if (info.isMultiUpdate) 540.dp else 470.dp)
+                .widthIn(max = if (info.isMultiUpdate) 580.dp else 490.dp)
                 .fillMaxWidth()
-                .redLineGlassCard(cornerOverride = 24.dp, accentRim = c.accent)
+                .redLineGlassCard(cornerOverride = 22.dp, accentRim = c.accent)
                 .clickable(enabled = false) {},
         ) {
             Box(
@@ -70,38 +74,43 @@ fun WhatsNewOverlay(
                 GlassTopReflection()
             }
             Column(
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Header
+                // Pinned Header (never clipped)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f).padding(end = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .redLineGlassControl(active = true, accentColor = c.accent, cornerOverride = 12.dp),
+                                .size(36.dp)
+                                .redLineGlassControl(active = true, accentColor = c.accent, cornerOverride = 11.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 Icons.Rounded.AutoAwesome,
                                 contentDescription = null,
                                 tint = Color.White,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
                                 text = info.title,
                                 color = c.textPrimary,
-                                fontSize = 16.sp,
+                                fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Black,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = if (info.isMultiUpdate) {
@@ -110,8 +119,10 @@ fun WhatsNewOverlay(
                                     "Update installed • Quick overview"
                                 },
                                 color = c.textSecondary,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -129,25 +140,35 @@ fun WhatsNewOverlay(
                     }
                 }
 
-                // Body: grouped update cards ONLY when 2+ updates were installed; otherwise simple bullets
-                if (info.isMultiUpdate) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 240.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                // Crisp top divider separating pinned header from scrollable items
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(c.borderHairline.copy(alpha = 0.55f)),
+                )
+
+                // Weighted Scrollable Body — shrinks smoothly on short screens so footer button is NEVER squished
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .clip(RoundedCornerShape(12.dp))
+                        .verticalScroll(scrollState)
+                        .padding(vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    if (info.isMultiUpdate) {
                         info.entries.forEachIndexed { idx, entry ->
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .redLineInsetCard(
-                                        cornerOverride = 14.dp,
+                                        cornerOverride = 12.dp,
                                         accentRim = if (idx == 0) c.accent.copy(alpha = 0.55f) else null,
                                     )
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                                    .padding(horizontal = 11.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -164,13 +185,17 @@ fun WhatsNewOverlay(
                                             color = if (idx == 0) Color.White else c.textPrimary,
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Black,
+                                            maxLines = 1,
                                         )
                                     }
                                     Text(
                                         text = entry.title,
                                         color = c.textPrimary,
-                                        fontSize = 11.5.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
+                                        lineHeight = 15.sp,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
@@ -182,32 +207,31 @@ fun WhatsNewOverlay(
                                         Box(
                                             modifier = Modifier
                                                 .padding(top = 5.dp)
-                                                .size(5.dp)
-                                                .background(c.accent, CircleShape)
+                                                .size(4.5.dp)
+                                                .background(c.accent, CircleShape),
                                         )
                                         Text(
                                             text = bullet,
                                             color = c.textSecondary,
-                                            fontSize = 10.5.sp,
-                                            lineHeight = 14.sp,
+                                            fontSize = 10.sp,
+                                            lineHeight = 13.5.sp,
                                         )
                                     }
                                 }
                             }
                         }
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    } else {
                         info.highlights.forEach { bullet ->
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.Top,
+                                modifier = Modifier.padding(vertical = 2.dp),
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .padding(top = 5.dp)
-                                        .size(7.dp)
-                                        .background(c.accent, CircleShape)
+                                        .size(6.5.dp)
+                                        .background(c.accent, CircleShape),
                                 )
                                 Text(
                                     text = bullet,
@@ -221,13 +245,53 @@ fun WhatsNewOverlay(
                     }
                 }
 
+                // Bottom divider + subtle scroll hint when more updates lie below
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(1.dp)
+                            .background(c.borderHairline.copy(alpha = 0.55f)),
+                    )
+                    if (scrollState.canScrollForward) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = c.textSecondary,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = "Scroll for more",
+                                color = c.textSecondary,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(1.dp)
+                                .background(c.borderHairline.copy(alpha = 0.55f)),
+                        )
+                    }
+                }
+
+                // Pinned Full-Height Footer Button (ALWAYS visible & crisp!)
                 Button(
                     onClick = onDismiss,
                     colors = ButtonDefaults.buttonColors(containerColor = c.accent),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp),
+                        .height(42.dp),
                 ) {
                     Text(
                         text = "Got It",

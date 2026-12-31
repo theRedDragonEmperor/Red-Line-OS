@@ -210,6 +210,7 @@ class MainActivity : ComponentActivity() {
                             accentColor = Color(prefs.brandAccent.hex),
                             isHorizonStyle = prefs.horizonHudEnabled,
                             isDaylight = prefs.isDaylight,
+                            onBootSfx = { viewModel.playCinematicBootSound(prefs.horizonHudEnabled) },
                             onGantryLight = viewModel::playBootGantryBeep,
                             onLightsOut = viewModel::playLightsOutChime,
                             onFinished = finishBoot,

@@ -478,7 +478,7 @@ fun RideCompleteOverlay(
             }
 
             // 15s Auto-Dismiss Strip
-            Box(modifier = Modifier.fillMaxWidth().height(3.5.dp).background(Color.White.copy(alpha = 0.14f))) {
+            Box(modifier = Modifier.fillMaxWidth().height(3.5.dp).background(c.textPrimary.copy(alpha = 0.14f))) {
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
