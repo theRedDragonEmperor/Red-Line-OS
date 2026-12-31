@@ -4,7 +4,7 @@
 
 ---
 
-> **Implementation Status:** Core Android implementation live in `app/src/main/java/com/redline/os/` (incl. `RedLineRepository`, `LibraryScreen`, `GpxParser`, `GpxExporter`, and `WatchCompanionBridge`).
+> **Implementation Status:** Live in `app/src/main/java/com/redline/os/` (**78 Kotlin files**, incl. `RedLineRepository`, `LibraryScreen`, `GpxParser`, `GpxExporter`, `WatchCompanionBridge`, `AppUpdateManager`, `ReleaseNotes`, `WhatsNewOverlay`, `FeedbackRepository`, and `cloudflare/` Worker proxy).
 
 ---
 

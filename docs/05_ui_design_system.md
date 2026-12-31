@@ -1,7 +1,7 @@
 # 05 — UI Design System ("Tactical Motorsport")
 
 > **Visual Identity:** Deep OLED dark surfaces, crisp `1dp` hairline borders, high-contrast tabular telemetry, and oversized glove-friendly touch targets across Night, Daylight, and OLED modes.  
-> **Implementation Status:** Live in `app/src/main/java/com/redline/os/core/ui/theme/RedLineTheme.kt`, `MotoGpBootOverlay.kt`, `OledMinimalHud.kt`, and `CockpitScreen.kt`.
+> **Implementation Status:** Live in `app/src/main/java/com/redline/os/core/ui/theme/RedLineTheme.kt`, `MotoGpBootOverlay.kt`, `OledMinimalHud.kt`, `HorizonSchematicHud.kt`, `HorizonSettingsOverlay.kt`, `SettingsScreen.kt`, and `CockpitScreen.kt`.
 
 ---
 
