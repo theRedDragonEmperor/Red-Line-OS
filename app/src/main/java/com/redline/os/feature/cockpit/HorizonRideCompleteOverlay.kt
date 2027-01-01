@@ -136,6 +136,13 @@ fun HorizonRideCompleteOverlay(
         if (h > 0L) String.format(Locale.US, "%dh %02dm", h, m)
         else String.format(Locale.US, "%02d:%02d", m, s)
     }
+    val paceLabel = remember(banner.distanceKm, banner.elapsedSec) {
+        if (banner.distanceKm < 0.2 || banner.elapsedSec <= 10L) "--"
+        else {
+            val secPerKm = (banner.elapsedSec / banner.distanceKm).toLong().coerceIn(1L, 99 * 60L)
+            String.format(Locale.US, "%d:%02d/KM", secPerKm / 60L, secPerKm % 60L)
+        }
+    }
     val secsLeft = ((remainingFrac.value * 15f).toInt()).coerceIn(0, 15)
 
     Box(
@@ -323,16 +330,39 @@ fun HorizonRideCompleteOverlay(
                             HorizonDebriefCell("AVG SPD", String.format(Locale.US, "%.0f", dispAvg), "KM/H", accentColor, pal, Modifier.weight(1f))
                             HorizonDebriefCell("CLIMB", String.format(Locale.US, "+%.0f", dispClimb), "M", pal.ok, pal, Modifier.weight(1f))
                         }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("PACE // $paceLabel", color = pal.ink.copy(alpha = 0.62f), fontSize = 8.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                            Text("PTS // ${banner.routePoints.size}", color = pal.ink.copy(alpha = 0.62f), fontSize = 8.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                        }
                     }
 
-                    // Right CAD Route Plot
+                    // Right CAD Route Plot + Speed Tempo Trace
                     Column(modifier = Modifier.weight(0.40f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         HorizonRouteWireframeBox(
                             points = banner.routePoints,
                             accentColor = accentColor,
                             pal = pal,
-                            modifier = Modifier.fillMaxWidth().height(138.dp),
+                            modifier = Modifier.fillMaxWidth().height(102.dp),
                         )
+
+                        if (banner.speedSamples.size >= 2) {
+                            RideSpeedSparkline(
+                                samples = banner.speedSamples,
+                                lineColor = pal.warn,
+                                labelColor = pal.ink.copy(alpha = 0.62f),
+                                isMono = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(pal.disc)
+                                    .border(1.dp, pal.lineSoft, RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                            )
+                        }
 
                         // Parking Pin Wire Button
                         Row(

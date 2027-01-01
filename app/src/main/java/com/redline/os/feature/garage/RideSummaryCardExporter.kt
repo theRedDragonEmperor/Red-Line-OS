@@ -76,12 +76,19 @@ object RideSummaryCardExporter {
         if (!saved) return false
 
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val paceStr = formatPace(summary.distanceKm, summary.elapsedSec)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(
                 Intent.EXTRA_TEXT,
-                "RedLine OS • ${summary.title} (${String.format(Locale.US, "%.1f km • avg %.0f km/h", summary.distanceKm, summary.avgSpeedKmh)})",
+                buildString {
+                    append("RedLine OS • ${summary.title}\n")
+                    append(String.format(Locale.US, "Dist: %.1f km • Max: %.0f km/h • Avg: %.0f km/h • Time: %s", summary.distanceKm, summary.maxSpeedKmh, summary.avgSpeedKmh, formatDuration(summary.elapsedSec)))
+                    if (paceStr != "--") append(" • Pace: $paceStr")
+                    if (summary.climbM >= 1f) append(" • Climb: +${summary.climbM.toInt()}m")
+                    if (summary.bikeName.isNotBlank()) append("\nBike: ${summary.bikeName}")
+                },
             )
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -216,11 +223,13 @@ object RideSummaryCardExporter {
             if (s.riderName.isNotBlank() && s.riderName != "Rider") append("${s.riderName.uppercase(Locale.US)} // ")
             append(s.bikeName.ifBlank { "REDLINE" }.uppercase(Locale.US))
         }
-        canvas.drawText(meta.take(38), frameRect.left + 28f, titleY + (if (isStory) 38f else 26f), monoPaint(lineSoft, if (isStory) 20f else 14f))
+        canvas.drawText(meta.take(28), frameRect.left + 28f, titleY + (if (isStory) 38f else 26f), monoPaint(lineSoft, if (isStory) 20f else 14f))
 
         val durStr = formatDuration(s.elapsedSec)
         val climbStr = if (s.climbM >= 1f) "+${s.climbM.toInt()}M" else "--"
         val peakStr = if (s.peakAltM >= 1f) "${s.peakAltM.toInt()}M" else "--"
+        val paceStr = formatPace(s.distanceKm, s.elapsedSec).uppercase(Locale.US)
+        val badge = rideCardBadge(s).uppercase(Locale.US)
         val stats = listOf(
             Triple("DIST", String.format(Locale.US, "%.1f", s.distanceKm), "KM"),
             Triple("TOP SPD", "${s.maxSpeedKmh.toInt()}", "KM/H"),
@@ -231,50 +240,58 @@ object RideSummaryCardExporter {
         )
 
         if (isStory) {
+            val badgePaint = monoPaint(okCol, 18f, 0.12f).apply { textAlign = Paint.Align.RIGHT }
+            canvas.drawText("[ $badge ]", frameRect.right - 28f, titleY + 38f, badgePaint)
+
             val mapRect = RectF(frameRect.left + 28f, titleY + 72f, frameRect.right - 28f, 1080f)
             canvas.drawRoundRect(mapRect, 14f, 14f, Paint().apply { color = panelHex })
             canvas.drawRoundRect(mapRect, 14f, 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.6f; color = lineSoft })
             drawGlowingRouteWithFlags(canvas, mapRect, s.routePoints, warnCol, 1.05f)
             canvas.drawText("TRACE // VECTOR PLOT (${s.routePoints.size} PTS)", mapRect.left + 22f, mapRect.top + 36f, monoPaint(lineSoft, 16f))
 
-            val gridTop = 1126f
+            val gridTop = 1122f
             val colGap = 20f
             val rowGap = 20f
             val cellW = (frameRect.width() - 56f - colGap) / 2f
-            val cellH = 152f
+            val cellH = 148f
             stats.forEachIndexed { idx, (lbl, v, u) ->
                 val col = idx % 2
                 val row = idx / 2
                 val r = RectF(frameRect.left + 28f + col * (cellW + colGap), gridTop + row * (cellH + rowGap), frameRect.left + 28f + col * (cellW + colGap) + cellW, gridTop + row * (cellH + rowGap) + cellH)
                 canvas.drawRoundRect(r, 12f, 12f, Paint().apply { color = panelHex })
                 canvas.drawRoundRect(r, 12f, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.4f; color = if (idx == 0) warnCol else lineSoft })
-                canvas.drawText(lbl, r.left + 24f, r.top + 38f, monoPaint(lineSoft, 18f))
-                canvas.drawText(v, r.left + 24f, r.top + 106f, monoPaint(if (idx == 0) warnCol else if (idx == 2) okCol else lineCol, 52f, 0.02f))
-                canvas.drawText(u, r.right - 22f, r.top + 106f, monoPaint(lineSoft, 18f).apply { textAlign = Paint.Align.RIGHT })
+                canvas.drawText(lbl, r.left + 24f, r.top + 36f, monoPaint(lineSoft, 18f))
+                canvas.drawText(v, r.left + 24f, r.top + 104f, monoPaint(if (idx == 0) warnCol else if (idx == 2) okCol else lineCol, 50f, 0.02f))
+                canvas.drawText(u, r.right - 22f, r.top + 104f, monoPaint(lineSoft, 18f).apply { textAlign = Paint.Align.RIGHT })
             }
+            val stripY = gridTop + 3 * (cellH + rowGap) + 22f
+            canvas.drawText("PACE $paceStr  •  POINTS ${s.routePoints.size}  •  BIKE ${s.bikeName.ifBlank { "REDLINE" }.uppercase(Locale.US).take(18)}", w / 2f, stripY, monoPaint(lineSoft, 17f, 0.09f).apply { textAlign = Paint.Align.CENTER })
             canvas.drawText("REDLINE OS  •  HORIZON BLUEPRINT SCHEMATIC  •  RIDE SAFE", w / 2f, frameRect.bottom - 42f, monoPaint(lineSoft, 18f, 0.14f).apply { textAlign = Paint.Align.CENTER })
         } else {
-            val leftW = 472f
-            val colGap = 12f
-            val rowGap = 12f
+            val badgePaint = monoPaint(okCol, 14f, 0.1f).apply { textAlign = Paint.Align.RIGHT }
+            canvas.drawText("[ $badge ]", frameRect.right - 28f, titleY + 20f, badgePaint)
+
+            val leftW = 486f
+            val colGap = 10f
+            val rowGap = 10f
             val cellW = (leftW - colGap) / 2f
-            val cellH = 104f
-            stats.take(4).forEachIndexed { idx, (lbl, v, u) ->
+            val cellH = 108f
+            stats.forEachIndexed { idx, (lbl, v, u) ->
                 val col = idx % 2
                 val row = idx / 2
-                val r = RectF(frameRect.left + 28f + col * (cellW + colGap), titleY + 52f + row * (cellH + rowGap), frameRect.left + 28f + col * (cellW + colGap) + cellW, titleY + 52f + row * (cellH + rowGap) + cellH)
+                val r = RectF(frameRect.left + 28f + col * (cellW + colGap), titleY + 44f + row * (cellH + rowGap), frameRect.left + 28f + col * (cellW + colGap) + cellW, titleY + 44f + row * (cellH + rowGap) + cellH)
                 canvas.drawRoundRect(r, 10f, 10f, Paint().apply { color = panelHex })
                 canvas.drawRoundRect(r, 10f, 10f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.4f; color = if (idx == 0) warnCol else lineSoft })
-                canvas.drawText(lbl, r.left + 16f, r.top + 28f, monoPaint(lineSoft, 14f))
-                canvas.drawText(v, r.left + 16f, r.top + 76f, monoPaint(if (idx == 0) warnCol else if (idx == 2) okCol else lineCol, 34f, 0.02f))
-                canvas.drawText(u, r.right - 14f, r.top + 76f, monoPaint(lineSoft, 13f).apply { textAlign = Paint.Align.RIGHT })
+                canvas.drawText(lbl, r.left + 14f, r.top + 24f, monoPaint(lineSoft, 12.5f))
+                canvas.drawText(v, r.left + 14f, r.top + 66f, monoPaint(if (idx == 0) warnCol else if (idx == 2) okCol else lineCol, 28f, 0.02f))
+                canvas.drawText(u, r.right - 12f, r.top + 66f, monoPaint(lineSoft, 11.5f).apply { textAlign = Paint.Align.RIGHT })
             }
-            val mapRect = RectF(frameRect.left + 520f, titleY + 12f, frameRect.right - 28f, frameRect.bottom - 52f)
+            val mapRect = RectF(frameRect.left + 530f, titleY + 44f, frameRect.right - 28f, titleY + 44f + 3 * cellH + 2 * rowGap)
             canvas.drawRoundRect(mapRect, 12f, 12f, Paint().apply { color = panelHex })
             canvas.drawRoundRect(mapRect, 12f, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.4f; color = lineSoft })
             drawGlowingRouteWithFlags(canvas, mapRect, s.routePoints, warnCol, 0.85f)
             canvas.drawText("VECTOR // ${s.routePoints.size} PTS", mapRect.left + 16f, mapRect.top + 28f, monoPaint(lineSoft, 13f))
-            canvas.drawText("ELEV $climbStr  •  PEAK $peakStr  •  HORIZON BLUEPRINT OS", frameRect.left + 28f, frameRect.bottom - 22f, monoPaint(lineSoft, 13f, 0.1f))
+            canvas.drawText("PACE $paceStr  •  ELEV $climbStr  •  PEAK $peakStr  •  HORIZON BLUEPRINT OS", frameRect.left + 28f, frameRect.bottom - 20f, monoPaint(lineSoft, 12.5f, 0.09f))
         }
 
         return bmp
@@ -308,16 +325,20 @@ object RideSummaryCardExporter {
         val titlePaint = makeBoldPaint(Color.WHITE, 64f)
         canvas.drawText(s.title.take(18), 104f, 258f, titlePaint)
         val subPaint = makePaint("#CBD5E1".toColorInt(), 30f)
-        canvas.drawText(riderLine.take(36), 104f, 306f, subPaint)
+        canvas.drawText(riderLine.take(30), 104f, 306f, subPaint)
 
         // Hero Tactical Map Frame (tall dramatic Instagram Story center)
         val mapRect = RectF(96f, 358f, w - 96f, 1088f)
         drawTacticalMapPanel(canvas, mapRect, s.routePoints, accent, badgeScale = 1.15f)
 
-        // 2x3 Detailed Telemetry Grid (NO Peak Lean)
         val durStr = formatDuration(s.elapsedSec)
         val climbStr = if (s.climbM >= 1f) "+${s.climbM.toInt()} m" else "—"
         val peakAltStr = if (s.peakAltM >= 1f) "${s.peakAltM.toInt()} m" else "—"
+        val paceStr = formatPace(s.distanceKm, s.elapsedSec)
+        val badge = rideCardBadge(s)
+
+        val badgePaint = makeBoldPaint("#F59E0B".toColorInt(), 22f, letterSpacing = 0.12f).apply { textAlign = Paint.Align.RIGHT }
+        canvas.drawText(badge.uppercase(Locale.US), w - 104f, 306f, badgePaint)
 
         val tiles = listOf(
             Triple("DISTANCE", String.format(Locale.US, "%.1f", s.distanceKm), "KM"),
@@ -327,7 +348,7 @@ object RideSummaryCardExporter {
             Triple("ELEV GAIN", climbStr, "CLIMB"),
             Triple("PEAK ALT", peakAltStr, "ALT"),
         )
-        val gridTop = 1138f
+        val gridTop = 1132f
         val colGap = 24f
         val rowGap = 22f
         val tileW = (w - 192f - colGap) / 2f
@@ -349,12 +370,17 @@ object RideSummaryCardExporter {
             )
         }
 
-        // Bottom Distance & Avg Speed Pill Footer
+        val metaLine = makePaint("#94A3B8".toColorInt(), 23f).apply {
+            textAlign = Paint.Align.CENTER
+            letterSpacing = 0.08f
+        }
+        canvas.drawText("PACE: $paceStr   •   ${s.routePoints.size} GPS PTS   •   ${s.bikeName.ifBlank { "REDLINE OS" }}", w / 2f, 1656f, metaLine)
+
         drawPillFooter(
             canvas = canvas,
             left = 96f,
             right = w - 96f,
-            centerY = 1712f,
+            centerY = 1718f,
             distanceKm = s.distanceKm,
             avgSpeedKmh = s.avgSpeedKmh,
             accent = accent,
@@ -388,27 +414,31 @@ object RideSummaryCardExporter {
             append(" • $dateStr")
         }
 
-        // Left Column: Header + 2x2 Detailed Stats (NO Peak Lean)
-        canvas.drawText("REDLINE OS  •  DEBRIEF", 66f, 88f, makeBoldPaint(accent, 20f, letterSpacing = 0.16f))
-        canvas.drawText(s.title.take(19), 66f, 144f, makeBoldPaint(Color.WHITE, 44f))
-        canvas.drawText(riderLine.take(36), 66f, 178f, makePaint("#94A3B8".toColorInt(), 19f))
+        canvas.drawText("REDLINE OS  •  ${rideCardBadge(s).uppercase(Locale.US)}", 66f, 84f, makeBoldPaint(accent, 19f, letterSpacing = 0.14f))
+        canvas.drawText(s.title.take(22), 66f, 134f, makeBoldPaint(Color.WHITE, 40f))
+        canvas.drawText(riderLine.take(44), 66f, 166f, makePaint("#94A3B8".toColorInt(), 18f))
 
         val durStr = formatDuration(s.elapsedSec)
+        val climbStr = if (s.climbM >= 1f) "+${s.climbM.toInt()}m" else "—"
+        val peakAltStr = if (s.peakAltM >= 1f) "${s.peakAltM.toInt()}m" else "—"
+        val paceStr = formatPace(s.distanceKm, s.elapsedSec)
         val tiles = listOf(
             Triple("DISTANCE", String.format(Locale.US, "%.1f", s.distanceKm), "KM"),
             Triple("MAX SPEED", "${s.maxSpeedKmh.toInt()}", "KM/H"),
             Triple("AVG SPEED", "${s.avgSpeedKmh.toInt()}", "KM/H"),
-            Triple("DURATION", durStr, if (s.climbM >= 1f) "+${s.climbM.toInt()}m" else "TIME"),
+            Triple("DURATION", durStr, "TIME"),
+            Triple("ELEV GAIN", climbStr, "CLIMB"),
+            Triple("PACE", paceStr, peakAltStr),
         )
-        val colGap = 14f
-        val rowGap = 14f
-        val tileW = (470f - colGap) / 2f
-        val tileH = 112f
+        val colGap = 12f
+        val rowGap = 11f
+        val tileW = (476f - colGap) / 2f
+        val tileH = 92f
         tiles.forEachIndexed { idx, (label, value, unit) ->
             val col = idx % 2
             val row = idx / 2
             val left = 66f + (col * (tileW + colGap))
-            val top = 212f + (row * (tileH + rowGap))
+            val top = 192f + (row * (tileH + rowGap))
             drawStatTile(
                 canvas = canvas,
                 rect = RectF(left, top, left + tileW, top + tileH),
@@ -416,11 +446,10 @@ object RideSummaryCardExporter {
                 value = value,
                 unit = unit,
                 highlightColor = if (idx == 0) accent else Color.WHITE,
-                valueSize = 36f,
+                valueSize = 29f,
             )
         }
 
-        // Right Column: Tactical Radar Map Panel + START/FINISH Flags
         val mapRect = RectF(564f, 68f, w - 64f, h - 118f)
         drawTacticalMapPanel(canvas, mapRect, s.routePoints, accent, badgeScale = 0.88f)
 
@@ -840,5 +869,20 @@ object RideSummaryCardExporter {
     private fun formatDate(epochMs: Long): String {
         val ts = if (epochMs > 0L) epochMs else System.currentTimeMillis()
         return SimpleDateFormat("dd MMM yyyy • HH:mm", Locale.US).format(Date(ts)).uppercase(Locale.US)
+    }
+
+    private fun formatPace(distanceKm: Double, elapsedSec: Long): String {
+        if (distanceKm < 0.2 || elapsedSec <= 10L) return "--"
+        val secPerKm = (elapsedSec / distanceKm).toLong().coerceIn(1L, 99 * 60L)
+        return String.format(Locale.US, "%d:%02d/km", secPerKm / 60L, secPerKm % 60L)
+    }
+
+    private fun rideCardBadge(s: RideShareSummary): String = when {
+        s.distanceKm >= 100.0 -> "Century Run"
+        s.climbM >= 500f -> "Summit Run"
+        s.distanceKm >= 40.0 -> "Long Haul"
+        s.avgSpeedKmh >= 55f -> "Highway Run"
+        s.distanceKm >= 10.0 -> "Road Cruiser"
+        else -> "Quick Spin"
     }
 }

@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,8 +45,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -53,11 +54,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -66,20 +70,21 @@ import androidx.compose.ui.unit.sp
 import com.redline.os.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val BootEmerald = Color(0xFF10B981)
-private val BootCyan = Color(0xFF38BDF8)
-private val BootEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+private val PrismEmerald = Color(0xFF10B981)
+private val PrismCyan = Color(0xFF38BDF8)
+private val PrismAmber = Color(0xFFF59E0B)
+private val BootEaseOut = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 
 /**
- * Dual-Style Cinematic Startup Sequence (~2.5s, 1-tap skip):
- * - Synced tightly to TtsEngine.playCinematicBootSound(isHorizonStyle):
- *   0.00s: Sub-swell / power relay thump + atmosphere ignition
- *   0.36s -> 0.96s: 4-note catchy rising arpeggio synced to 4 diagnostic stages
- *   1.20s: Bass drop + shimmer resolve chord -> shockwave burst + READY lock
- *   2.05s: Smooth cinematic exit (Glass bloom dissolve OR Horizon shutter aperture split)
+ * Completely Redesigned Dual-Style Cinematic Startup Sequence (~2.5s, 1-tap skip):
+ * - Liquid Glass: "Obsidian Prism Hyper-HUD" — sweeping aurora prism, floating frosted medallion,
+ *   rotating chromatic dual arcs, triple-ring lock shockwave, hairline progress pill & bloom exit.
+ * - Horizon OS: "Avionics Drafting Boot" — asymmetric CAD split console, live gyro reticle +
+ *   oscilloscope wave, 4-channel diagnostic matrix, 16-block power bar & vertical shutter exit.
  */
 @Composable
 fun MotoGpBootOverlay(
@@ -95,45 +100,36 @@ fun MotoGpBootOverlay(
     val currentOnFinished by rememberUpdatedState(onFinished)
     val currentOnBootSfx by rememberUpdatedState(onBootSfx)
 
-    var stageIndex by remember { mutableIntStateOf(0) } // 0..4 (4 = READY/ONLINE!)
+    var stageIndex by remember { mutableIntStateOf(0) } // 0..4 (4 = ONLINE/READY)
     var isReady by remember { mutableStateOf(false) }
     var isExiting by remember { mutableStateOf(false) }
     var finishedDispatched by remember { mutableStateOf(false) }
 
-    val logoScale = remember { Animatable(0.58f) }
-    val sheen = remember { Animatable(-0.5f) }
+    val entrance = remember { Animatable(0f) }
+    val sheen = remember { Animatable(-0.6f) }
     val shockwave = remember { Animatable(0f) }
     val progress = remember { Animatable(0f) }
     val exitFrac = remember { Animatable(0f) }
 
-    val inf = rememberInfiniteTransition(label = "bootAmbient")
-    val orbitState = inf.animateFloat(
+    val inf = rememberInfiniteTransition(label = "bootInf")
+    val spinState = inf.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart),
-        label = "bootOrbit",
+        animationSpec = infiniteRepeatable(tween(4600, easing = LinearEasing), RepeatMode.Restart),
+        label = "bootSpin",
     )
-    val scanState = inf.animateFloat(
+    val waveState = inf.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart),
-        label = "bootScan",
+        animationSpec = infiniteRepeatable(tween(1350, easing = LinearEasing), RepeatMode.Restart),
+        label = "bootWave",
     )
 
-    val activeAccent by animateColorAsState(
-        targetValue = if (isReady) BootEmerald else accentColor,
-        animationSpec = tween(260, easing = BootEase),
-        label = "bootActiveAccent",
-    )
-
-    fun triggerExit(fast: Boolean) {
-        if (isExiting) return
+    fun triggerExit() {
+        if (isExiting || finishedDispatched) return
         isExiting = true
         scope.launch {
-            exitFrac.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = if (fast) 240 else 480, easing = BootEase),
-            )
+            exitFrac.animateTo(1f, tween(if (isHorizonStyle) 430 else 470, easing = BootEaseOut))
             if (!finishedDispatched) {
                 finishedDispatched = true
                 currentOnFinished()
@@ -142,38 +138,25 @@ fun MotoGpBootOverlay(
     }
 
     LaunchedEffect(Unit) {
-        // Kick off catchy dual-style PCM signature right at t=0
         currentOnBootSfx()
-
-        // Animate emblem pop & smooth continuous progress bar synced to musical phrases
+        launch { entrance.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow)) }
+        launch { progress.animateTo(1f, tween(1360, easing = BootEaseOut)) }
         launch {
-            logoScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.66f, stiffness = Spring.StiffnessMediumLow),
-            )
+            delay(180L)
+            sheen.animateTo(1.65f, tween(820, easing = BootEaseOut))
         }
-        launch {
-            progress.animateTo(1f, tween(durationMillis = 1240, easing = CubicBezierEasing(0.32f, 0.0f, 0.25f, 1f)))
-        }
-        launch {
-            delay(300L)
-            sheen.animateTo(1.5f, tween(durationMillis = 920, easing = BootEase))
-        }
-
-        // Synchronized 4-beat arpeggio stages (0.36s, 0.56s, 0.76s, 0.96s)
-        delay(360L); stageIndex = 1
-        delay(200L); stageIndex = 2
-        delay(200L); stageIndex = 3
-        delay(200L); stageIndex = 4
-
-        // Dramatic bass drop & shimmer lock-on chord (t = 1.20s)
+        delay(270L)
+        stageIndex = 1
+        delay(230L)
+        stageIndex = 2
+        delay(230L)
+        stageIndex = 3
         delay(240L)
+        stageIndex = 4
         isReady = true
-        launch {
-            shockwave.animateTo(1f, tween(durationMillis = 680, easing = BootEase))
-        }
-        delay(820L)
-        triggerExit(fast = false)
+        launch { shockwave.animateTo(1f, tween(760, easing = BootEaseOut)) }
+        delay(980L)
+        triggerExit()
     }
 
     Box(
@@ -182,682 +165,768 @@ fun MotoGpBootOverlay(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = { triggerExit(fast = true) },
+                onClick = { triggerExit() },
             ),
     ) {
         if (isHorizonStyle) {
-            HorizonBlueprintBootContent(
-                accent = activeAccent,
-                baseAccent = accentColor,
+            HorizonAvionicsBoot(
+                accentColor = accentColor,
                 isDaylight = isDaylight,
                 stageIndex = stageIndex,
                 isReady = isReady,
-                logoScale = logoScale.value,
-                progressState = progress.asState(),
-                shockwaveState = shockwave.asState(),
-                orbitState = orbitState,
-                scanState = scanState,
-                exitFrac = exitFrac.value,
+                entrance = entrance.asState(),
+                shockwave = shockwave.asState(),
+                progress = progress.asState(),
+                exitFrac = exitFrac.asState(),
+                spinState = spinState,
+                waveState = waveState,
             )
         } else {
-            LiquidGlassBootContent(
-                accent = activeAccent,
-                baseAccent = accentColor,
+            LiquidGlassPrismBoot(
+                accentColor = accentColor,
                 isDaylight = isDaylight,
                 stageIndex = stageIndex,
                 isReady = isReady,
-                logoScale = logoScale.value,
-                sheenFrac = sheen.value,
-                progressState = progress.asState(),
-                shockwaveState = shockwave.asState(),
-                orbitState = orbitState,
-                exitFrac = exitFrac.value,
+                entrance = entrance.asState(),
+                sheen = sheen.asState(),
+                shockwave = shockwave.asState(),
+                progress = progress.asState(),
+                exitFrac = exitFrac.asState(),
+                spinState = spinState,
+                waveState = waveState,
             )
         }
     }
 }
 
-/**
- * 1. LIQUID GLASS CINEMATIC BOOT:
- * Aurora radial bloom, counter-rotating specular glass rings, liquid light-sheen logo reveal,
- * clean centered hero typography, smooth capsule progress bar, and radial bloom exit.
- */
+/* ──────────────────────────────────────────────────────────────────────────
+ * 1) LIQUID GLASS — "Obsidian Prism Hyper-HUD"
+ * ────────────────────────────────────────────────────────────────────────── */
 @Composable
-private fun LiquidGlassBootContent(
-    accent: Color,
-    baseAccent: Color,
+private fun LiquidGlassPrismBoot(
+    accentColor: Color,
     isDaylight: Boolean,
     stageIndex: Int,
     isReady: Boolean,
-    logoScale: Float,
-    sheenFrac: Float,
-    progressState: State<Float>,
-    shockwaveState: State<Float>,
-    orbitState: State<Float>,
-    exitFrac: Float,
+    entrance: State<Float>,
+    sheen: State<Float>,
+    shockwave: State<Float>,
+    progress: State<Float>,
+    exitFrac: State<Float>,
+    spinState: State<Float>,
+    waveState: State<Float>,
 ) {
-    val bgTop = if (isDaylight) Color(0xFFE7EFF8) else Color(0xFF05070D)
-    val bgBottom = if (isDaylight) Color(0xFFD6E3F1) else Color(0xFF020307)
-    val ink = if (isDaylight) Color(0xFF0F1E2E) else Color(0xFFF8FAFC)
+    val bgTop = if (isDaylight) Color(0xFFF1F5FB) else Color(0xFF04060B)
+    val bgMid = if (isDaylight) Color(0xFFE3ECFA) else Color(0xFF080E1B)
+    val bgBot = if (isDaylight) Color(0xFFD5E2F5) else Color(0xFF030509)
+    val ink = if (isDaylight) Color(0xFF0B1324) else Color(0xFFF8FAFC)
     val subInk = if (isDaylight) Color(0xFF475569) else Color(0xFF94A3B8)
-    val statusText = when {
-        isReady -> "READY TO RIDE"
-        stageIndex >= 3 -> "LOCKING GNSS SATELLITES"
-        stageIndex == 2 -> "CALIBRATING LEAN & IMU"
-        stageIndex == 1 -> "INITIALIZING COCKPIT CORE"
-        else -> "IGNITING SYSTEM"
+    val cardFill = if (isDaylight) Color.White.copy(alpha = 0.72f) else Color(0xFF0D1526).copy(alpha = 0.74f)
+    val cardRim = if (isDaylight) Color.White.copy(alpha = 0.94f) else Color.White.copy(alpha = 0.22f)
+    val statusColor by animateColorAsState(
+        targetValue = if (isReady) PrismEmerald else accentColor,
+        animationSpec = tween(260),
+        label = "prismStatusCol",
+    )
+    val stageLabels = remember {
+        listOf("IGNITION CORE", "IMU TELEMETRY", "SAT-NAV LOCK", "AUDIO BRIDGE", "READY TO RIDE")
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
-                alpha = (1f - exitFrac).coerceIn(0f, 1f)
-                val sc = 1f + exitFrac * 0.09f
-                scaleX = sc
-                scaleY = sc
+                alpha = (1f - exitFrac.value * 1.05f).coerceIn(0f, 1f)
+                val s = 1f + exitFrac.value * 0.06f
+                scaleX = s
+                scaleY = s
             }
-            .background(Brush.verticalGradient(listOf(bgTop, bgBottom))),
-        contentAlignment = Alignment.Center,
+            .background(Brush.verticalGradient(listOf(bgTop, bgMid, bgBot))),
     ) {
-        // Draw-phase Aurora bloom, radial speed streaks, counter-rotating specular arcs & ignition shockwave
+        // Sweeping chromatic prism aurora + horizon light beams + triple shockwave burst
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = size.width * 0.5f
-            val cy = size.height * 0.44f
-            val minDim = size.minDimension
-            val orbit = orbitState.value
-            val sw = shockwaveState.value
-            val p = progressState.value
+            val w = size.width
+            val h = size.height
+            val cx = w * 0.5f
+            val cy = h * 0.44f
+            val breath = 0.92f + 0.08f * sin(waveState.value * 2f * PI.toFloat())
+            val orbitRad = spinState.value * PI.toFloat() / 180f
 
-            // Lush breathing radial aurora behind emblem
-            val auraR = minDim * (0.42f + p * 0.24f)
+            // Orbiting aurora blooms
+            val orb1 = Offset(cx + cos(orbitRad) * w * 0.22f, cy + sin(orbitRad) * h * 0.14f)
+            val orb2 = Offset(cx - cos(orbitRad * 0.8f) * w * 0.24f, cy - sin(orbitRad * 0.8f) * h * 0.12f)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(
-                        accent.copy(alpha = if (isDaylight) 0.20f else 0.30f),
-                        baseAccent.copy(alpha = 0.08f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(cx, cy),
-                    radius = auraR,
+                    listOf(accentColor.copy(alpha = if (isDaylight) 0.22f else 0.30f), Color.Transparent),
+                    center = orb1,
+                    radius = w * 0.46f * breath,
                 ),
-                radius = auraR,
-                center = Offset(cx, cy),
+                radius = w * 0.46f * breath,
+                center = orb1,
             )
-
-            // Subtle radial light rays expanding on ignition
-            val rayCount = 12
-            val innerR = minDim * 0.20f
-            val outerR = minDim * (0.48f + sw * 0.30f)
-            val rayAlpha = (0.04f + p * 0.06f) * (1f - sw * 0.5f)
-            for (i in 0 until rayCount) {
-                val deg = (i * (360f / rayCount)) + orbit * 0.08f
-                val rad = Math.toRadians(deg.toDouble())
-                val cosA = cos(rad).toFloat()
-                val sinA = sin(rad).toFloat()
-                drawLine(
-                    color = accent.copy(alpha = rayAlpha),
-                    start = Offset(cx + cosA * innerR, cy + sinA * innerR),
-                    end = Offset(cx + cosA * outerR, cy + sinA * outerR),
-                    strokeWidth = 1.6.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-            }
-
-            // Counter-rotating frosted glass halo rings
-            val rOuter = minDim * 0.255f
-            val rInner = minDim * 0.215f
             drawCircle(
-                color = ink.copy(alpha = if (isDaylight) 0.10f else 0.08f),
-                radius = rOuter,
-                center = Offset(cx, cy),
-                style = Stroke(width = 1.2.dp.toPx()),
+                brush = Brush.radialGradient(
+                    listOf(PrismCyan.copy(alpha = if (isDaylight) 0.18f else 0.24f), Color.Transparent),
+                    center = orb2,
+                    radius = w * 0.42f * breath,
+                ),
+                radius = w * 0.42f * breath,
+                center = orb2,
             )
-            rotate(degrees = orbit, pivot = Offset(cx, cy)) {
-                drawArc(
-                    color = accent.copy(alpha = 0.85f),
-                    startAngle = -90f,
-                    sweepAngle = 72f,
-                    useCenter = false,
-                    topLeft = Offset(cx - rOuter, cy - rOuter),
-                    size = Size(rOuter * 2f, rOuter * 2f),
-                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round),
-                )
-                drawArc(
-                    color = ink.copy(alpha = 0.40f),
-                    startAngle = 90f,
-                    sweepAngle = 44f,
-                    useCenter = false,
-                    topLeft = Offset(cx - rOuter, cy - rOuter),
-                    size = Size(rOuter * 2f, rOuter * 2f),
-                    style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
-                )
-            }
-            rotate(degrees = -orbit * 1.4f, pivot = Offset(cx, cy)) {
-                drawArc(
-                    color = baseAccent.copy(alpha = 0.65f),
-                    startAngle = 20f,
-                    sweepAngle = 110f,
-                    useCenter = false,
-                    topLeft = Offset(cx - rInner, cy - rInner),
-                    size = Size(rInner * 2f, rInner * 2f),
-                    style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round),
-                )
+
+            // Fine subtle horizon specular beam behind medallion
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    listOf(Color.Transparent, statusColor.copy(alpha = 0.24f), Color.White.copy(alpha = 0.38f), statusColor.copy(alpha = 0.24f), Color.Transparent),
+                ),
+                topLeft = Offset(0f, cy - 1.dp.toPx()),
+                size = Size(w, 2.dp.toPx()),
+            )
+
+            // Subtle floating glass dot matrix
+            val spacing = 46.dp.toPx()
+            val dotCol = ink.copy(alpha = if (isDaylight) 0.06f else 0.055f)
+            var gx = spacing * 0.5f
+            while (gx < w) {
+                var gy = spacing * 0.5f
+                while (gy < h) {
+                    drawCircle(dotCol, radius = 1.2.dp.toPx(), center = Offset(gx, gy))
+                    gy += spacing
+                }
+                gx += spacing
             }
 
-            // Ignition bass-drop shockwave burst ring
-            if (sw in 0.001f..0.999f) {
-                val sr = minDim * (0.16f + sw * 0.72f)
-                val sa = ((1f - sw) * (1f - sw) * 0.78f).coerceIn(0f, 0.78f)
-                drawCircle(
-                    color = BootEmerald.copy(alpha = sa),
-                    radius = sr,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = (5.dp * (1f - sw * 0.7f)).toPx()),
-                )
+            // Triple concentric shockwave ring on READY lock
+            val sw = shockwave.value
+            if (sw > 0f && sw < 1f) {
+                val baseR = size.minDimension * 0.12f
+                listOf(0.46f, 0.34f, 0.22f).forEachIndexed { idx, spread ->
+                    val frac = (sw - idx * 0.08f).coerceIn(0f, 1f)
+                    if (frac > 0f) {
+                        val r = baseR + frac * size.maxDimension * spread
+                        drawCircle(
+                            color = (if (idx == 0) PrismEmerald else PrismCyan).copy(alpha = (1f - frac) * 0.55f),
+                            radius = r,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = (3.6f - idx * 0.9f).dp.toPx() * (1f - frac * 0.6f)),
+                        )
+                    }
+                }
             }
         }
 
-        // Centered razor-formatted hero stack
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 32.dp),
+                .fillMaxSize()
+                .padding(horizontal = 28.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Frosted circular logo medallion with diagonal liquid light sheen
-            Box(
-                modifier = Modifier
-                    .size(106.dp)
-                    .graphicsLayer {
-                        scaleX = logoScale * (1f + if (isReady) 0.06f else 0f)
-                        scaleY = logoScale * (1f + if (isReady) 0.06f else 0f)
-                    }
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(
-                                if (isDaylight) Color.White.copy(alpha = 0.90f) else Color(0xFF141A26),
-                                if (isDaylight) Color(0xFFE2E8F0) else Color(0xFF0A0D14),
-                            ),
-                        ),
-                    )
-                    .border(
-                        width = 1.8.dp,
-                        brush = Brush.linearGradient(
-                            listOf(
-                                Color.White.copy(alpha = if (isDaylight) 0.95f else 0.55f),
-                                accent.copy(alpha = 0.90f),
-                            ),
-                        ),
-                        shape = CircleShape,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.redline_logo),
-                    contentDescription = "RedLine OS",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(CircleShape),
-                )
-                // Diagonal specular sheen sweep across medallion
-                Canvas(modifier = Modifier.matchParentSize()) {
-                    val x = size.width * sheenFrac
-                    val w = size.width * 0.34f
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.36f),
-                                Color.Transparent,
-                            ),
-                            start = Offset(x - w, 0f),
-                            end = Offset(x + w, size.height),
-                        ),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(20.dp))
-
-            // Eyebrow Pill
-            Text(
-                text = "MOTORCYCLE COCKPIT OS",
-                color = accent,
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 2.6.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(accent.copy(alpha = if (isDaylight) 0.12f else 0.14f))
-                    .border(1.dp, accent.copy(alpha = 0.40f), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            Text(
-                text = "REDLINE OS",
-                color = ink,
-                fontSize = 34.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 6.sp,
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(Modifier.height(16.dp))
-
-            // Smooth capsule progress rail + live stage text
-            Box(
-                modifier = Modifier
-                    .width(260.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(ink.copy(alpha = if (isDaylight) 0.12f else 0.14f)),
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val fillW = size.width * progressState.value.coerceIn(0f, 1f)
-                    drawRect(
-                        brush = Brush.horizontalGradient(listOf(baseAccent, accent)),
-                        size = Size(fillW, size.height),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
+            // Minimalist top eyebrow pill
             Row(
+                modifier = Modifier
+                    .graphicsLayer {
+                        alpha = entrance.value.coerceIn(0f, 1f)
+                        translationY = (1f - entrance.value) * -14f
+                    }
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(cardFill)
+                    .border(1.dp, cardRim, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 14.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .background(if (isReady) BootEmerald else accent, CircleShape),
+                    Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(statusColor),
                 )
                 Text(
-                    text = statusText,
-                    color = if (isReady) BootEmerald else subInk,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
+                    "LIQUID GLASS COCKPIT  •  v2",
+                    color = ink.copy(alpha = 0.85f),
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Black,
                     letterSpacing = 1.6.sp,
                 )
             }
 
-            Spacer(Modifier.height(14.dp))
+            // Center hero: Floating Prism Medallion + Wordmark + Kinetic Status Dots
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.graphicsLayer {
+                    val e = entrance.value
+                    alpha = e.coerceIn(0f, 1f)
+                    val s = 0.82f + 0.18f * e
+                    scaleX = s
+                    scaleY = s
+                },
+            ) {
+                Box(
+                    modifier = Modifier.size(138.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // Dual counter-rotating chromatic halo arcs
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val stroke = 2.6.dp.toPx()
+                        val pad = 5.dp.toPx()
+                        val arcSize = Size(size.width - pad * 2, size.height - pad * 2)
+                        drawCircle(
+                            color = ink.copy(alpha = 0.08f),
+                            radius = size.minDimension * 0.46f,
+                            style = Stroke(1.dp.toPx()),
+                        )
+                        rotate(spinState.value) {
+                            drawArc(
+                                brush = Brush.sweepGradient(listOf(Color.Transparent, accentColor, PrismCyan, Color.Transparent)),
+                                startAngle = 0f,
+                                sweepAngle = 155f,
+                                useCenter = false,
+                                topLeft = Offset(pad, pad),
+                                size = arcSize,
+                                style = Stroke(stroke, cap = StrokeCap.Round),
+                            )
+                        }
+                        rotate(-spinState.value * 1.25f) {
+                            drawArc(
+                                brush = Brush.sweepGradient(listOf(Color.Transparent, if (isReady) PrismEmerald else PrismCyan, Color.Transparent)),
+                                startAngle = 190f,
+                                sweepAngle = 120f,
+                                useCenter = false,
+                                topLeft = Offset(pad + 9.dp.toPx(), pad + 9.dp.toPx()),
+                                size = Size(arcSize.width - 18.dp.toPx(), arcSize.height - 18.dp.toPx()),
+                                style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round),
+                            )
+                        }
+                    }
 
-            // Subtle 4-beat cadence indicator dots
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (i in 1..4) {
-                    val lit = stageIndex >= i || isReady
+                    // Inner frosted medallion with diagonal specular sheen
                     Box(
                         modifier = Modifier
-                            .width(if (lit) 22.dp else 10.dp)
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                            .size(92.dp)
+                            .clip(RoundedCornerShape(28.dp))
                             .background(
-                                if (isReady) BootEmerald
-                                else if (lit) accent
-                                else ink.copy(alpha = 0.18f),
+                                Brush.linearGradient(
+                                    listOf(
+                                        if (isDaylight) Color.White.copy(alpha = 0.94f) else Color(0xFF162036).copy(alpha = 0.92f),
+                                        if (isDaylight) Color(0xFFE2EBF8).copy(alpha = 0.90f) else Color(0xFF0A0F1D).copy(alpha = 0.94f),
+                                    ),
+                                ),
+                            )
+                            .border(
+                                1.4.dp,
+                                Brush.linearGradient(listOf(Color.White.copy(alpha = if (isDaylight) 1f else 0.45f), statusColor.copy(alpha = 0.65f))),
+                                RoundedCornerShape(28.dp),
                             ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                            contentDescription = "RedLine OS",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(84.dp),
+                        )
+                        // Animated diagonal specular sweep
+                        Canvas(modifier = Modifier.matchParentSize()) {
+                            val sx = size.width * sheen.value
+                            drawLine(
+                                brush = Brush.linearGradient(
+                                    listOf(Color.Transparent, Color.White.copy(alpha = 0.55f), Color.Transparent),
+                                    start = Offset(sx - 24f, 0f),
+                                    end = Offset(sx + 24f, size.height),
+                                ),
+                                start = Offset(sx - 20f, -10f),
+                                end = Offset(sx + 20f, size.height + 10f),
+                                strokeWidth = 26.dp.toPx(),
+                            )
+                        }
+                    }
+                }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "REDLINE",
+                            color = ink,
+                            fontSize = 36.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 5.sp,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(statusColor.copy(alpha = 0.22f))
+                                .border(1.dp, statusColor.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                "OS",
+                                color = if (isDaylight) statusColor else Color.White,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.5.sp,
+                            )
+                        }
+                    }
+                    Text(
+                        "PRECISION MOTORCYCLE COCKPIT",
+                        color = subInk,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 2.8.sp,
+                    )
+                }
+
+                // Floating glass status pill with 5 kinetic LED dots
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(cardFill)
+                        .border(1.dp, if (isReady) PrismEmerald.copy(alpha = 0.72f) else cardRim, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        repeat(5) { idx ->
+                            val lit = idx <= stageIndex
+                            val dotCol by animateColorAsState(
+                                targetValue = when {
+                                    isReady -> PrismEmerald
+                                    lit -> accentColor
+                                    else -> ink.copy(alpha = 0.16f)
+                                },
+                                animationSpec = tween(180),
+                                label = "dot_$idx",
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(if (idx == stageIndex && !isReady) 9.dp else 7.dp)
+                                    .clip(CircleShape)
+                                    .background(dotCol),
+                            )
+                        }
+                    }
+                    Text(
+                        stageLabels[stageIndex.coerceIn(0, stageLabels.lastIndex)],
+                        color = if (isReady) PrismEmerald else ink,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.4.sp,
+                    )
+                }
+            }
+
+            // Bottom hairline progress pill & numeric percentage
+            Column(
+                modifier = Modifier.width(340.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(ink.copy(alpha = if (isDaylight) 0.12f else 0.14f)),
+                ) {
+                    // GPU-only scaleX fill — zero measure/layout pass per frame
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = progress.value.coerceIn(0f, 1f)
+                                transformOrigin = TransformOrigin(0f, 0.5f)
+                            }
+                            .clip(CircleShape)
+                            .background(
+                                Brush.horizontalGradient(
+                                    if (isReady) listOf(PrismCyan, PrismEmerald)
+                                    else listOf(accentColor, PrismCyan),
+                                ),
+                            ),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "TAP ANYWHERE TO SKIP",
+                        color = subInk.copy(alpha = 0.72f),
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                    )
+                    val pctInt by remember(progress) { derivedStateOf { (progress.value * 100f).toInt().coerceIn(0, 100) } }
+                    Text(
+                        "$pctInt%",
+                        color = statusColor,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Black,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
                     )
                 }
             }
         }
-
-        // Whisper-quiet skip hint
-        Text(
-            text = "TAP TO SKIP",
-            color = subInk.copy(alpha = 0.55f),
-            fontSize = 8.5.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.8.sp,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 14.dp),
-        )
     }
 }
 
-/**
- * 2. HORIZON BLUEPRINT OS CINEMATIC BOOT:
- * Drafting grid + vertical laser scan-line, rotating CAD compass reticle, flanking monospace
- * diagnostic telemetry matrices lighting up to the 4-note synth arpeggio, segmented 12-block
- * power bar, and dramatic horizontal shutter aperture split exit!
- */
+/* ──────────────────────────────────────────────────────────────────────────
+ * 2) HORIZON BLUEPRINT OS — "Precision Avionics Drafting Boot"
+ * ────────────────────────────────────────────────────────────────────────── */
 @Composable
-private fun HorizonBlueprintBootContent(
-    accent: Color,
-    baseAccent: Color,
+private fun HorizonAvionicsBoot(
+    accentColor: Color,
     isDaylight: Boolean,
     stageIndex: Int,
     isReady: Boolean,
-    logoScale: Float,
-    progressState: State<Float>,
-    shockwaveState: State<Float>,
-    orbitState: State<Float>,
-    scanState: State<Float>,
-    exitFrac: Float,
+    entrance: State<Float>,
+    shockwave: State<Float>,
+    progress: State<Float>,
+    exitFrac: State<Float>,
+    spinState: State<Float>,
+    waveState: State<Float>,
 ) {
-    val bg = if (isDaylight) Color(0xFFE7EFF7) else Color(0xFF070E16)
-    val panelBg = if (isDaylight) Color(0xF0F5F9FE) else Color(0xE80C1520)
-    val ink = if (isDaylight) Color(0xFF0F1E2E) else Color(0xFFEAF2FA)
-    val line = ink.copy(alpha = if (isDaylight) 0.16f else 0.11f)
-    val cyan = if (isDaylight) Color(0xFF0284C7) else BootCyan
-    val hlColor = if (isReady) BootEmerald else cyan
+    val bg = if (isDaylight) Color(0xFFEAF0F7) else Color(0xFF0A111A)
+    val panel = if (isDaylight) Color(0xFFF6F9FC) else Color(0xFF101926)
+    val ink = if (isDaylight) Color(0xFF0D1726) else Color(0xFFE6EEF7)
+    val muted = ink.copy(alpha = 0.56f)
+    val lineSoft = ink.copy(alpha = if (isDaylight) 0.24f else 0.28f)
+    val lineDim = ink.copy(alpha = if (isDaylight) 0.08f else 0.09f)
+    val amber = if (isDaylight) Color(0xFFB45309) else PrismAmber
+    val activeAccent = if (isReady) PrismEmerald else accentColor.takeIf { it != Color.Unspecified } ?: amber
 
-    val leftChecks = listOf(
-        "SYS CORE" to (stageIndex >= 1 || isReady),
-        "IMU GYRO" to (stageIndex >= 2 || isReady),
-        "GNSS FIX" to (stageIndex >= 3 || isReady),
-    )
-    val rightChecks = listOf(
-        "CAD HUD" to (stageIndex >= 1 || isReady),
-        "MAP GL" to (stageIndex >= 3 || isReady),
-        "SFX ARM" to (stageIndex >= 4 || isReady),
-    )
+    val checks = remember {
+        listOf(
+            "SYS.CORE" to "BOOT_SEQ_OK",
+            "IMU.GYRO" to "CAL_0.0_DEG",
+            "GPS.SAT" to "LOCK_READY",
+            "COM.AUD" to "BRIDGE_SYNC",
+        )
+    }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Horizontal shutter-split exit panels
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    alpha = (1f - exitFrac * 0.92f).coerceIn(0f, 1f)
-                    scaleX = 1f + exitFrac * 0.04f
-                    scaleY = 1f - exitFrac * 0.12f
-                }
-                .background(bg),
-        ) {
-            // Animated CAD drafting grid, crosshair reticle, scan laser & lock shockwave
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                val cx = w * 0.5f
-                val cy = h * 0.45f
-                val step = 32.dp.toPx()
-                val orbit = orbitState.value
-                val sw = shockwaveState.value
-                val scanY = h * scanState.value
+    // Dramatic vertical blueprint aperture shutter exit
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val e = exitFrac.value
+                alpha = (1f - e * 1.15f).coerceIn(0f, 1f)
+                scaleY = (1f - e * 0.14f).coerceAtLeast(0.8f)
+            }
+            .background(bg),
+    ) {
+        // Multi-scale CAD drafting grid + sweeping laser crosshair + corner calipers
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val minor = 26.dp.toPx()
 
-                // Blueprint grid lines
-                var gx = 0f
-                while (gx <= w) {
-                    drawLine(line, Offset(gx, 0f), Offset(gx, h), strokeWidth = 1f)
-                    gx += step
-                }
-                var gy = 0f
-                while (gy <= h) {
-                    drawLine(line, Offset(0f, gy), Offset(w, gy), strokeWidth = 1f)
-                    gy += step
-                }
-
-                // Vertical laser scan-line sweep
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            hlColor.copy(alpha = 0.16f),
-                            hlColor.copy(alpha = 0.48f),
-                            Color.Transparent,
-                        ),
-                        startY = scanY - 26.dp.toPx(),
-                        endY = scanY + 10.dp.toPx(),
-                    ),
-                    topLeft = Offset(0f, scanY - 26.dp.toPx()),
-                    size = Size(w, 36.dp.toPx()),
-                )
-
-                // Outer frame crosshair ticks
-                val pad = 18.dp.toPx()
-                val tick = 22.dp.toPx()
-                val frameColor = hlColor.copy(alpha = 0.85f)
-                val swPx = 2.dp.toPx()
-                // Top-left
-                drawLine(frameColor, Offset(pad, pad), Offset(pad + tick, pad), swPx)
-                drawLine(frameColor, Offset(pad, pad), Offset(pad, pad + tick), swPx)
-                // Top-right
-                drawLine(frameColor, Offset(w - pad, pad), Offset(w - pad - tick, pad), swPx)
-                drawLine(frameColor, Offset(w - pad, pad), Offset(w - pad, pad + tick), swPx)
-                // Bottom-left
-                drawLine(frameColor, Offset(pad, h - pad), Offset(pad + tick, h - pad), swPx)
-                drawLine(frameColor, Offset(pad, h - pad), Offset(pad, h - pad - tick), swPx)
-                // Bottom-right
-                drawLine(frameColor, Offset(w - pad, h - pad), Offset(w - pad - tick, h - pad), swPx)
-                drawLine(frameColor, Offset(w - pad, h - pad), Offset(w - pad, h - pad - tick), swPx)
-
-                // Dashed CAD crosshair axes
-                val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
-                drawLine(line.copy(alpha = 0.35f), Offset(0f, cy), Offset(w, cy), 1.2f, pathEffect = dash)
-                drawLine(line.copy(alpha = 0.35f), Offset(cx, 0f), Offset(cx, h), 1.2f, pathEffect = dash)
-
-                // Rotating degree reticle rings
-                val r1 = size.minDimension * 0.25f
-                val r2 = size.minDimension * 0.31f
-                drawCircle(hlColor.copy(alpha = 0.28f), radius = r1, center = Offset(cx, cy), style = Stroke(1.2.dp.toPx(), pathEffect = dash))
-                rotate(degrees = orbit, pivot = Offset(cx, cy)) {
-                    for (deg in 0 until 360 step 45) {
-                        val a = Math.toRadians(deg.toDouble())
-                        val inner = r2 - (if (deg % 90 == 0) 9.dp.toPx() else 5.dp.toPx())
-                        drawLine(
-                            color = hlColor.copy(alpha = if (deg % 90 == 0) 0.85f else 0.35f),
-                            start = Offset(cx + (cos(a) * inner).toFloat(), cy + (sin(a) * inner).toFloat()),
-                            end = Offset(cx + (cos(a) * r2).toFloat(), cy + (sin(a) * r2).toFloat()),
-                            strokeWidth = if (deg % 90 == 0) 2.dp.toPx() else 1.2.dp.toPx(),
-                        )
-                    }
-                }
-
-                // Target lock shockwave square diamond on READY
-                if (sw in 0.001f..0.999f) {
-                    val rr = size.minDimension * (0.14f + sw * 0.56f)
-                    val path = Path().apply {
-                        moveTo(cx, cy - rr)
-                        lineTo(cx + rr, cy)
-                        lineTo(cx, cy + rr)
-                        lineTo(cx - rr, cy)
-                        close()
-                    }
-                    drawPath(
-                        path = path,
-                        color = BootEmerald.copy(alpha = ((1f - sw) * 0.85f).coerceIn(0f, 0.85f)),
-                        style = Stroke(width = 2.6.dp.toPx()),
-                    )
-                }
+            var x = 0f
+            var i = 0
+            while (x < w) {
+                drawLine(if (i % 4 == 0) lineSoft.copy(alpha = lineSoft.alpha * 0.45f) else lineDim, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
+                x += minor; i++
+            }
+            var y = 0f
+            var j = 0
+            while (y < h) {
+                drawLine(if (j % 4 == 0) lineSoft.copy(alpha = lineSoft.alpha * 0.45f) else lineDim, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
+                y += minor; j++
             }
 
-            // Top Technical Header Strip
+            // Moving vertical blueprint scan laser
+            val scanX = w * waveState.value
+            drawLine(
+                brush = Brush.verticalGradient(listOf(Color.Transparent, activeAccent.copy(alpha = 0.50f), Color.Transparent)),
+                start = Offset(scanX, 0f),
+                end = Offset(scanX, h),
+                strokeWidth = 2.dp.toPx(),
+            )
+
+            // Outer technical frame & caliper ticks
+            val pad = 18.dp.toPx()
+            val arm = 22.dp.toPx()
+            drawRoundRect(
+                color = lineSoft,
+                topLeft = Offset(pad, pad),
+                size = Size(w - pad * 2, h - pad * 2),
+                cornerRadius = CornerRadius(10.dp.toPx()),
+                style = Stroke(1.dp.toPx()),
+            )
+            val tickStroke = 2.4.dp.toPx()
+            val tickCol = activeAccent
+            // 4 corners
+            drawLine(tickCol, Offset(pad, pad), Offset(pad + arm, pad), tickStroke)
+            drawLine(tickCol, Offset(pad, pad), Offset(pad, pad + arm), tickStroke)
+            drawLine(tickCol, Offset(w - pad, pad), Offset(w - pad - arm, pad), tickStroke)
+            drawLine(tickCol, Offset(w - pad, pad), Offset(w - pad, pad + arm), tickStroke)
+            drawLine(tickCol, Offset(pad, h - pad), Offset(pad + arm, h - pad), tickStroke)
+            drawLine(tickCol, Offset(pad, h - pad), Offset(pad, h - pad - arm), tickStroke)
+            drawLine(tickCol, Offset(w - pad, h - pad), Offset(w - pad - arm, h - pad), tickStroke)
+            drawLine(tickCol, Offset(w - pad, h - pad), Offset(w - pad, h - pad - arm), tickStroke)
+
+            // Subtle expansion lock ring
+            val sw = shockwave.value
+            if (sw > 0f && sw < 1f) {
+                drawCircle(
+                    color = PrismEmerald.copy(alpha = (1f - sw) * 0.55f),
+                    radius = size.minDimension * (0.14f + sw * 0.52f),
+                    center = Offset(w * 0.5f, h * 0.5f),
+                    style = Stroke(2.dp.toPx()),
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 32.dp, vertical = 26.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            // Top Revision Strip
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-                    .padding(horizontal = 32.dp, vertical = 20.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "HORIZON OS // REV 01",
-                    color = hlColor,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Black,
+                    "HORIZON_OS // AVIONICS_BOOT",
+                    color = amber,
+                    fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Black,
                     letterSpacing = 1.6.sp,
                 )
                 Text(
-                    text = if (isReady) "[ ONLINE ]" else "[ BOOTING... ]",
-                    color = if (isReady) BootEmerald else ink.copy(alpha = 0.65f),
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Black,
+                    "REV 4.2  •  ${if (isReady) "ARMED" else "INIT"}",
+                    color = if (isReady) PrismEmerald else muted,
+                    fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Black,
                     letterSpacing = 1.2.sp,
                 )
             }
 
-            // Main 3-Column Landscape CAD Stage: Left Matrix | Center Reticle Logo | Right Matrix
+            // Asymmetric Split Console
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .align(Alignment.Center)
-                    .padding(horizontal = 42.dp)
-                    .padding(bottom = 26.dp),
+                    .weight(1f)
+                    .padding(vertical = 12.dp)
+                    .graphicsLayer {
+                        val e = entrance.value
+                        alpha = e.coerceIn(0f, 1f)
+                        translationY = (1f - e) * 16f
+                    },
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Left Diagnostics Column
+                // LEFT: Live Gyro Reticle + Oscilloscope Waveform
                 Column(
-                    modifier = Modifier.width(136.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    leftChecks.forEach { (label, ok) ->
-                        HorizonBootCheckRow(label = label, ok = ok, ink = ink, accent = hlColor, panelBg = panelBg)
-                    }
-                }
-
-                // Center Octagon/Rounded CAD Logo Target
-                Column(
+                    modifier = Modifier
+                        .weight(0.42f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(panel.copy(alpha = 0.86f))
+                        .border(1.dp, lineSoft, RoundedCornerShape(12.dp))
+                        .padding(14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(92.dp)
-                            .graphicsLayer {
-                                scaleX = logoScale * (1f + if (isReady) 0.06f else 0f)
-                                scaleY = logoScale * (1f + if (isReady) 0.06f else 0f)
+                    val azimuthStep by remember(spinState) { derivedStateOf { (spinState.value.toInt() / 15) * 15 } }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("RETICLE.01", color = muted, fontSize = 8.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                        Text("$azimuthStep°", color = activeAccent, fontSize = 8.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, style = TextStyle(fontFeatureSettings = "tnum"))
+                    }
+
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Canvas(modifier = Modifier.size(132.dp)) {
+                            val r = size.minDimension * 0.44f
+                            val c = Offset(size.width * 0.5f, size.height * 0.5f)
+                            drawCircle(lineDim, radius = r, center = c, style = Stroke(1.dp.toPx()))
+                            drawCircle(
+                                lineSoft,
+                                radius = r * 0.72f,
+                                center = c,
+                                style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))),
+                            )
+                            drawLine(lineSoft, Offset(c.x - r * 1.12f, c.y), Offset(c.x + r * 1.12f, c.y), 1.dp.toPx())
+                            drawLine(lineSoft, Offset(c.x, c.y - r * 1.12f), Offset(c.x, c.y + r * 1.12f), 1.dp.toPx())
+                            rotate(spinState.value) {
+                                drawArc(
+                                    color = activeAccent,
+                                    startAngle = -35f,
+                                    sweepAngle = 70f,
+                                    useCenter = false,
+                                    topLeft = Offset(c.x - r, c.y - r),
+                                    size = Size(r * 2f, r * 2f),
+                                    style = Stroke(3.dp.toPx(), cap = StrokeCap.Butt),
+                                )
+                                drawArc(
+                                    color = activeAccent.copy(alpha = 0.65f),
+                                    startAngle = 145f,
+                                    sweepAngle = 70f,
+                                    useCenter = false,
+                                    topLeft = Offset(c.x - r, c.y - r),
+                                    size = Size(r * 2f, r * 2f),
+                                    style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Butt),
+                                )
                             }
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(panelBg)
-                            .border(1.6.dp, hlColor.copy(alpha = 0.90f), RoundedCornerShape(14.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                            drawCircle(if (isReady) PrismEmerald else amber, radius = 4.dp.toPx(), center = c)
+                        }
                         Image(
-                            painter = painterResource(id = R.drawable.redline_logo),
+                            painter = painterResource(id = R.drawable.ic_launcher_foreground),
                             contentDescription = "RedLine OS",
+                            modifier = Modifier.size(46.dp).clip(CircleShape),
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(62.dp)
-                                .clip(RoundedCornerShape(10.dp)),
                         )
                     }
 
-                    Text(
-                        text = "REDLINE // OS",
-                        color = ink,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 5.sp,
-                    )
+                    // Oscilloscope telemetry wave
+                    Canvas(modifier = Modifier.fillMaxWidth().height(24.dp)) {
+                        val path = Path()
+                        val mid = size.height * 0.5f
+                        val phase = waveState.value * 2f * PI.toFloat()
+                        val steps = 40
+                        for (s in 0..steps) {
+                            val t = s.toFloat() / steps
+                            val amp = if (isReady) 0.25f else 0.78f
+                            val y = mid + sin(t * 14f + phase) * mid * amp * sin(t * PI.toFloat())
+                            val x = t * size.width
+                            if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        }
+                        drawPath(path, color = activeAccent, style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    }
                 }
 
-                // Right Diagnostics Column
+                // RIGHT: Masthead + 4-Row Diagnostic Matrix + 16-Block Power Bar
                 Column(
-                    modifier = Modifier.width(136.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .weight(0.58f)
+                        .fillMaxHeight()
+                        .padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    rightChecks.forEach { (label, ok) ->
-                        HorizonBootCheckRow(label = label, ok = ok, ink = ink, accent = hlColor, panelBg = panelBg)
-                    }
-                }
-            }
-
-            // Bottom Segmented 12-Block Power Bar + Status Readout
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 26.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    val litBlocks = (progressState.value * 12f).toInt().coerceIn(0, 12)
-                    for (b in 0 until 12) {
-                        val active = b < litBlocks || isReady
-                        Box(
-                            modifier = Modifier
-                                .width(20.dp)
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(
-                                    when {
-                                        isReady -> BootEmerald
-                                        active -> if (b >= 9) accent else baseAccent
-                                        else -> ink.copy(alpha = 0.14f)
-                                    },
-                                ),
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "REDLINE // HORIZON",
+                            color = ink,
+                            fontSize = 30.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 2.sp,
+                        )
+                        Text(
+                            "[ SCHEMATIC HUD • TELEMETRY ENGINE ]",
+                            color = muted,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.4.sp,
                         )
                     }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(panel.copy(alpha = 0.86f))
+                            .border(1.dp, lineSoft, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        checks.forEachIndexed { idx, (key, value) ->
+                            val ok = stageIndex >= idx + 1 || isReady
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (ok) "[ OK ]  $key" else "[ .. ]  $key",
+                                    color = if (ok) PrismEmerald else muted,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Black,
+                                )
+                                Text(
+                                    text = if (ok) value else "CHECKING",
+                                    color = if (ok) ink else muted,
+                                    fontSize = 10.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+
+                    // 16-block segmented power bar + status stamp
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            val totalBlocks = 16
+                            val litBlocks = (progress.value * totalBlocks).toInt().coerceIn(0, totalBlocks)
+                            repeat(totalBlocks) { b ->
+                                val lit = b < litBlocks
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(10.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(
+                                            when {
+                                                isReady -> PrismEmerald
+                                                lit -> if (b >= 12) amber else activeAccent
+                                                else -> lineDim
+                                            },
+                                        ),
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (isReady) "STATUS // ALL SYSTEMS NOMINAL" else "STATUS // INITIALIZING MODULES...",
+                                color = if (isReady) PrismEmerald else amber,
+                                fontSize = 9.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.sp,
+                            )
+                            val horizonPctInt by remember(progress) { derivedStateOf { (progress.value * 100f).toInt().coerceIn(0, 100) } }
+                            Text(
+                                text = "$horizonPctInt%",
+                                color = ink,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Black,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                    }
                 }
-                Text(
-                    text = if (isReady) "ALL SYSTEMS ONLINE // LAUNCHING HUD" else "DIAGNOSTICS ACTIVE • TAP TO SKIP",
-                    color = if (isReady) BootEmerald else ink.copy(alpha = 0.62f),
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.4.sp,
-                )
             }
-        }
 
-        // Dramatic horizontal laser seam parting smoothly during exit
-        if (exitFrac in 0.01f..0.98f) {
-            val seamOffset = exitFrac * 0.5f
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.008f)
-                    .align(Alignment.Center)
-                    .alpha((1f - exitFrac).coerceIn(0f, 1f))
-                    .background(hlColor),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .align(Alignment.Center)
-                    .graphicsLayer { translationY = -size.height * seamOffset * 80f }
-                    .background(hlColor.copy(alpha = 1f - exitFrac)),
+            // Bottom subtle skip strip
+            Text(
+                "[ TAP ANYWHERE TO SKIP ]",
+                color = muted,
+                fontSize = 8.5.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
-    }
-}
-
-@Composable
-private fun HorizonBootCheckRow(
-    label: String,
-    ok: Boolean,
-    ink: Color,
-    accent: Color,
-    panelBg: Color,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
-            .background(panelBg)
-            .border(1.dp, if (ok) BootEmerald.copy(alpha = 0.72f) else ink.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 9.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            color = ink.copy(alpha = if (ok) 0.96f else 0.48f),
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
-            letterSpacing = 0.8.sp,
-        )
-        Text(
-            text = if (ok) "OK" else "..",
-            color = if (ok) BootEmerald else accent.copy(alpha = 0.55f),
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-        )
     }
 }

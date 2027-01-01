@@ -35,7 +35,8 @@ enum class ActiveTab { NAV, LIBRARY, RIDES }
 data class QueueTrack(
     val id: Long,
     val title: String,
-    val subtitle: String
+    val subtitle: String,
+    val isCurrent: Boolean = false
 )
 
 data class MediaUiState(
@@ -52,6 +53,8 @@ data class MediaUiState(
     val repeatMode: Int = 0, // 0=off, 1=all, 2=one
     val artworkUri: String? = null,
     val artworkBitmap: Bitmap? = null,
+    val queueTitle: String = "",
+    val activeQueueItemId: Long = -1L,
     val queue: List<QueueTrack> = emptyList()
 )
 

@@ -42,7 +42,10 @@ class MediaBridgeController @Inject constructor(
     private val controllerCallback: MediaController.Callback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) = pushState()
         override fun onPlaybackStateChanged(state: PlaybackState?) = pushState()
-        override fun onQueueChanged(queue: MutableList<MediaSession.QueueItem>?) = pushState()
+        override fun onQueueChanged(queue: MutableList<MediaSession.QueueItem>?) =
+            pushState(queueOverride = queue)
+        override fun onQueueTitleChanged(title: CharSequence?) =
+            pushState(queueTitleOverride = title)
         override fun onSessionDestroyed() {
             activeController?.unregisterCallback(controllerCallback)
             activeController = null
@@ -115,7 +118,10 @@ class MediaBridgeController @Inject constructor(
         }
     }
 
-    private fun pushState() {
+    private fun pushState(
+        queueOverride: List<MediaSession.QueueItem>? = null,
+        queueTitleOverride: CharSequence? = null,
+    ) {
         val c = activeController ?: run {
             _mediaState.value = MediaUiState()
             return
@@ -130,6 +136,9 @@ class MediaBridgeController @Inject constructor(
             pkg.contains("podcast", ignoreCase = true) -> "AUTO • PODCAST"
             else -> "AUTO • ${pkg.substringAfterLast('.').uppercase()}"
         }
+        val trackTitle = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: md?.description?.title?.toString()
+            ?: "Active Track"
         val dur = md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
         val artBitmap = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
@@ -139,22 +148,31 @@ class MediaBridgeController @Inject constructor(
             ?: md?.getString(MediaMetadata.METADATA_KEY_ART_URI)
             ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
             ?: md?.description?.iconUri?.toString()
+        val activeQueueId = ps?.activeQueueItemId ?: MediaSession.QueueItem.UNKNOWN_ID.toLong()
+        val rawQueueTitle = (queueTitleOverride ?: runCatching { c.queueTitle }.getOrNull())
+            ?.toString()
+            ?.trim()
+            .orEmpty()
         val queueItems = runCatching {
-            c.queue.orEmpty().take(12).map { item ->
-                QueueTrack(
-                    id = item.queueId,
-                    title = item.description?.title?.toString() ?: "Track #${item.queueId}",
-                    subtitle = item.description?.subtitle?.toString() ?: appLabel
+            val rawList = queueOverride ?: c.queue.orEmpty()
+            val mapped = rawList.asSequence().take(MAX_QUEUE_ITEMS).map { item ->
+                Triple(
+                    item.queueId,
+                    item.description?.title?.toString()?.takeIf { it.isNotBlank() } ?: "Track #${item.queueId}",
+                    item.description?.subtitle?.toString()?.takeIf { it.isNotBlank() } ?: appLabel
                 )
-            }
+            }.toList()
+            buildQueueTracks(
+                rawItems = mapped,
+                activeQueueItemId = activeQueueId,
+                currentTitle = trackTitle,
+            )
         }.getOrDefault(emptyList())
 
         _mediaState.value = MediaUiState(
             sourceLabel = appLabel,
             packageName = pkg,
-            title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
-                ?: md?.description?.title?.toString()
-                ?: "Active Track",
+            title = trackTitle,
             artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST)
                 ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
                 ?: md?.description?.subtitle?.toString()
@@ -167,6 +185,8 @@ class MediaBridgeController @Inject constructor(
             repeatMode = localRepeat,
             artworkUri = artUri,
             artworkBitmap = artBitmap,
+            queueTitle = rawQueueTitle,
+            activeQueueItemId = activeQueueId,
             queue = queueItems
         )
     }
@@ -230,5 +250,42 @@ class MediaBridgeController @Inject constructor(
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(launch)
         return true
+    }
+
+    companion object {
+        /** Generous ceiling matching Android Binder limits so full playlists display without lag. */
+        const val MAX_QUEUE_ITEMS = 500
+
+        /**
+         * Maps raw MediaSession queue entries (id, title, subtitle) into UI tracks without
+         * artificially truncating playlists, marking the active item via queueId (or title fallback).
+         */
+        fun buildQueueTracks(
+            rawItems: List<Triple<Long, String, String>>,
+            activeQueueItemId: Long,
+            currentTitle: String,
+        ): List<QueueTrack> {
+            val capped = rawItems.take(MAX_QUEUE_ITEMS)
+            val hasKnownId = activeQueueItemId != MediaSession.QueueItem.UNKNOWN_ID.toLong() &&
+                capped.any { it.first == activeQueueItemId }
+            val normTitle = currentTitle.trim().lowercase()
+            var fallbackMarked = false
+            return capped.map { (id, title, subtitle) ->
+                val isCurrent = if (hasKnownId) {
+                    id == activeQueueItemId
+                } else if (!fallbackMarked && normTitle.isNotEmpty() && title.trim().lowercase() == normTitle) {
+                    fallbackMarked = true
+                    true
+                } else {
+                    false
+                }
+                QueueTrack(
+                    id = id,
+                    title = title,
+                    subtitle = subtitle,
+                    isCurrent = isCurrent,
+                )
+            }
+        }
     }
 }

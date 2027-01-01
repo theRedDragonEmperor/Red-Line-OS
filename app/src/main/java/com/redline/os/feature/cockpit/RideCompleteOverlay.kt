@@ -188,6 +188,13 @@ fun RideCompleteOverlay(
         if (h > 0L) String.format(Locale.US, "%dh %02dm", h, m)
         else String.format(Locale.US, "%d:%02d", m, s)
     }
+    val paceLabel = remember(banner.distanceKm, banner.elapsedSec) {
+        if (banner.distanceKm < 0.2 || banner.elapsedSec <= 10L) "--"
+        else {
+            val secPerKm = (banner.elapsedSec / banner.distanceKm).toLong().coerceIn(1L, 99 * 60L)
+            String.format(Locale.US, "%d:%02d/km", secPerKm / 60L, secPerKm % 60L)
+        }
+    }
     val cardShape = RoundedCornerShape(28.dp)
     val deepScrimAlpha = 0.85f + (0.04f * brushes.daylightProgress)
 
@@ -374,14 +381,37 @@ fun RideCompleteOverlay(
                             CelebrationStatTile("AVG SPD", String.format(Locale.US, "%.0f", dispAvg), "km/h", Color(0xFF38BDF8), Modifier.weight(1f))
                             CelebrationStatTile("CLIMB", String.format(Locale.US, "+%.0f", dispClimb), "m", c.success, Modifier.weight(1f))
                         }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("Pace: $paceLabel", color = c.textSecondary, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                            Text("${banner.routePoints.size} GPS points", color = c.textSecondary, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
 
                     Column(modifier = Modifier.weight(0.38f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         MiniRouteSilhouette(
                             points = banner.routePoints,
                             accent = c.accent,
-                            modifier = Modifier.fillMaxWidth().height(128.dp),
+                            modifier = Modifier.fillMaxWidth().height(98.dp),
                         )
+
+                        // Speed Tempo Sparkline
+                        if (banner.speedSamples.size >= 2) {
+                            RideSpeedSparkline(
+                                samples = banner.speedSamples,
+                                lineColor = Color(0xFF38BDF8),
+                                labelColor = c.textSecondary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(38.dp)
+                                    .redLineInsetCard(cornerOverride = 10.dp)
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                            )
+                        }
 
                         Row(
                             modifier = Modifier
@@ -569,6 +599,60 @@ private fun CelebrationStatTile(
             if (unit.isNotEmpty()) {
                 Text(unit, color = c.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 1.dp))
             }
+        }
+    }
+}
+
+/** Shared lightweight speed-tempo sparkline for both Liquid Glass & Horizon Ride Complete screens. */
+@Composable
+internal fun RideSpeedSparkline(
+    samples: List<Float>,
+    lineColor: Color,
+    labelColor: Color,
+    modifier: Modifier = Modifier,
+    isMono: Boolean = false,
+) {
+    val peak = remember(samples) { samples.maxOrNull()?.coerceAtLeast(10f) ?: 10f }
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = if (isMono) "SPD" else "Speed",
+            color = labelColor,
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = if (isMono) androidx.compose.ui.text.font.FontFamily.Monospace else null,
+        )
+        Canvas(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            if (samples.size < 2) return@Canvas
+            val maxIdx = samples.lastIndex.coerceAtLeast(1)
+            val strokePath = Path()
+            val fillPath = Path()
+            samples.forEachIndexed { idx, v ->
+                val x = (idx.toFloat() / maxIdx) * size.width
+                val y = size.height - ((v.coerceIn(0f, peak) / peak) * (size.height - 2f)) - 1f
+                if (idx == 0) {
+                    strokePath.moveTo(x, y)
+                    fillPath.moveTo(x, size.height)
+                    fillPath.lineTo(x, y)
+                } else {
+                    strokePath.lineTo(x, y)
+                    fillPath.lineTo(x, y)
+                }
+            }
+            fillPath.lineTo(size.width, size.height)
+            fillPath.close()
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.28f), Color.Transparent)),
+            )
+            drawPath(
+                path = strokePath,
+                color = lineColor,
+                style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
         }
     }
 }

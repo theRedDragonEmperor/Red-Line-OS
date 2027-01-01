@@ -72,6 +72,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.BluetoothConnected
 import androidx.compose.material.icons.rounded.Call
@@ -153,7 +154,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -1140,6 +1140,13 @@ fun CockpitScreen(
                 onTriggerSos = onTriggerTestSos,
                 onOpenRouteLauncher = onOpenRouteLauncher,
                 onSwitchToLiquidGlass = { onSetHorizonHudEnabled(false) },
+                incomingCall = incomingCall,
+                activeNotification = activeNotification,
+                onAnswerCall = onAnswerCall,
+                onDeclineCall = onDeclineCall,
+                onOpenNotification = onOpenNotification,
+                onDismissNotification = onDismissNotification,
+                onMediaSkipQueueItem = onMediaSkipQueueItem,
                 isMapActive = showHorizonShell && !showSettings && !showRouteLauncher && !showExpandedMedia && !showOledHud && completedRideBanner == null,
             )
         }
@@ -1256,6 +1263,47 @@ fun CockpitScreen(
                 onGpxError = onGpxError,
                 onEndRoute = onEndRoute,
                 onClose = onCloseRouteLauncher,
+            )
+        }
+
+        // Floating Mini Player Pill when browsing non-media overlays (Route / Settings / Garage)
+        val showMiniPill = (showSettings || showRouteLauncher || activeTab == ActiveTab.RIDES) &&
+            !showExpandedMedia &&
+            !showOledHud &&
+            completedRideBanner == null &&
+            activeSosImpactG == null &&
+            (media.isPlaying || localPlayerState.isPlaying)
+        AnimatedVisibility(
+            visible = showMiniPill,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
+            exit = fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = if (prefs.horizonHudEnabled) 56.dp else 92.dp),
+        ) {
+            val useLocalPill = localPlayerState.isPlaying || (localPlayerState.currentTrack != null && !media.isPlaying)
+            val pillTitle = if (useLocalPill) localPlayerState.currentTrack?.title ?: media.title else media.title
+            val pillArtist = if (useLocalPill) localPlayerState.currentTrack?.artist ?: media.artist else media.artist
+            val pillPos = if (useLocalPill) localPlayerState.positionMs else media.positionMs
+            val pillDur = if (useLocalPill) localPlayerState.durationMs else media.durationMs
+            val pillPlaying = if (useLocalPill) localPlayerState.isPlaying else media.isPlaying
+            val pillContext = LocalContext.current
+            com.redline.os.feature.media.FloatingMiniPlayerPill(
+                title = pillTitle,
+                artist = pillArtist,
+                isPlaying = pillPlaying,
+                positionMs = pillPos,
+                durationMs = pillDur,
+                isHorizonStyle = prefs.horizonHudEnabled,
+                horizonBg = if (prefs.isDaylight) Color(0xFFF6F9FC) else Color(0xFF0E161F),
+                horizonInk = if (prefs.isDaylight) Color(0xFF0D1726) else Color(0xFFE6EEF7),
+                horizonLine = if (prefs.isDaylight) Color(0xFF0D1726).copy(alpha = 0.28f) else Color(0xFFE6EEF7).copy(alpha = 0.45f),
+                accent = c.accent,
+                onPlayPause = if (useLocalPill) onLocalTogglePlayPause else onMediaPlayPause,
+                onPrev = if (useLocalPill) onLocalPrev else onMediaPrev,
+                onNext = if (useLocalPill) onLocalNext else onMediaNext,
+                onOpenOutput = { com.redline.os.feature.media.AudioOutputHelper.openOutputSwitcher(pillContext) },
+                onExpand = { showExpandedMedia = true },
             )
         }
 
@@ -2661,6 +2709,16 @@ private fun MediaDeckPanel(
                         deckView = if (deckView == MediaDeckView.QUEUE) MediaDeckView.ART else MediaDeckView.QUEUE
                     }
                 )
+                val outRoute = remember(media.packageName, media.isPlaying) {
+                    com.redline.os.feature.media.AudioOutputHelper.currentRoute(context)
+                }
+                DeckModeIcon(
+                    icon = Icons.Rounded.BluetoothAudio,
+                    desc = "Output: ${outRoute.label}",
+                    active = outRoute.isBluetooth,
+                    accent = Color(0xFF38BDF8),
+                    onClick = { com.redline.os.feature.media.AudioOutputHelper.openOutputSwitcher(context) }
+                )
                 DeckModeIcon(
                     icon = Icons.Rounded.OpenInFull,
                     desc = "Expand",
@@ -2703,37 +2761,140 @@ private fun MediaDeckPanel(
                     )
                 }
                 MediaDeckView.QUEUE -> {
+                    val queueListState = rememberLazyListState()
+                    val activeQueueIdx = remember(media.queue) {
+                        media.queue.indexOfFirst { it.isCurrent }
+                    }
+                    LaunchedEffect(deckView, activeQueueIdx) {
+                        if (activeQueueIdx > 1) {
+                            queueListState.scrollToItem((activeQueueIdx - 1).coerceAtLeast(0))
+                        }
+                    }
+                    val headerText = remember(media.queueTitle, media.queue.size) {
+                        val titlePart = media.queueTitle.takeIf { it.isNotBlank() }?.uppercase() ?: "UP NEXT"
+                        if (media.queue.isEmpty()) titlePart else "$titlePart • ${media.queue.size}"
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(vertical = 6.dp)
                             .background(c.bgCockpit.copy(alpha = 0.52f), RoundedCornerShape(16.dp))
                             .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
-                            .padding(10.dp)
-                            .verticalScroll(rememberScrollState()),
+                            .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("UP NEXT", color = c.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                headerText,
+                                color = c.textSecondary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (activeQueueIdx >= 0) {
+                                Text(
+                                    "${activeQueueIdx + 1}/${media.queue.size}",
+                                    color = c.accent,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                         if (media.queue.isEmpty()) {
-                            Text("Active player did not expose a queue.", color = c.textSecondary, fontSize = 11.sp)
-                        } else {
-                            media.queue.forEach { q ->
-                                Row(
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text("Active player did not expose a queue.", color = c.textSecondary, fontSize = 11.sp)
+                                Text(
+                                    "Open App ↗",
+                                    color = c.accent,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(9.dp))
-                                        .background(c.surfaceElevated.copy(alpha = 0.72f))
-                                        .clickable {
-                                            onSkipQueueItem(q.id)
-                                            deckView = MediaDeckView.ART
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(onClick = onOpenApp)
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                state = queueListState,
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                itemsIndexed(
+                                    items = media.queue,
+                                    key = { idx, q -> "${q.id}_$idx" }
+                                ) { idx, q ->
+                                    val rowBg = if (q.isCurrent) c.accent.copy(alpha = 0.22f)
+                                        else c.surfaceElevated.copy(alpha = 0.72f)
+                                    val rowBorder = if (q.isCurrent) c.accent.copy(alpha = 0.65f)
+                                        else Color.Transparent
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(rowBg)
+                                            .border(1.dp, rowBorder, RoundedCornerShape(9.dp))
+                                            .clickable {
+                                                onSkipQueueItem(q.id)
+                                                deckView = MediaDeckView.ART
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (q.isCurrent) {
+                                            Icon(
+                                                Icons.Rounded.PlayArrow,
+                                                contentDescription = "Playing",
+                                                tint = c.accent,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        } else {
+                                            Text(
+                                                "${idx + 1}",
+                                                color = c.textSecondary.copy(alpha = 0.75f),
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.widthIn(min = 18.dp)
+                                            )
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(q.title, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(q.subtitle, color = c.textSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                q.title,
+                                                color = if (q.isCurrent) c.textPrimary else c.textPrimary.copy(alpha = 0.92f),
+                                                fontSize = 12.sp,
+                                                fontWeight = if (q.isCurrent) FontWeight.ExtraBold else FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                q.subtitle,
+                                                color = c.textSecondary,
+                                                fontSize = 10.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
+                                }
+                                item(key = "queue_footer") {
+                                    Text(
+                                        "All ${media.queue.size} tracks exposed by player",
+                                        color = c.textSecondary.copy(alpha = 0.65f),
+                                        fontSize = 9.5.sp,
+                                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp, start = 4.dp)
+                                    )
                                 }
                             }
                         }

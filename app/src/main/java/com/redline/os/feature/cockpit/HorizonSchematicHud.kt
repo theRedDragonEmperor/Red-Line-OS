@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -62,8 +63,15 @@ import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LocalGasStation
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.rounded.BluetoothAudio
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
@@ -105,11 +113,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -138,6 +148,9 @@ import com.redline.os.core.model.MediaUiState
 import com.redline.os.core.model.ThermalChimeMode
 import com.redline.os.core.model.UserPrefs
 import com.redline.os.core.ui.theme.RedLineThemeTransitionEasing
+import com.redline.os.feature.calls.IncomingCallState
+import com.redline.os.feature.calls.PhoneNotificationToast
+import com.redline.os.feature.media.AudioOutputHelper
 import com.redline.os.feature.media.LocalPlayerState
 import com.redline.os.feature.media.LyricsResult
 import com.redline.os.feature.navigation.FuelStop
@@ -263,6 +276,13 @@ fun HorizonSchematicHud(
     onTriggerSos: () -> Unit,
     onOpenRouteLauncher: () -> Unit,
     onSwitchToLiquidGlass: () -> Unit,
+    incomingCall: IncomingCallState? = null,
+    activeNotification: PhoneNotificationToast? = null,
+    onAnswerCall: () -> Unit = {},
+    onDeclineCall: () -> Unit = {},
+    onOpenNotification: () -> Unit = {},
+    onDismissNotification: () -> Unit = {},
+    onMediaSkipQueueItem: (Long) -> Unit = {},
     isMapActive: Boolean = true,
 ) {
     val isDay = prefs.isDaylight
@@ -299,7 +319,7 @@ fun HorizonSchematicHud(
     var showStepsDrawer by remember { mutableStateOf(false) }
     var showCachePopover by remember { mutableStateOf(false) }
     var showPinManager by remember { mutableStateOf(false) }
-    var showLyricsInCard by remember { mutableStateOf(false) }
+    var mediaDeckView by remember { mutableStateOf(HorizonMediaView.DECK) }
     var localRecenterNonce by remember { mutableIntStateOf(0) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var elevationProfile by remember { mutableStateOf<RouteElevationProfile?>(null) }
@@ -333,7 +353,7 @@ fun HorizonSchematicHud(
             showWeatherPopover -> showWeatherPopover = false
             showCachePopover -> showCachePopover = false
             showStepsDrawer -> showStepsDrawer = false
-            showLyricsInCard -> showLyricsInCard = false
+            mediaDeckView != HorizonMediaView.DECK -> mediaDeckView = HorizonMediaView.DECK
             else -> onSwitchToLiquidGlass()
         }
     }
@@ -497,15 +517,16 @@ fun HorizonSchematicHud(
                     media = media,
                     localPlayerState = localPlayerState,
                     lyrics = lyrics,
-                    showLyricsInCard = showLyricsInCard,
+                    deckView = mediaDeckView,
                     savedLyricsFxModeName = prefs.horizonLyricsFxMode,
-                    onToggleLyrics = { showLyricsInCard = !showLyricsInCard },
+                    onSelectDeckView = { mediaDeckView = it },
                     onMediaPlayPause = onMediaPlayPause,
                     onMediaNext = onMediaNext,
                     onMediaPrev = onMediaPrev,
                     onMediaSeekTo = onMediaSeekTo,
                     onMediaToggleShuffle = onMediaToggleShuffle,
                     onMediaCycleRepeat = onMediaCycleRepeat,
+                    onMediaSkipQueueItem = onMediaSkipQueueItem,
                     onLocalTogglePlayPause = onLocalTogglePlayPause,
                     onLocalNext = onLocalNext,
                     onLocalPrev = onLocalPrev,
@@ -548,6 +569,29 @@ fun HorizonSchematicHud(
                 onDismissAlert = onDismissRouteWeather,
                 onClose = { showWeatherPopover = false },
             )
+        }
+
+        // Wireframe Incoming/Ongoing Call Popup OR Notification Toast (mirrors Liquid Glass popups)
+        AnimatedVisibility(
+            visible = incomingCall != null || activeNotification != null,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(140)),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 46.dp, start = 16.dp, end = 16.dp),
+        ) {
+            when {
+                incomingCall != null -> HorizonCallPopupBanner(
+                    call = incomingCall,
+                    palette = pal,
+                    onAnswer = onAnswerCall,
+                    onDecline = onDeclineCall,
+                )
+                activeNotification != null -> HorizonNotificationToastBanner(
+                    toast = activeNotification,
+                    palette = pal,
+                    onOpen = onOpenNotification,
+                    onDismiss = onDismissNotification,
+                )
+            }
         }
 
         // Dedicated Blueprint Settings Screen
@@ -772,6 +816,8 @@ private fun HorizonLeftSpeedColumn(
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth().padding(2.dp), contentAlignment = Alignment.Center) {
+            val availW = maxWidth
+            val availH = maxHeight
             AnimatedContent(
                 targetState = gaugeMode,
                 transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
@@ -780,10 +826,10 @@ private fun HorizonLeftSpeedColumn(
                 label = "horizonSpeedMode",
             ) { isGauge ->
                 if (isGauge) {
-                    val gaugeSize = minOf(maxWidth, maxHeight) * 0.96f
+                    val gaugeSize = minOf(availW, availH) * 0.96f
                     WireframeSpeedometerGauge(palette, speedKmh, leanDeg, peakLeanLeftDeg, peakLeanRightDeg, limitKmh, isOverspeed, flashAlpha, onResetPeakLean, Modifier.size(gaugeSize))
                 } else {
-                    Box(modifier = Modifier.width(maxWidth), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.width(availW), contentAlignment = Alignment.Center) {
                         WireframeDigitalSpeed(palette, speedKmh, leanDeg, peakLeanLeftDeg, peakLeanRightDeg, limitKmh, isOverspeed, flashAlpha, onResetPeakLean)
                     }
                 }
@@ -1377,9 +1423,8 @@ private fun HorizonRightDeckColumn(
     media: MediaUiState,
     localPlayerState: LocalPlayerState,
     lyrics: LyricsResult,
-    showLyricsInCard: Boolean,
-    savedLyricsFxModeName: String = "MORPH_INFLATE",
-    onToggleLyrics: () -> Unit,
+    deckView: HorizonMediaView,
+    onSelectDeckView: (HorizonMediaView) -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
     onMediaPrev: () -> Unit,
@@ -1397,7 +1442,10 @@ private fun HorizonRightDeckColumn(
     onShareBeacon: () -> Unit,
     onTriggerSos: () -> Unit,
     modifier: Modifier = Modifier,
+    savedLyricsFxModeName: String = "MORPH_INFLATE",
+    onMediaSkipQueueItem: (Long) -> Unit = {},
 ) {
+    val context = LocalContext.current
     val useLocal = localPlayerState.isPlaying || (localPlayerState.currentTrack != null && !media.isPlaying)
     val effTitle = if (useLocal) localPlayerState.currentTrack?.title ?: media.title else media.title
     val effArtist = if (useLocal) localPlayerState.currentTrack?.artist ?: media.artist else media.artist
@@ -1413,13 +1461,13 @@ private fun HorizonRightDeckColumn(
     }
     val accentColor = palette.warn
 
-    LaunchedEffect(showLyricsInCard, effTitle, effArtist) {
-        if (showLyricsInCard && effTitle.isNotBlank()) onRequestLyrics(false)
+    LaunchedEffect(deckView, effTitle, effArtist) {
+        if (deckView == HorizonMediaView.LYRICS && effTitle.isNotBlank()) onRequestLyrics(false)
     }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(palette.panel).border(1.dp, palette.line.copy(alpha = 0.78f), RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 7.dp)) {
-            if (!showLyricsInCard) {
+            if (deckView == HorizonMediaView.DECK) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val r = size.minDimension * 0.29f
                     val c = Offset(size.width * 0.5f, size.height * 0.42f)
@@ -1429,62 +1477,91 @@ private fun HorizonRightDeckColumn(
             }
             Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (useLocal) "LOCAL" else media.sourceLabel.ifBlank { "MEDIA" }.uppercase(Locale.US), color = palette.ink.copy(alpha = 0.62f), fontSize = 8.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (showLyricsInCard) {
+                    Text(if (useLocal) "LOCAL" else media.sourceLabel.ifBlank { "MEDIA" }.uppercase(Locale.US), color = palette.ink.copy(alpha = 0.62f), fontSize = 8.sp, fontWeight = FontWeight.Black, letterSpacing = 0.6.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (deckView == HorizonMediaView.LYRICS) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(accentColor.copy(alpha = 0.16f))
                                     .border(0.8.dp, accentColor.copy(alpha = 0.72f), RoundedCornerShape(999.dp))
                                     .clickable { extraActions.onSelectHorizonLyricsFxMode(lyricsFxMode.next().name) }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    .padding(horizontal = 5.dp, vertical = 2.dp),
                             ) {
-                                Text(lyricsFxMode.shortLabel, color = accentColor, fontSize = 7.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
+                                Text(lyricsFxMode.shortLabel, color = accentColor, fontSize = 7.sp, fontWeight = FontWeight.Black, letterSpacing = 0.4.sp)
                             }
                         }
-                        Box(modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(if (showLyricsInCard) palette.line.copy(alpha = 0.22f) else Color.Transparent).border(0.8.dp, palette.line.copy(alpha = if (showLyricsInCard) 0.9f else 0.42f), RoundedCornerShape(999.dp)).clickable(onClick = onToggleLyrics).padding(horizontal = 7.dp, vertical = 2.dp)) {
-                            Text(if (showLyricsInCard) "DECK" else "LYR", color = palette.ink, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                        val outRoute = remember(telemetry.btDevices.size) { AudioOutputHelper.currentRoute(context) }
+                        Icon(
+                            Icons.Rounded.BluetoothAudio,
+                            contentDescription = "Audio output: ${outRoute.label}",
+                            tint = if (outRoute.isBluetooth) Color(0xFF38BDF8) else palette.ink.copy(alpha = 0.72f),
+                            modifier = Modifier
+                                .size(15.dp)
+                                .clip(CircleShape)
+                                .clickable { AudioOutputHelper.openOutputSwitcher(context) },
+                        )
+                        Box(modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(if (deckView == HorizonMediaView.LYRICS) palette.line.copy(alpha = 0.22f) else Color.Transparent).border(0.8.dp, palette.line.copy(alpha = if (deckView == HorizonMediaView.LYRICS) 0.9f else 0.42f), RoundedCornerShape(999.dp)).clickable { onSelectDeckView(if (deckView == HorizonMediaView.LYRICS) HorizonMediaView.DECK else HorizonMediaView.LYRICS) }.padding(horizontal = 6.dp, vertical = 2.dp)) {
+                            Text("LYR", color = palette.ink, fontSize = 7.5.sp, fontWeight = FontWeight.Black)
+                        }
+                        Box(modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(if (deckView == HorizonMediaView.QUEUE) accentColor.copy(alpha = 0.22f) else Color.Transparent).border(0.8.dp, if (deckView == HorizonMediaView.QUEUE) accentColor else palette.line.copy(alpha = 0.42f), RoundedCornerShape(999.dp)).clickable { onSelectDeckView(if (deckView == HorizonMediaView.QUEUE) HorizonMediaView.DECK else HorizonMediaView.QUEUE) }.padding(horizontal = 6.dp, vertical = 2.dp)) {
+                            Text(if (media.queue.isNotEmpty()) "Q:${media.queue.size}" else "Q", color = if (deckView == HorizonMediaView.QUEUE) accentColor else palette.ink, fontSize = 7.5.sp, fontWeight = FontWeight.Black)
                         }
                     }
                 }
-                if (showLyricsInCard) {
-                    HorizonMiniLyricsView(
-                        lyrics = lyrics,
-                        positionMs = effPosMs,
-                        palette = palette,
-                        accentColor = accentColor,
-                        fxMode = lyricsFxMode,
-                        cacheKey = "${effTitle}|${effArtist}",
-                        onSeekTo = onMediaSeekTo,
-                        modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 4.dp),
-                    )
-                } else {
-                    Column(
-                        modifier = Modifier.weight(1f).fillMaxWidth().clickable(onClick = onOpenExpandedMedia).padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            effTitle.ifBlank { "NO TRACK" }.uppercase(Locale.US),
-                            color = palette.ink,
-                            fontSize = 12.5.sp,
-                            lineHeight = 14.5.sp,
-                            fontWeight = FontWeight.Black,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
+                when (deckView) {
+                    HorizonMediaView.LYRICS -> {
+                        HorizonMiniLyricsView(
+                            lyrics = lyrics,
+                            positionMs = effPosMs,
+                            palette = palette,
+                            accentColor = accentColor,
+                            fxMode = lyricsFxMode,
+                            cacheKey = "${effTitle}|${effArtist}",
+                            onSeekTo = onMediaSeekTo,
+                            modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 4.dp),
                         )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            effArtist.ifBlank { "Tap to expand" }.uppercase(Locale.US),
-                            color = palette.ink.copy(alpha = 0.68f),
-                            fontSize = 8.5.sp,
-                            lineHeight = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    }
+                    HorizonMediaView.QUEUE -> {
+                        HorizonMiniQueueView(
+                            queueTitle = media.queueTitle,
+                            queue = media.queue,
+                            palette = palette,
+                            accentColor = accentColor,
+                            onSkipTo = { qId ->
+                                onMediaSkipQueueItem(qId)
+                                onSelectDeckView(HorizonMediaView.DECK)
+                            },
+                            modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 4.dp),
                         )
+                    }
+                    HorizonMediaView.DECK -> {
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxWidth().clickable(onClick = onOpenExpandedMedia).padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                effTitle.ifBlank { "NO TRACK" }.uppercase(Locale.US),
+                                color = palette.ink,
+                                fontSize = 12.5.sp,
+                                lineHeight = 14.5.sp,
+                                fontWeight = FontWeight.Black,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                effArtist.ifBlank { "Tap to expand" }.uppercase(Locale.US),
+                                color = palette.ink.copy(alpha = 0.68f),
+                                fontSize = 8.5.sp,
+                                lineHeight = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
                 val prog = if (effDurMs > 0L) (effPosMs.toFloat() / effDurMs).coerceIn(0f, 1f) else 0f
@@ -1819,5 +1896,260 @@ private fun BottomActionChip(label: String, palette: HorizonPalette, onClick: ()
     Row(modifier = Modifier.clip(RoundedCornerShape(5.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, color = palette.ink, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
         Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(palette.ink))
+    }
+}
+
+private enum class HorizonMediaView { DECK, LYRICS, QUEUE }
+
+@Composable
+private fun HorizonMiniQueueView(
+    queueTitle: String,
+    queue: List<com.redline.os.core.model.QueueTrack>,
+    palette: HorizonPalette,
+    accentColor: Color,
+    onSkipTo: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    val activeIdx = remember(queue) { queue.indexOfFirst { it.isCurrent } }
+    LaunchedEffect(activeIdx) {
+        if (activeIdx > 1) listState.scrollToItem((activeIdx - 1).coerceAtLeast(0))
+    }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = (queueTitle.takeIf { it.isNotBlank() }?.uppercase(Locale.US) ?: "UP NEXT") +
+                    if (queue.isNotEmpty()) " • ${queue.size}" else "",
+                color = palette.ink.copy(alpha = 0.65f),
+                fontSize = 8.sp,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (activeIdx >= 0) {
+                Text(
+                    "${activeIdx + 1}/${queue.size}",
+                    color = accentColor,
+                    fontSize = 7.5.sp,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    fontWeight = FontWeight.Black,
+                )
+            }
+        }
+        if (queue.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    "NO QUEUE EXPOSED",
+                    color = palette.ink.copy(alpha = 0.52f),
+                    fontSize = 9.sp,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                itemsIndexed(items = queue, key = { idx, q -> "hq_${q.id}_$idx" }) { idx, q ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(if (q.isCurrent) accentColor.copy(alpha = 0.20f) else palette.disc)
+                            .border(
+                                0.8.dp,
+                                if (q.isCurrent) accentColor else palette.lineSoft.copy(alpha = 0.55f),
+                                RoundedCornerShape(5.dp),
+                            )
+                            .clickable { onSkipTo(q.id) }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        if (q.isCurrent) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = accentColor, modifier = Modifier.size(11.dp))
+                        } else {
+                            Text(
+                                "${idx + 1}",
+                                color = palette.ink.copy(alpha = 0.52f),
+                                fontSize = 7.5.sp,
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                q.title.uppercase(Locale.US),
+                                color = palette.ink,
+                                fontSize = 8.5.sp,
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                fontWeight = if (q.isCurrent) FontWeight.Black else FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                q.subtitle,
+                                color = palette.ink.copy(alpha = 0.58f),
+                                fontSize = 7.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HorizonCallPopupBanner(
+    call: IncomingCallState,
+    palette: HorizonPalette,
+    onAnswer: () -> Unit,
+    onDecline: () -> Unit,
+) {
+    val accentTone = if (call.isOngoing) Color(0xFF38BDF8) else palette.ok
+    val inf = rememberInfiniteTransition(label = "hCallPulse")
+    val pulseAlpha = inf.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(620, easing = LinearEasing),
+            RepeatMode.Reverse,
+        ),
+        label = "hCallDot",
+    )
+    Row(
+        modifier = Modifier
+            .widthIn(min = 320.dp, max = 560.dp)
+            .fillMaxWidth(0.72f)
+            .clip(RoundedCornerShape(8.dp))
+            .background(palette.panel.copy(alpha = 0.96f))
+            .border(1.3.dp, accentTone, RoundedCornerShape(8.dp))
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Draw-phase pulse read — zero 60 FPS recomposition
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .graphicsLayer { alpha = pulseAlpha.value }
+                .clip(CircleShape)
+                .background(accentTone),
+        )
+        Text(
+            text = if (call.isOngoing) "[ ACTIVE CALL ]" else "[ ${call.sourceApp.uppercase(Locale.US)} ]",
+            color = accentTone,
+            fontSize = 8.5.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Black,
+        )
+        Text(
+            text = call.callerName.uppercase(Locale.US),
+            color = palette.ink,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Black,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (!call.isOngoing) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(palette.ok)
+                    .clickable(onClick = onAnswer)
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Icon(Icons.Rounded.Call, contentDescription = "Pick up", tint = Color.Black, modifier = Modifier.size(12.dp))
+                Text("PICK", color = Color.Black, fontSize = 9.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black)
+            }
+        }
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(5.dp))
+                .background(palette.danger)
+                .clickable(onClick = onDecline)
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(Icons.Rounded.CallEnd, contentDescription = if (call.isOngoing) "End" else "Decline", tint = Color.White, modifier = Modifier.size(12.dp))
+            Text(if (call.isOngoing) "END" else "DECL", color = Color.White, fontSize = 9.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black)
+        }
+    }
+}
+
+@Composable
+private fun HorizonNotificationToastBanner(
+    toast: PhoneNotificationToast,
+    palette: HorizonPalette,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cyan = Color(0xFF38BDF8)
+    Row(
+        modifier = Modifier
+            .widthIn(min = 290.dp, max = 560.dp)
+            .fillMaxWidth(0.68f)
+            .clip(RoundedCornerShape(8.dp))
+            .background(palette.panel.copy(alpha = 0.96f))
+            .border(1.2.dp, cyan.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 11.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = cyan, modifier = Modifier.size(13.dp))
+        Text(
+            text = "[ ${toast.appLabel.uppercase(Locale.US)} ]",
+            color = palette.warn,
+            fontSize = 8.sp,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            fontWeight = FontWeight.Black,
+            maxLines = 1,
+        )
+        Text(
+            text = toast.title,
+            color = palette.ink,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (toast.text.isNotBlank()) {
+            Text(
+                text = "• ${toast.text}",
+                color = palette.ink.copy(alpha = 0.72f),
+                fontSize = 9.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+        Icon(
+            Icons.Rounded.Close,
+            contentDescription = "Dismiss notification",
+            tint = palette.ink.copy(alpha = 0.65f),
+            modifier = Modifier
+                .size(14.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onDismiss),
+        )
     }
 }
