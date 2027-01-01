@@ -426,6 +426,19 @@ private fun HorizonMapTab(
         HorizonWireChipRow("Speed Limit", "Overspeed gauge ring threshold", palette) {
             listOf(40, 60, 80, 100, 120).forEach { lim -> HorizonWireChip("$lim", prefs.overspeedLimitKmh == lim, palette) { onSelectSpeedLimit(lim) } }
         }
+        val roastExtra = LocalCockpitExtraActions.current
+        HorizonWireToggle("Overspeed Roast Voice", "Funny scolding line with chime (12s cooldown)", prefs.overspeedRoastEnabled, palette, Modifier.fillMaxWidth()) {
+            roastExtra.onSetOverspeedRoastEnabled(!prefs.overspeedRoastEnabled)
+        }
+        if (prefs.overspeedRoastEnabled) {
+            HorizonWireChipRow("Roast Style", "Voice announcement pack", palette) {
+                com.redline.os.core.audio.OverspeedRoastHelper.RoastMode.entries.forEach { mode ->
+                    HorizonWireChip(mode.label, prefs.overspeedRoastMode.equals(mode.name, ignoreCase = true), palette) {
+                        roastExtra.onSelectOverspeedRoastMode(mode.name)
+                    }
+                }
+            }
+        }
     }
     HorizonWireSection("LIVE LAYERS & TRACKING", palette) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

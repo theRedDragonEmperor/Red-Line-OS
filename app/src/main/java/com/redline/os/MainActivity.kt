@@ -179,6 +179,8 @@ class MainActivity : ComponentActivity() {
                                     onSetMapLeanHorizon = viewModel::setMapLeanHorizonEnabled,
                                     onSetMapCompassRose = viewModel::setMapCompassRoseEnabled,
                                     onSelectHorizonLyricsFxMode = viewModel::setHorizonLyricsFxMode,
+                                    onSetOverspeedRoastEnabled = viewModel::setOverspeedRoastEnabled,
+                                    onSelectOverspeedRoastMode = viewModel::setOverspeedRoastMode,
                                     onExportRidePdf = { ride -> viewModel.exportRidePdfReport(this@MainActivity, ride) },
                                 )
                             }
@@ -569,11 +571,15 @@ private fun CockpitScreenHost(
     val fuelStops by viewModel.fuelStops.collectAsState()
     val liveRideStats by viewModel.liveRideStats.collectAsStateWithLifecycle()
     val testOverspeedActive by viewModel.testOverspeedActive.collectAsState()
+    val lastOverspeedRoastLine by viewModel.lastOverspeedRoastLine.collectAsState()
     val cityZonePrompt by viewModel.cityZonePrompt.collectAsState()
     val completedRideBanner by viewModel.completedRideBanner.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
     val watchState by viewModel.watchState.collectAsState()
 
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.redline.os.feature.cockpit.LocalOverspeedRoastLine provides lastOverspeedRoastLine,
+    ) {
     CockpitScreen(
         prefs = prefs,
         telemetry = telemetry,
@@ -771,4 +777,5 @@ private fun CockpitScreenHost(
         onOpenFeedback = cb.onOpenFeedback,
         onCloseFeedback = cb.onCloseFeedback,
     )
+    }
 }

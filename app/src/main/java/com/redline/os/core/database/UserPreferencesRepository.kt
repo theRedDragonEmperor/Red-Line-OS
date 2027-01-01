@@ -48,6 +48,8 @@ class UserPreferencesRepository @Inject constructor(
         val RIDER_MARKER = stringPreferencesKey("rider_marker_style")
         val OVERSPEED_LIMIT = intPreferencesKey("overspeed_limit_kmh")
         val AUTO_SPEED_LIMIT = booleanPreferencesKey("auto_speed_limit_enabled")
+        val OVERSPEED_ROAST_ENABLED = booleanPreferencesKey("overspeed_roast_enabled")
+        val OVERSPEED_ROAST_MODE = stringPreferencesKey("overspeed_roast_mode")
         val WATCH_VIBE = booleanPreferencesKey("watch_overspeed_vibe")
         val WATCH_BLE_ADV = booleanPreferencesKey("watch_ble_advertise")
         val WATCH_SHOW_SPEED = booleanPreferencesKey("watch_show_speed")
@@ -111,6 +113,8 @@ class UserPreferencesRepository @Inject constructor(
             riderMarker = runCatching { RiderMarkerStyle.valueOf(p[Keys.RIDER_MARKER] ?: "") }.getOrDefault(RiderMarkerStyle.DELTA),
             overspeedLimitKmh = p[Keys.OVERSPEED_LIMIT] ?: 80,
             autoSpeedLimitEnabled = p[Keys.AUTO_SPEED_LIMIT] ?: true,
+            overspeedRoastEnabled = p[Keys.OVERSPEED_ROAST_ENABLED] ?: true,
+            overspeedRoastMode = p[Keys.OVERSPEED_ROAST_MODE] ?: "ALL",
             watchOverspeedVibe = p[Keys.WATCH_VIBE] ?: true,
             watchBleAdvertise = p[Keys.WATCH_BLE_ADV] ?: false,
             watchShowSpeed = p[Keys.WATCH_SHOW_SPEED] ?: true,
@@ -170,6 +174,8 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setRiderMarker(value: RiderMarkerStyle) = context.redLineDataStore.edit { it[Keys.RIDER_MARKER] = value.name }
     suspend fun setOverspeedLimit(value: Int) = context.redLineDataStore.edit { it[Keys.OVERSPEED_LIMIT] = value }
     suspend fun setAutoSpeedLimit(value: Boolean) = context.redLineDataStore.edit { it[Keys.AUTO_SPEED_LIMIT] = value }
+    suspend fun setOverspeedRoastEnabled(value: Boolean) = context.redLineDataStore.edit { it[Keys.OVERSPEED_ROAST_ENABLED] = value }
+    suspend fun setOverspeedRoastMode(value: String) = context.redLineDataStore.edit { it[Keys.OVERSPEED_ROAST_MODE] = value }
     suspend fun setWatchOverspeedVibe(value: Boolean) = context.redLineDataStore.edit { it[Keys.WATCH_VIBE] = value }
     suspend fun setWatchBleAdvertise(value: Boolean) = context.redLineDataStore.edit { it[Keys.WATCH_BLE_ADV] = value }
     suspend fun setWatchShowSpeed(value: Boolean) = context.redLineDataStore.edit { it[Keys.WATCH_SHOW_SPEED] = value }

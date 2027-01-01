@@ -14,7 +14,10 @@ data class CockpitExtraActions(
     val onSetMapLeanHorizon: (Boolean) -> Unit = {},
     val onSetMapCompassRose: (Boolean) -> Unit = {},
     val onSelectHorizonLyricsFxMode: (String) -> Unit = {},
+    val onSetOverspeedRoastEnabled: (Boolean) -> Unit = {},
+    val onSelectOverspeedRoastMode: (String) -> Unit = {},
     val onExportRidePdf: (RideEntity) -> Unit = {},
 )
 
 val LocalCockpitExtraActions = staticCompositionLocalOf { CockpitExtraActions() }
+val LocalOverspeedRoastLine = staticCompositionLocalOf { "" }

@@ -191,6 +191,8 @@ data class UserPrefs(
     val riderMarker: RiderMarkerStyle = RiderMarkerStyle.DELTA,
     val overspeedLimitKmh: Int = 80,
     val autoSpeedLimitEnabled: Boolean = true,
+    val overspeedRoastEnabled: Boolean = true,
+    val overspeedRoastMode: String = "ALL",
     val watchOverspeedVibe: Boolean = true,
     val watchBleAdvertise: Boolean = false,
     val watchShowSpeed: Boolean = true,

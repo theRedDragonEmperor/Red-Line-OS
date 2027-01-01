@@ -246,6 +246,10 @@ class CockpitViewModel @Inject constructor(
     private val _testOverspeedActive = MutableStateFlow(false)
     val testOverspeedActive: StateFlow<Boolean> = _testOverspeedActive.asStateFlow()
 
+    private val _lastOverspeedRoastLine = MutableStateFlow("")
+    val lastOverspeedRoastLine: StateFlow<String> = _lastOverspeedRoastLine.asStateFlow()
+    private var lastOverspeedRoastAtMs = 0L
+
     private val _cityZonePrompt = MutableStateFlow<CityZonePrompt?>(null)
     val cityZonePrompt: StateFlow<CityZonePrompt?> = _cityZonePrompt.asStateFlow()
 
@@ -577,10 +581,18 @@ class CockpitViewModel @Inject constructor(
     }
 
     fun testOverspeedAlert() {
+        val p = prefs.value
+        val roastLine = com.redline.os.core.audio.OverspeedRoastHelper.nextLine(
+            roastEnabled = p.overspeedRoastEnabled,
+            modeRaw = p.overspeedRoastMode,
+        )
+        _lastOverspeedRoastLine.value = roastLine
+        lastOverspeedRoastAtMs = System.currentTimeMillis()
         ttsEngine.playOverspeedShiftChime(force = true)
-        watchBridge.sendHudUpdate(prefs.value.overspeedLimitKmh + 12, _telemetry.value.nextTurnText, overspeed = true)
-        showAlert("OVERSPEED ALERT", "Exceeding ${prefs.value.overspeedLimitKmh} km/h limit", AlertSeverity.DANGER)
-        // Also fire the full-screen OverspeedFlashOverlay briefly so Settings test mirrors real riding
+        ttsEngine.speakTurn(roastLine, p.navVoiceMuted, urgent = true)
+        watchBridge.sendHudUpdate(p.overspeedLimitKmh + 12, _telemetry.value.nextTurnText, overspeed = true)
+        showAlert("OVERSPEED ALERT", roastLine, AlertSeverity.DANGER)
+        // Fire the redesigned dual-UI flash overlay so Settings test mirrors real riding
         testOverspeedJob?.cancel()
         _testOverspeedActive.value = true
         testOverspeedJob = viewModelScope.launch {
@@ -969,8 +981,17 @@ class CockpitViewModel @Inject constructor(
         val isOver = p.overspeedLimitKmh > 0 && state.gpsLocked && state.speedKmh > p.overspeedLimitKmh
         if (isOver) {
             ttsEngine.playOverspeedShiftChime()
-            if (!wasOverspeed) {
-                showAlert("OVERSPEED LIMIT", "${state.speedKmh.toInt()} km/h > ${p.overspeedLimitKmh} km/h", AlertSeverity.DANGER)
+            val nowMs = System.currentTimeMillis()
+            val shouldSpeakRoast = !wasOverspeed || (nowMs - lastOverspeedRoastAtMs >= 12_000L)
+            if (shouldSpeakRoast) {
+                val roastLine = com.redline.os.core.audio.OverspeedRoastHelper.nextLine(
+                    roastEnabled = p.overspeedRoastEnabled,
+                    modeRaw = p.overspeedRoastMode,
+                )
+                _lastOverspeedRoastLine.value = roastLine
+                lastOverspeedRoastAtMs = nowMs
+                ttsEngine.speakTurn(roastLine, p.navVoiceMuted, urgent = true)
+                showAlert("OVERSPEED LIMIT", roastLine, AlertSeverity.DANGER)
             }
         } else if (wasOverspeed) {
             ttsEngine.resetOverspeedCooldown()
@@ -2522,6 +2543,8 @@ class CockpitViewModel @Inject constructor(
     fun setMapLeanHorizonEnabled(value: Boolean) = viewModelScope.launch { prefsRepo.setMapLeanHorizon(value) }
     fun setMapCompassRoseEnabled(value: Boolean) = viewModelScope.launch { prefsRepo.setMapCompassRose(value) }
     fun setHorizonLyricsFxMode(mode: String) = viewModelScope.launch { prefsRepo.setHorizonLyricsFxMode(mode) }
+    fun setOverspeedRoastEnabled(value: Boolean) = viewModelScope.launch { prefsRepo.setOverspeedRoastEnabled(value) }
+    fun setOverspeedRoastMode(mode: String) = viewModelScope.launch { prefsRepo.setOverspeedRoastMode(mode) }
 
     override fun onCleared() {
         imuIdleStopJob?.cancel()

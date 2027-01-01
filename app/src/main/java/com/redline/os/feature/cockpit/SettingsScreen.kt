@@ -739,6 +739,25 @@ fun SettingsOverlay(
                                                 SettingsChip("$lim", prefs.overspeedLimitKmh == lim) { onSelectSpeedLimit(lim) }
                                             }
                                         }
+                                        run {
+                                            val extra = LocalCockpitExtraActions.current
+                                            SettingToggleTile(
+                                                title = "Overspeed Roast Voice",
+                                                subtitle = "Funny Hyderabadi / Hinglish scolding with chime (12s cooldown)",
+                                                checked = prefs.overspeedRoastEnabled,
+                                                leadingIcon = Icons.Rounded.RecordVoiceOver,
+                                                onToggle = { extra.onSetOverspeedRoastEnabled(!prefs.overspeedRoastEnabled) },
+                                            )
+                                            if (prefs.overspeedRoastEnabled) {
+                                                SettingsChipRow("Roast Style", "Choose overspeed announcement vibe") {
+                                                    com.redline.os.core.audio.OverspeedRoastHelper.RoastMode.entries.forEach { mode ->
+                                                        SettingsChip(mode.label, prefs.overspeedRoastMode.equals(mode.name, ignoreCase = true)) {
+                                                            extra.onSelectOverspeedRoastMode(mode.name)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
 
                                     OfflineMapCacheCard()

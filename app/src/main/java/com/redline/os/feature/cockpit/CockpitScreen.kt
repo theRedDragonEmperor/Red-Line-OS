@@ -149,7 +149,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -927,13 +926,7 @@ fun CockpitScreen(
             }
         }
 
-        // Full-screen flashing overspeed takeover (flashes every 5s with chime until speed <= limit, or during Test)
-        if (showOverspeedFlash) {
-            OverspeedFlashOverlay(
-                speedKmh = if (isOverspeed) telemetry.speedKmh else (prefs.overspeedLimitKmh + 12f),
-                limitKmh = prefs.overspeedLimitKmh
-            )
-        }
+        // (OverspeedFlashOverlay hoisted above HorizonSchematicHud so BOTH UI styles display cleanly!)
 
         // City Exit / Entry Announcement + Safety Reminder + 1-Tap Suggested Speed Limit
         AnimatedVisibility(
@@ -1274,6 +1267,27 @@ fun CockpitScreen(
 
         // Whisper-soft radial iris wash smoothing Dark ↔ Light transitions across the entire viewport
         ThemeIrisOverlay(isDaylight = prefs.isDaylight)
+
+        // Redesigned High-Speed Flash Overlay — hoisted ABOVE BOTH Liquid Glass & Horizon Blueprint OS
+        if (showOverspeedFlash) {
+            val effSpeed = if (isOverspeed) telemetry.speedKmh else (prefs.overspeedLimitKmh + 12f)
+            val roastCaption = LocalOverspeedRoastLine.current
+            if (prefs.horizonHudEnabled) {
+                HorizonOverspeedFlash(
+                    speedKmh = effSpeed,
+                    limitKmh = prefs.overspeedLimitKmh,
+                    roastCaption = roastCaption,
+                    isDaylight = prefs.isDaylight,
+                )
+            } else {
+                LiquidGlassOverspeedFlash(
+                    speedKmh = effSpeed,
+                    limitKmh = prefs.overspeedLimitKmh,
+                    roastCaption = roastCaption,
+                    isDaylight = prefs.isDaylight,
+                )
+            }
+        }
 
         // Ride Complete Debrief Overlay — hoisted ABOVE BOTH Liquid Glass & Horizon Blueprint OS
         AnimatedVisibility(
@@ -4950,123 +4964,6 @@ private fun ensureNeonContrast(raw: Color, fallback: Color): Color {
     if (hsv[2] < 0.72f) hsv[2] = 0.86f
     if (hsv[1] < 0.35f) hsv[1] = 0.58f
     return Color(android.graphics.Color.HSVToColor(hsv))
-}
-
-/**
- * Full-screen racing overspeed flash overlay:
- * - Fires a dramatic high-visibility crimson flash (~950ms) immediately when exceeding limit
- * - Repeats every 5 seconds until speed drops back <= limitKmh (matches 5s chime cadence in TtsEngine)
- * - Keeps a subtle pulsing red perimeter frame between flashes so map/road stays readable
- * - Never intercepts touch input so cockpit buttons remain responsive
- */
-@Composable
-private fun OverspeedFlashOverlay(
-    speedKmh: Float,
-    limitKmh: Int
-) {
-    val flashAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
-
-    LaunchedEffect(limitKmh) {
-        while (true) {
-            flashAlpha.snapTo(0.92f)
-            flashAlpha.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 950, easing = FastOutSlowInEasing)
-            )
-            kotlinx.coroutines.delay(4_050L) // Total exact cycle: 950ms + 4050ms = 5000ms
-        }
-    }
-
-    val perimeterPulseState = rememberInfiniteTransition(label = "overspeedBorderPulse")
-        .animateFloat(
-            initialValue = 0.42f,
-            targetValue = 0.92f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 480, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "overspeedBorderAlpha"
-        )
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .drawBehind {
-                val strokePx = 6.dp.toPx()
-                drawRect(
-                    color = Color(0xFFEF4444).copy(alpha = perimeterPulseState.value),
-                    style = Stroke(width = strokePx)
-                )
-            }
-    ) {
-        // Dramatic full-screen flash layer
-        val f = flashAlpha.value
-        if (f > 0.01f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFFDC2626).copy(alpha = f * 0.56f),
-                                Color(0xFF991B1B).copy(alpha = f * 0.80f),
-                                Color(0xFF450A0A).copy(alpha = f * 0.90f)
-                            )
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier
-                        .graphicsLayer {
-                            alpha = (f * 1.25f).coerceIn(0f, 1f)
-                            val s = 0.94f + f * 0.08f
-                            scaleX = s
-                            scaleY = s
-                        }
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(Color.Black.copy(alpha = 0.68f))
-                        .border(2.2.dp, Color(0xFFEF4444).copy(alpha = 0.92f), RoundedCornerShape(26.dp))
-                        .padding(horizontal = 36.dp, vertical = 22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            Icons.Rounded.Warning,
-                            contentDescription = "Overspeed Warning",
-                            tint = Color(0xFFEF4444),
-                            modifier = Modifier.size(30.dp)
-                        )
-                        Text(
-                            text = "OVERSPEED • SLOW DOWN",
-                            color = Color(0xFFFCA5A5),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 2.6.sp
-                        )
-                    }
-                    Text(
-                        text = "${speedKmh.toInt()} KM/H",
-                        color = Color.White,
-                        fontSize = 68.sp,
-                        fontWeight = FontWeight.Black,
-                        lineHeight = 68.sp
-                    )
-                    Text(
-                        text = "LIMIT $limitKmh KM/H  •  +${(speedKmh - limitKmh).toInt().coerceAtLeast(1)} OVER",
-                        color = Color(0xFFEF4444),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 1.6.sp
-                    )
-                }
-            }
-        }
-    }
 }
 
 /**
