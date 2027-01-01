@@ -4,7 +4,7 @@
 
 ---
 
-> **Implementation Status:** Live in `app/src/main/java/com/redline/os/` (**78 Kotlin files**, incl. `RedLineRepository`, `LibraryScreen`, `GpxParser`, `GpxExporter`, `WatchCompanionBridge`, `AppUpdateManager`, `ReleaseNotes`, `WhatsNewOverlay`, `FeedbackRepository`, and `cloudflare/` Worker proxy).
+> **Implementation Status:** Live in `app/src/main/java/com/redline/os/` (**84 Kotlin files**, incl. `RedLineRepository`, `LibraryScreen`, `GpxParser`, `GpxExporter`, `WatchCompanionBridge`, `AppUpdateManager`, `ReleaseNotes`, `WhatsNewOverlay`, `FeedbackRepository`, and `cloudflare/` Worker proxy).
 
 ---
 

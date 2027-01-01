@@ -1,5 +1,7 @@
 package com.redline.os.feature.cockpit
 
+import android.content.Context
+import android.media.AudioManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -18,6 +20,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -63,9 +67,6 @@ import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LocalGasStation
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
@@ -97,10 +98,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,6 +115,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -1460,6 +1464,46 @@ private fun HorizonRightDeckColumn(
         runCatching { HorizonLyricsFxMode.valueOf(savedLyricsFxModeName) }.getOrDefault(HorizonLyricsFxMode.MORPH_INFLATE)
     }
     val accentColor = palette.warn
+    val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
+    var gestureHint by remember { mutableStateOf<String?>(null) }
+    var gestureHintNonce by remember { mutableIntStateOf(0) }
+    var draggingSeek by remember { mutableStateOf(false) }
+    var dragSeekFrac by remember { mutableFloatStateOf(0f) }
+
+    val curPlayPause by rememberUpdatedState(effPlayPause)
+    val curNext by rememberUpdatedState(effNext)
+    val curPrev by rememberUpdatedState(effPrev)
+    val curPlaying by rememberUpdatedState(effPlaying)
+    val curOnSelectDeckView by rememberUpdatedState(onSelectDeckView)
+    val curOnOpenExpanded by rememberUpdatedState(onOpenExpandedMedia)
+    val curOnSeekTo by rememberUpdatedState(onMediaSeekTo)
+    val curDurMs by rememberUpdatedState(effDurMs)
+
+    fun flashGesture(label: String) {
+        gestureHint = label
+        gestureHintNonce++
+    }
+    fun stepVolume(up: Boolean) {
+        val am = audioManager ?: return
+        runCatching {
+            am.adjustStreamVolume(
+                AudioManager.STREAM_MUSIC,
+                if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+                0,
+            )
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val pct = ((cur * 100f) / max).toInt().coerceIn(0, 100)
+            flashGesture("VOL $pct%")
+        }
+    }
+
+    LaunchedEffect(gestureHintNonce) {
+        if (gestureHint != null) {
+            delay(1_000L)
+            gestureHint = null
+        }
+    }
 
     LaunchedEffect(deckView, effTitle, effArtist) {
         if (deckView == HorizonMediaView.LYRICS && effTitle.isNotBlank()) onRequestLyrics(false)
@@ -1536,48 +1580,193 @@ private fun HorizonRightDeckColumn(
                         )
                     }
                     HorizonMediaView.DECK -> {
-                        Column(
-                            modifier = Modifier.weight(1f).fillMaxWidth().clickable(onClick = onOpenExpandedMedia).padding(vertical = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .pointerInput(Unit) {
+                                    detectTapGestures(
+                                        onTap = { curOnOpenExpanded() },
+                                        onDoubleTap = {
+                                            curPlayPause()
+                                            flashGesture(if (curPlaying) "PAUSED" else "PLAYING")
+                                        },
+                                        onLongPress = {
+                                            curOnSelectDeckView(HorizonMediaView.LYRICS)
+                                            flashGesture("LYRICS")
+                                        },
+                                    )
+                                }
+                                .pointerInput(Unit) {
+                                    var totalDx = 0f
+                                    var accumY = 0f
+                                    var axis = 0 // 0=unset, 1=horizontal(skip), 2=vertical(volume)
+                                    detectDragGestures(
+                                        onDragStart = {
+                                            totalDx = 0f
+                                            accumY = 0f
+                                            axis = 0
+                                        },
+                                        onDragCancel = {
+                                            totalDx = 0f
+                                            accumY = 0f
+                                            axis = 0
+                                        },
+                                        onDragEnd = {
+                                            if (axis == 1 && kotlin.math.abs(totalDx) >= 55f) {
+                                                if (totalDx < 0f) {
+                                                    curNext()
+                                                    flashGesture("NEXT ⏭")
+                                                } else {
+                                                    curPrev()
+                                                    flashGesture("⏮ PREV")
+                                                }
+                                            }
+                                            totalDx = 0f
+                                            accumY = 0f
+                                            axis = 0
+                                        },
+                                        onDrag = { _, dragAmount ->
+                                            if (axis == 0) {
+                                                val ax = kotlin.math.abs(dragAmount.x)
+                                                val ay = kotlin.math.abs(dragAmount.y)
+                                                if (ax >= 6f || ay >= 6f) {
+                                                    axis = if (ax >= ay * 1.1f) 1 else 2
+                                                }
+                                            }
+                                            when (axis) {
+                                                1 -> totalDx += dragAmount.x
+                                                2 -> {
+                                                    accumY += dragAmount.y
+                                                    if (accumY <= -42f) {
+                                                        stepVolume(up = true)
+                                                        accumY = 0f
+                                                    } else if (accumY >= 42f) {
+                                                        stepVolume(up = false)
+                                                        accumY = 0f
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                                .padding(vertical = 4.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                effTitle.ifBlank { "NO TRACK" }.uppercase(Locale.US),
-                                color = palette.ink,
-                                fontSize = 12.5.sp,
-                                lineHeight = 14.5.sp,
-                                fontWeight = FontWeight.Black,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                effArtist.ifBlank { "Tap to expand" }.uppercase(Locale.US),
-                                color = palette.ink.copy(alpha = 0.68f),
-                                fontSize = 8.5.sp,
-                                lineHeight = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    effTitle.ifBlank { "NO TRACK" }.uppercase(Locale.US),
+                                    color = palette.ink,
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 14.5.sp,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    effArtist.ifBlank { "Tap to expand" }.uppercase(Locale.US),
+                                    color = palette.ink.copy(alpha = 0.68f),
+                                    fontSize = 8.5.sp,
+                                    lineHeight = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    "2× PLAY  •  ⇄ SKIP  •  ⇅ VOL",
+                                    color = palette.ink.copy(alpha = 0.36f),
+                                    fontSize = 6.8.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.6.sp,
+                                )
+                            }
+
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = gestureHint != null,
+                                enter = fadeIn(tween(120)),
+                                exit = fadeOut(tween(180)),
+                                modifier = Modifier.align(Alignment.TopCenter),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(palette.bg.copy(alpha = 0.90f))
+                                        .border(1.dp, accentColor.copy(alpha = 0.85f), RoundedCornerShape(5.dp))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = "[ ${gestureHint.orEmpty()} ]",
+                                        color = accentColor,
+                                        fontSize = 8.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Black,
+                                        letterSpacing = 0.8.sp,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-                val prog = if (effDurMs > 0L) (effPosMs.toFloat() / effDurMs).coerceIn(0f, 1f) else 0f
+                val prog = if (draggingSeek) {
+                    dragSeekFrac
+                } else if (effDurMs > 0L) {
+                    (effPosMs.toFloat() / effDurMs).coerceIn(0f, 1f)
+                } else 0f
+                val shownPosMs = if (draggingSeek && effDurMs > 0L) (dragSeekFrac * effDurMs).toLong() else effPosMs
                 Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Box(
-                        modifier = Modifier.fillMaxWidth().height(10.dp).pointerInput(effDurMs) {
-                            detectTapGestures { offset -> if (effDurMs > 0L && size.width > 0) onMediaSeekTo(((offset.x / size.width).coerceIn(0f, 1f) * effDurMs).toLong()) }
-                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(14.dp)
+                            .pointerInput(effDurMs) {
+                                detectTapGestures { offset ->
+                                    if (effDurMs > 0L && size.width > 0) {
+                                        curOnSeekTo(((offset.x / size.width).coerceIn(0f, 1f) * effDurMs).toLong())
+                                    }
+                                }
+                            }
+                            .pointerInput(effDurMs) {
+                                if (effDurMs <= 0L) return@pointerInput
+                                detectHorizontalDragGestures(
+                                    onDragStart = { offset ->
+                                        draggingSeek = true
+                                        dragSeekFrac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    },
+                                    onHorizontalDrag = { change, _ ->
+                                        change.consume()
+                                        dragSeekFrac = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    },
+                                    onDragCancel = { draggingSeek = false },
+                                    onDragEnd = {
+                                        curOnSeekTo((dragSeekFrac * curDurMs).toLong())
+                                        draggingSeek = false
+                                    },
+                                )
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Box(modifier = Modifier.fillMaxWidth().height(2.5.dp).clip(CircleShape).background(palette.lineDim)) {
-                            Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(prog).clip(CircleShape).background(palette.ink))
+                        Box(modifier = Modifier.fillMaxWidth().height(if (draggingSeek) 4.dp else 2.5.dp).clip(CircleShape).background(palette.lineDim)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = prog.coerceIn(0f, 1f)
+                                        transformOrigin = TransformOrigin(0f, 0.5f)
+                                    }
+                                    .clip(CircleShape)
+                                    .background(if (draggingSeek) accentColor else palette.ink),
+                            )
                         }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(formatHorizonMs(effPosMs), color = palette.ink.copy(alpha = 0.60f), fontSize = 8.sp, style = HorizonTnum)
+                        Text(formatHorizonMs(shownPosMs), color = if (draggingSeek) accentColor else palette.ink.copy(alpha = 0.60f), fontSize = 8.sp, style = HorizonTnum)
                         Text(formatHorizonMs(effDurMs), color = palette.ink.copy(alpha = 0.60f), fontSize = 8.sp, style = HorizonTnum)
                     }
                 }
