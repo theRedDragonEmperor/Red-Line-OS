@@ -114,7 +114,32 @@ fun ExpandedNowPlayingOverlay(
     onAdjustVolume: (Boolean) -> Unit,
     onRequestLyrics: (Boolean) -> Unit,
     onClose: () -> Unit,
+    isHorizonStyle: Boolean = false,
+    isDaylight: Boolean = false,
+    onSkipQueueItem: (Long) -> Unit = {},
 ) {
+    if (isHorizonStyle) {
+        HorizonExpandedNowPlaying(
+            media = media,
+            lyrics = lyrics,
+            localState = localState,
+            accent = glowAccent,
+            isDaylight = isDaylight,
+            onCycleCrossfade = onCycleCrossfade,
+            onCycleSleepTimer = onCycleSleepTimer,
+            onPlayPause = onPlayPause,
+            onNext = onNext,
+            onPrev = onPrev,
+            onSeekTo = onSeekTo,
+            onToggleShuffle = onToggleShuffle,
+            onCycleRepeat = onCycleRepeat,
+            onSkipQueueItem = onSkipQueueItem,
+            onAdjustVolume = onAdjustVolume,
+            onRequestLyrics = onRequestLyrics,
+            onClose = onClose,
+        )
+        return
+    }
     val c = LocalRedLineColors.current
     val effectiveAccent = if (artColorSyncEnabled) glowAccent else c.accent
     var showGestureGuide by remember { mutableStateOf(false) }

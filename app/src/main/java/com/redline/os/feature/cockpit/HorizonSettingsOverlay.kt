@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -459,14 +460,21 @@ private fun HorizonMapTab(
         HorizonWireToggle("Compass Tape", "Top scrolling N/E/S/W heading bar", prefs.mapCompassRoseEnabled, palette, Modifier.fillMaxWidth()) { extra.onSetMapCompassRose(!prefs.mapCompassRoseEnabled) }
     }
     HorizonWireSection("OFFLINE MAP CACHE", palette) {
+        var confirmClearAll by remember { mutableStateOf(false) }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Rounded.CloudDownload, null, tint = palette.ok, modifier = Modifier.size(15.dp))
                 Text(cacheStatus, color = palette.ink.copy(alpha = 0.85f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, style = HorizonTnum)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                HorizonWireChip("Refresh", false, palette) {
+                    confirmClearAll = false
+                    cacheStatus = "Checking cache..."
+                    refreshNonce++
+                }
                 if (activeRoute != null && activeRoute.coordinates.size >= 2) {
                     HorizonWireChip("Cache Route", true, palette) {
+                        confirmClearAll = false
                         cacheStatus = "Caching corridor..."
                         OfflineRouteTileCache.cacheRouteCorridor(context, activeRoute.coordinates, prefs.mapStyle, activeRoute.destinationLabel) { msg ->
                             cacheStatus = msg
@@ -474,10 +482,57 @@ private fun HorizonMapTab(
                         }
                     }
                 }
-                HorizonWireChip("Clear", false, palette) {
-                    OfflineRouteTileCache.clearAllRegions(context) { removed ->
-                        cacheStatus = "Cleared $removed region(s)"
-                        refreshNonce++
+                if (confirmClearAll) {
+                    HorizonWireChip("Confirm", true, palette) {
+                        confirmClearAll = false
+                        OfflineRouteTileCache.clearAllRegions(context) { removed ->
+                            cacheStatus = "Cleared $removed region(s) & ambient cache"
+                            refreshNonce++
+                        }
+                    }
+                    HorizonWireChip("Cancel", false, palette) { confirmClearAll = false }
+                } else {
+                    HorizonWireChip("Clear", false, palette) { confirmClearAll = true }
+                }
+            }
+        }
+        if (cacheSummary.regions.isNotEmpty()) {
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                cacheSummary.regions.forEach { reg ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(palette.disc)
+                            .border(0.8.dp, palette.lineSoft, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                reg.label.uppercase(java.util.Locale.US),
+                                color = palette.ink,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "${OfflineRouteTileCache.formatBytes(reg.sizeBytes)} • ${reg.tileCount} tiles • ${if (reg.isComplete) "READY" else "SYNCING"}",
+                                color = if (reg.isComplete) palette.ok else palette.warn,
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                style = HorizonTnum,
+                            )
+                        }
+                        HorizonWireChip("Del", false, palette) {
+                            OfflineRouteTileCache.deleteRegion(context, reg.id) { ok ->
+                                cacheStatus = if (ok) "Deleted '${reg.label}'" else "Could not delete '${reg.label}'"
+                                refreshNonce++
+                            }
+                        }
                     }
                 }
             }
